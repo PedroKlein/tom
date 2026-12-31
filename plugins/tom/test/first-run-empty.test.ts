@@ -130,7 +130,7 @@ describe("Tom clean empty states across all views in Chromium", { skip: BROWSER_
 	it("renders calm empty states in Home, Stage, Skills, Genres, Collab, Rhythm Lab, and Drills with zero fake data", async () => {
 		// Studio Home empty state
 		await page.browser.wait(`document.querySelector('[data-tom-home-empty="true"]') !== null`);
-		await page.browser.wait(shows("Add your first song"));
+		await page.browser.wait(shows("Your library is empty"));
 
 		// Practice Stage empty state (does not pretend Chega de Saudade is in library)
 		await page.browser.click('[data-tom-nav="stage"]');

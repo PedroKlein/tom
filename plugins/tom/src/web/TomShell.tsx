@@ -2,12 +2,14 @@ import { type JSX, useMemo, useState } from "react";
 import type { StudioSnapshot } from "../../contract.ts";
 import type { ThemePreference } from "../config/index.ts";
 import type { StageKind } from "../stages/index.ts";
+import type { TomTopicRef } from "./chat/useTomSession.ts";
 import { createTomTranslator, resolveBilingualMode } from "./i18n.ts";
 import { useMetronome } from "./metronome.ts";
 import type { TomViewId } from "./route.ts";
 import { StageView } from "./stage/index.ts";
 import { TomLogo } from "./theme/TomLogo.tsx";
 import type { StudioActions } from "./types.ts";
+import { AskTomView } from "./views/AskTomView.tsx";
 import { AsyncCollabView } from "./views/AsyncCollabView.tsx";
 import { CompositionView } from "./views/CompositionView.tsx";
 import { DrillsEarLabView } from "./views/DrillsEarLabView.tsx";
@@ -19,20 +21,20 @@ import { RepertoireView } from "./views/RepertoireView.tsx";
 import { RhythmLabView } from "./views/RhythmLabView.tsx";
 import { SettingsView } from "./views/SettingsView.tsx";
 import { SkillsMapView } from "./views/SkillsMapView.tsx";
-import { StudioHomeView } from "./views/StudioHomeView.tsx";
 import "./theme/tokens.css";
 
 export interface TomShellProps {
 	readonly snapshot: StudioSnapshot;
 	readonly activeView: TomViewId;
 	readonly actions: StudioActions;
+	readonly topic?: TomTopicRef | undefined;
 }
 
 function nextThemePreference(current: ThemePreference): ThemePreference {
 	return current === "dark" ? "light" : "dark";
 }
 
-export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.Element {
+export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps): JSX.Element {
 	const translator = useMemo(() => createTomTranslator(snapshot.config.i18n), [snapshot.config.i18n]);
 	const { t } = translator;
 	const metronome = useMetronome(92);
@@ -96,6 +98,7 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 		);
 	}
 
+	const chatView = activeView === "home" || activeView === "topic";
 	const repertoireTotal = snapshot.songs.length + (modules.references ? snapshot.references.length : 0);
 
 	const handleToggleTheme = (): void => {
@@ -170,8 +173,26 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 									actions.navigate("home");
 								}}
 							>
-								<span className="tom-nav-left">{t("studioHome")}</span>
+								<span className="tom-nav-left">{t("askTom")}</span>
 							</button>
+
+							<div className="tom-nav-label">{t("yourTopics")}</div>
+							{topic === undefined ? (
+								<div className="tom-nav-hint" data-tom-topics-empty="true">
+									{t("topicsEmptyHint")}
+								</div>
+							) : (
+								<button
+									type="button"
+									className="tom-nav-item"
+									data-tom-nav="topic"
+									aria-current={activeView === "topic" ? "page" : undefined}
+								>
+									<span className="tom-nav-left">{topic.title}</span>
+								</button>
+							)}
+
+							<div className="tom-nav-label">{t("yourMusic")}</div>
 
 							{modules.repertoire || modules.references ? (
 								<button
@@ -352,6 +373,12 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 
 				<div className="tom-main">
 					<header className="tom-top" data-name="Tom App global transport bar">
+						{chatView ? (
+							<div className="tom-crumb" data-tom-chat-header="true">
+								<b>{topic === undefined ? t("askTom") : topic.title}</b>
+								<span>· {topic === undefined ? t("chatHomeCrumb") : t("chatTopicCrumb")}</span>
+							</div>
+						) : null}
 						<div className="tom-tools">
 							<div className="tom-pill" data-tom-metronome="true">
 								<span
@@ -416,17 +443,31 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 						</div>
 
 						<div className="tom-tools">
-							<button
-								type="button"
-								className="tom-tag tom-mono"
-								style={{ border: "1px solid var(--tom-line-2)", cursor: "pointer" }}
-								data-tom-quick-i18n="true"
-								onClick={() => {
-									actions.navigate("settings");
-								}}
-							>
-								{quickConventionLabel}
-							</button>
+							{chatView ? (
+								<button
+									type="button"
+									className="tom-btn small"
+									data-tom-chat-open-stage="true"
+									onClick={() => {
+										shellActions.openStage?.();
+									}}
+								>
+									{t("openStage")}
+								</button>
+							) : null}
+							{chatView ? null : (
+								<button
+									type="button"
+									className="tom-tag tom-mono"
+									style={{ border: "1px solid var(--tom-line-2)", cursor: "pointer" }}
+									data-tom-quick-i18n="true"
+									onClick={() => {
+										actions.navigate("settings");
+									}}
+								>
+									{quickConventionLabel}
+								</button>
+							)}
 
 							<button
 								type="button"
@@ -439,10 +480,18 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 						</div>
 					</header>
 
-					<main className="tom-scroll">
-						{activeView === "home" ? (
-							<StudioHomeView snapshot={snapshot} actions={shellActions} translator={translator} />
-						) : null}
+					{chatView ? (
+						<main className="tom-chat-main">
+							<AskTomView
+								key={topic?.id ?? ""}
+								snapshot={snapshot}
+								actions={shellActions}
+								translator={translator}
+								topic={topic}
+							/>
+						</main>
+					) : null}
+					<main className="tom-scroll" hidden={chatView}>
 						{activeView === "repertoire" ? (
 							<RepertoireView snapshot={snapshot} actions={shellActions} translator={translator} />
 						) : null}

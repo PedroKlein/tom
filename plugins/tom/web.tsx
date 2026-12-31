@@ -109,9 +109,11 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 	}
 
 	const snapshot = hold.held.data.snapshot;
-	const activeView: TomViewId = route.value ?? (snapshot.onboardingCompleted ? "home" : "onboarding");
+	const topicId = route.value === "topic" ? route.inner[0] : undefined;
+	const activeView: TomViewId = route.value === "topic" && topicId === undefined ? "home" : (route.value ?? "home");
+	const topic = topicId === undefined ? undefined : { id: topicId, title: topicId };
 
-	return <TomShell snapshot={snapshot} activeView={activeView} actions={actions} />;
+	return <TomShell snapshot={snapshot} activeView={activeView} actions={actions} topic={topic} />;
 }
 
 const OpenTom: Command = {

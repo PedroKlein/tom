@@ -35,6 +35,7 @@ import {
 	VerifySkillAsTeacherInputSchema,
 } from "./contract.ts";
 import { tomPlugin } from "./plugin.ts";
+import { serveTomChat } from "./src/chat/server.ts";
 import {
 	addPinnedCommentToThread,
 	assignPracticeItemInThread,
@@ -263,6 +264,8 @@ const StudioLocal = tomPlugin.local("studio-local", {
 });
 
 export default defineFacet((host) => {
+	serveTomChat(host);
+
 	thingServer(host, MusicSessionKind, {
 		values: [MusicSessionValue],
 		making: async ({ thing, input }, ctx) => {

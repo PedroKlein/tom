@@ -19,12 +19,32 @@ import {
 	str,
 	union,
 	viewer,
+	WorkspaceId,
 	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
 import { messages } from "./messages.ts";
 import { tomPlugin } from "./plugin.ts";
 
 export const TomApp = tomPlugin.app("app");
+
+export const TomPlace = tomPlugin.workspace("place", {
+	leaf: false,
+	make: { atLeast: editor, for: "people" },
+	input: obj({}),
+});
+
+export const TopicIdSchema = str({ min: 1, max: 120 });
+
+export const TomChat = tomPlugin.remote("chat", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		open: method(obj({ topic: opt(TopicIdSchema), title: opt(str({ min: 1, max: 200 })) }), WorkspaceId),
+	},
+});
 
 export const StageTargetSchema = oneOf("guitar", "piano", "vocal");
 
