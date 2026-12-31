@@ -6,6 +6,10 @@ const execFileAsync = promisify(execFile);
 
 const PROBE_TIMEOUT_MS = 1500;
 
+// Same pins as tom-audio's allin1 install (plugins/tom-audio/src/health/registry.ts).
+const ALLIN1_INSTALL_COMMAND =
+	"CXXFLAGS=-Wno-invalid-specialization uv tool install allin1 --python 3.11 --with git+https://github.com/CPJKU/madmom --with natten==0.17.4 --with torch==2.7.1 --with setuptools --no-build-isolation-package natten";
+
 interface BinaryProbeResult {
 	readonly found: boolean;
 	readonly version?: string;
@@ -79,7 +83,7 @@ export async function checkTomAudioToolHealth(): Promise<ToolHealthReport> {
 			name: "allin1",
 			detail: "Beats, downbeats & form sections",
 			status: uv.found ? "optional" : "missing",
-			installCommand: "uvx --from allin1 allin1 --help",
+			installCommand: ALLIN1_INSTALL_COMMAND,
 		},
 		{
 			id: "digital-ear",
@@ -93,7 +97,7 @@ export async function checkTomAudioToolHealth(): Promise<ToolHealthReport> {
 	const readyCount = items.filter((item) => item.status === "ready").length;
 
 	const recommendedCommand = uv.found
-		? "uv tool install yt-dlp && uvx --from allin1 allin1 --help"
+		? `uv tool install yt-dlp && ${ALLIN1_INSTALL_COMMAND}`
 		: "curl -LsSf https://astral.sh/uv/install.sh | sh";
 
 	return {

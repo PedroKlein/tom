@@ -13,6 +13,7 @@ export type StemSeparatorBackend = "mlx-audio-separator" | "audio-separator" | "
 export interface InstallCommand {
 	readonly command: string;
 	readonly args: readonly string[];
+	readonly env?: Readonly<Record<string, string>>;
 	readonly display: string;
 	readonly requiresUv: boolean;
 }

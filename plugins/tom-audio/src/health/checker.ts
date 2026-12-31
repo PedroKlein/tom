@@ -44,6 +44,15 @@ function firstNonEmptyLine(text: string): string | undefined {
 	return undefined;
 }
 
+function errorLine(text: string): string | undefined {
+	const lines = text
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter((line) => line.length > 0);
+
+	return lines[0]?.startsWith("Traceback") === true ? lines.at(-1) : lines[0];
+}
+
 function isCommandNotFound(result: CommandResult): boolean {
 	return result.notFound === true || result.exitCode === 127;
 }
@@ -106,9 +115,7 @@ async function probeBinary(
 	}
 
 	const detail =
-		firstNonEmptyLine(result.stderr) ??
-		firstNonEmptyLine(result.stdout) ??
-		`Exited with code ${String(result.exitCode)}`;
+		errorLine(result.stderr) ?? firstNonEmptyLine(result.stdout) ?? `Exited with code ${String(result.exitCode)}`;
 
 	return { found: false, error: detail };
 }
@@ -359,12 +366,21 @@ export async function checkToolHealth(options: CheckToolHealthOptions = {}): Pro
 			case "stem-separator":
 				entries.push(await checkStemSeparator(definition, uvInstalled, runner, platformInfo));
 				break;
-			case "allin1":
-				entries.push(
-					await checkSimpleBinaryTool(definition, "allin1", ["--version"], uvInstalled, runner, platformInfo),
+			case "allin1": {
+				// allin1 has no --version; --help imports the whole model stack, so a broken install fails here.
+				const entry = await checkSimpleBinaryTool(
+					definition,
+					"allin1",
+					["--help"],
+					uvInstalled,
+					runner,
+					platformInfo,
 				);
 
+				entries.push({ ...entry, version: undefined });
 				break;
+			}
+
 			case "digital-ear":
 				entries.push(await checkDigitalEar(definition, uvInstalled, runner));
 				break;
@@ -414,6 +430,7 @@ export async function installTool(toolId: string, options: InstallToolOptions = 
 	const result = await runner({
 		command: installCommand.command,
 		args: installCommand.args,
+		env: installCommand.env,
 		timeoutMs: options.timeoutMs ?? 600_000,
 	});
 

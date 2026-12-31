@@ -89,7 +89,9 @@ describe("tom-audio tool health check & guided installer", () => {
 			}
 
 			if (spec.command === "allin1") {
-				return { exitCode: 0, stdout: "allin1 1.1.0\n", stderr: "" };
+				return spec.args[0] === "--help"
+					? { exitCode: 0, stdout: "usage: allin1 [-h] [-o OUT_DIR] paths [paths ...]\n", stderr: "" }
+					: { exitCode: 2, stdout: "", stderr: "allin1: error: the following arguments are required: paths\n" };
 			}
 
 			if (spec.command === "uv" && spec.args[0] === "run" && spec.args[1] === "--offline") {
@@ -262,5 +264,82 @@ describe("tom-audio tool health check & guided installer", () => {
 		assert.equal(result.ok, true);
 		assert.equal(result.command, "uv");
 		assert.deepEqual(result.args, ["tool", "install", "mlx-audio-separator"]);
+	});
+
+	it("reports allin1 as an error when its imports fail, naming the missing module", async () => {
+		const { runner, calls } = createMockRunner((spec) => {
+			if (spec.command === "uv" && spec.args[0] === "--version") {
+				return { exitCode: 0, stdout: "uv 0.6.12\n", stderr: "" };
+			}
+
+			if (spec.command === "allin1") {
+				return {
+					exitCode: 1,
+					stdout: "",
+					stderr: [
+						"Traceback (most recent call last):",
+						'  File "~/.local/bin/allin1", line 4, in <module>',
+						"    from allin1.cli import main",
+						"ModuleNotFoundError: No module named 'madmom'",
+						"",
+					].join("\n"),
+				};
+			}
+
+			return undefined;
+		});
+
+		const report = await checkToolHealth({ runner, platformInfo: APPLE_SILICON, toolIds: ["allin1"] });
+		const allin1 = report.tools.find((item) => item.id === "allin1");
+
+		assert.ok(allin1 !== undefined);
+		assert.equal(allin1.status, "error");
+		assert.equal(allin1.detail, "ModuleNotFoundError: No module named 'madmom'");
+
+		assert.deepEqual(
+			calls.filter((spec) => spec.command === "allin1").map((spec) => spec.args),
+			[["--help"]],
+		);
+	});
+
+	it("installs allin1 with madmom from git, natten 0.17 built against torch 2.7, and the clang flag", async () => {
+		const { runner, calls } = createMockRunner((spec) => {
+			if (spec.command === "uv" && spec.args[0] === "--version") {
+				return { exitCode: 0, stdout: "uv 0.6.12\n", stderr: "" };
+			}
+
+			if (spec.command === "uv" && spec.args[0] === "tool") {
+				return { exitCode: 0, stdout: "Installed 3 executables: allin1\n", stderr: "" };
+			}
+
+			return undefined;
+		});
+
+		const result = await installTool("allin1", { runner, platformInfo: APPLE_SILICON });
+
+		const expectedArgs = [
+			"tool",
+			"install",
+			"allin1",
+			"--python",
+			"3.11",
+			"--with",
+			"git+https://github.com/CPJKU/madmom",
+			"--with",
+			"natten==0.17.4",
+			"--with",
+			"torch==2.7.1",
+			"--with",
+			"setuptools",
+			"--no-build-isolation-package",
+			"natten",
+		];
+
+		assert.equal(result.ok, true);
+		assert.deepEqual(result.args, expectedArgs);
+		assert.equal(result.display, `CXXFLAGS=-Wno-invalid-specialization uv ${expectedArgs.join(" ")}`);
+
+		const installCall = calls.find((spec) => spec.command === "uv" && spec.args[0] === "tool");
+		assert.deepEqual(installCall?.env, { CXXFLAGS: "-Wno-invalid-specialization" });
 	});
 });

@@ -7,6 +7,26 @@ import {
 	type ToolDefinition,
 } from "./types.ts";
 
+// allin1 1.1.0 imports madmom without declaring it (PyPI madmom breaks on current NumPy) and calls the
+// natten API removed in 0.18. natten 0.17.x builds from source against torch <= 2.7 (newer torch drops
+// torch.cuda._device_t or needs C++20); Apple clang 21 rejects those torch headers without the CXXFLAGS.
+export const ALLIN1_UV_ARGS = [
+	"--python",
+	"3.11",
+	"--with",
+	"git+https://github.com/CPJKU/madmom",
+	"--with",
+	"natten==0.17.4",
+	"--with",
+	"torch==2.7.1",
+	"--with",
+	"setuptools",
+	"--no-build-isolation-package",
+	"natten",
+] as const;
+
+export const ALLIN1_BUILD_ENV = { CXXFLAGS: "-Wno-invalid-specialization" } as const;
+
 export function isTomAudioToolId(value: string): value is TomAudioToolId {
 	return (TOM_AUDIO_TOOL_IDS as readonly string[]).includes(value);
 }
@@ -141,8 +161,9 @@ export function getToolRegistry(platformInfo: PlatformInfo = getCurrentPlatform(
 			isolation: "uv-tool",
 			installCommand: {
 				command: "uv",
-				args: ["tool", "install", "allin1"],
-				display: "uv tool install allin1",
+				args: ["tool", "install", "allin1", ...ALLIN1_UV_ARGS],
+				env: ALLIN1_BUILD_ENV,
+				display: `CXXFLAGS=${ALLIN1_BUILD_ENV.CXXFLAGS} uv tool install allin1 ${ALLIN1_UV_ARGS.join(" ")}`,
 				requiresUv: true,
 			},
 		},
