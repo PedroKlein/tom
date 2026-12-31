@@ -80,6 +80,7 @@ import {
 } from "./src/learnharness/index.ts";
 import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
 import { checkTomAudioToolHealth } from "./src/server/tool-health.ts";
+import { serveChatSpike } from "./src/spike/chat-server.ts";
 import { resolveInsideDir, sanitizeSlug, TomLibraryStore } from "./src/store/index.ts";
 
 function getInitialLibraryDir(): string {
@@ -276,6 +277,8 @@ const StudioLocal = tomPlugin.local("studio-local", {
 });
 
 export default defineFacet((host) => {
+	serveChatSpike(host);
+
 	thingServer(host, MusicSessionKind, {
 		values: [MusicSessionValue],
 		making: async ({ thing, input }, ctx) => {

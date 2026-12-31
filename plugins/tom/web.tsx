@@ -19,6 +19,7 @@ import { type JSX, useMemo } from "react";
 import { MusicSessionKind, TomApp, TomStudio } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tomPlugin } from "./plugin.ts";
+import { TomChatSpikeApp } from "./src/spike/chat-contract.ts";
 import { TomTile } from "./src/web/HomeTile.tsx";
 import { type TomViewId, tomRoute } from "./src/web/route.ts";
 import {
@@ -27,6 +28,7 @@ import {
 	registerMusicEntryRenderers,
 	SessionMusicTransportHeader,
 } from "./src/web/session/index.ts";
+import { EmbeddedChatSpike } from "./src/web/spike/EmbeddedChat.tsx";
 import { TomShell } from "./src/web/TomShell.tsx";
 import type { StudioActions } from "./src/web/types.ts";
 
@@ -137,6 +139,14 @@ export default defineFacet((_host, self) => {
 		icon: MenuBookIcon,
 		component: TomAppView,
 		route: tomRoute,
+	});
+
+	appView(self, {
+		id: TomChatSpikeApp,
+		title: messages.message("app"),
+		icon: MenuBookIcon,
+		component: EmbeddedChatSpike,
+		listed: false,
 	});
 
 	command(self, OpenTom);
