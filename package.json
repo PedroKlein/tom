@@ -12,7 +12,7 @@
 		"node": ">=26.15.1"
 	},
 	"scripts": {
-		"setup": "npm install --ignore-scripts && npm install --prefix plugins/tom --ignore-scripts && npm install --prefix plugins/tom-audio --ignore-scripts",
+		"setup": "npm install --ignore-scripts && npm install --prefix plugins/tom --omit=dev --ignore-scripts && npm install --prefix plugins/tom-audio --omit=dev --ignore-scripts",
 		"format": "eslint . --fix --max-warnings 0; biome check --write .",
 		"format:check": "biome format .",
 		"lint": "biome lint --error-on-warnings . && eslint . --max-warnings 0",

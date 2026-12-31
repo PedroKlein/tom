@@ -105,7 +105,7 @@ export function MusicTransportHeader({
 						type="button"
 						className="tom-s-pill-btn"
 						data-tom-metro-dec="true"
-						aria-label="Decrease BPM"
+						aria-label={tr.t("sessionDecreaseBpm")}
 						onClick={() => {
 							metronome.setBpm(metronome.bpm - 2);
 						}}
@@ -117,7 +117,7 @@ export function MusicTransportHeader({
 						type="button"
 						className="tom-s-pill-btn"
 						data-tom-metro-inc="true"
-						aria-label="Increase BPM"
+						aria-label={tr.t("sessionIncreaseBpm")}
 						onClick={() => {
 							metronome.setBpm(metronome.bpm + 2);
 						}}
@@ -186,11 +186,12 @@ export function SessionMusicTransportHeader(_props: SessionPartProps): JSX.Eleme
 	const hold = useHeld(TomStudio, {}, SNAPSHOT_READ);
 
 	const snapshot = hold.kind === "ready" ? hold.held.data.snapshot : null;
+	const i18n = snapshot?.config.i18n ?? DEFAULT_I18N;
+	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
 	const activeSong = snapshot?.songs.find((song) => song.state === "practicing") ?? snapshot?.songs[0];
-	const songTitle = activeSong?.title ?? "Tom Practice Session";
+	const songTitle = activeSong?.title ?? tr.t("sessionDefaultTitle");
 	const songKey = activeSong?.key ?? snapshot?.weeklyKey ?? "Dm";
 	const initialBpm = Math.round(activeSong?.bpmCurrent ?? activeSong?.bpmTarget ?? 92);
-	const i18n = snapshot?.config.i18n ?? DEFAULT_I18N;
 	const theme = snapshot?.config.theme === "dark" ? "dark" : "light";
 
 	return (

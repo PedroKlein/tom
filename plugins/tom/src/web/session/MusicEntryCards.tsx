@@ -44,8 +44,16 @@ function toMusicI18nPreferences(config: TomMusicI18nConfig): MusicI18nPreference
 	};
 }
 
-function provenanceLabel(provenance: MetricProvenance): string {
-	return provenance;
+function provenanceLabel(provenance: MetricProvenance, t: (key: string) => string): string {
+	if (provenance === "measured") {
+		return t("mixTagMeasured");
+	}
+
+	if (provenance === "derived") {
+		return t("mixTagDerived");
+	}
+
+	return t("mixTagEstimate");
 }
 
 export interface ChordProgressionCardProps {
@@ -158,12 +166,12 @@ export function ChordProgressionCard({
 		}
 	};
 
-	let playButtonLabel = "Play";
+	let playButtonLabel = tr.t("sessionPlay");
 
 	if (isPlaying) {
-		playButtonLabel = "Playing…";
+		playButtonLabel = tr.t("sessionPlaying");
 	} else if (data.speedPercent !== undefined) {
-		playButtonLabel = `Play ${String(data.speedPercent)}%`;
+		playButtonLabel = tr.t("sessionPlayPercent", data.speedPercent);
 	}
 
 	return (
@@ -191,7 +199,7 @@ export function ChordProgressionCard({
 					</button>
 					{data.loopBars !== undefined ? (
 						<span className="tom-s-hdr-key">
-							Bars {String(data.loopBars.startBar)}–{String(data.loopBars.endBar)}
+							{tr.t("sessionBarsRange", data.loopBars.startBar, data.loopBars.endBar)}
 						</span>
 					) : null}
 				</div>
@@ -236,11 +244,18 @@ export function ChordProgressionCard({
 
 export interface LearnHarnessCheckCardProps {
 	readonly data: LearnHarnessCheckCardData;
+	readonly i18n?: TomMusicI18nConfig;
 	readonly theme?: "light" | "dark";
 	readonly onMarkHeld?: (skillId: string | undefined, cardId: string) => void;
 }
 
-export function LearnHarnessCheckCard({ data, theme = "light", onMarkHeld }: LearnHarnessCheckCardProps): JSX.Element {
+export function LearnHarnessCheckCard({
+	data,
+	i18n = DEFAULT_I18N,
+	theme = "light",
+	onMarkHeld,
+}: LearnHarnessCheckCardProps): JSX.Element {
+	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
 	const synthRef = useRef<VisualSynth | null>(null);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [grade, setGrade] = useState<LearnHarnessGradeResult | null>(null);
@@ -298,7 +313,7 @@ export function LearnHarnessCheckCard({ data, theme = "light", onMarkHeld }: Lea
 					data-tom-check-listen="true"
 					onClick={() => void handleListen()}
 				>
-					{data.audioLabel ?? "Listen"}
+					{data.audioLabel ?? tr.t("sessionListen")}
 				</button>
 			</div>
 
@@ -342,12 +357,12 @@ export function LearnHarnessCheckCard({ data, theme = "light", onMarkHeld }: Lea
 						{grade.feedback}
 					</span>
 				) : (
-					<span className="tom-s-feedback">Choose an option to check your ear / theory understanding.</span>
+					<span className="tom-s-feedback">{tr.t("sessionChooseOptionHint")}</span>
 				)}
 
 				{held ? (
 					<span className="tom-s-held-badge" data-tom-held-badge="true">
-						✓ Marked Held
+						{tr.t("sessionMarkedHeld")}
 					</span>
 				) : (
 					<button
@@ -357,7 +372,7 @@ export function LearnHarnessCheckCard({ data, theme = "light", onMarkHeld }: Lea
 						disabled={grade?.canMarkHeld !== true}
 						onClick={handleMarkHeld}
 					>
-						Mark Held
+						{tr.t("sessionMarkHeld")}
 					</button>
 				)}
 			</div>
@@ -367,31 +382,34 @@ export function LearnHarnessCheckCard({ data, theme = "light", onMarkHeld }: Lea
 
 export interface MixDiagnosticCardProps {
 	readonly data: MixDiagnosticCardData;
+	readonly i18n?: TomMusicI18nConfig;
 	readonly theme?: "light" | "dark";
 }
 
-export function MixDiagnosticCard({ data, theme = "light" }: MixDiagnosticCardProps): JSX.Element {
+export function MixDiagnosticCard({ data, i18n = DEFAULT_I18N, theme = "light" }: MixDiagnosticCardProps): JSX.Element {
+	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
+
 	return (
 		<article className="tom-session-surface tom-s-card" data-tom-mix-card={data.id} data-tom-theme={theme}>
 			<div className="tom-s-card-head">
 				<div>
-					<span>{data.title ?? "Measured Mix Diagnostic"}</span>
+					<span>{data.title ?? tr.t("sessionMixDiagnosticTitle")}</span>
 					<div className="tom-s-card-meta">
 						<span>{data.bouncePath}</span>
-						{data.referencePath !== undefined ? <span>· vs {data.referencePath}</span> : null}
+						{data.referencePath !== undefined ? <span>{tr.t("sessionMixVsRef", data.referencePath)}</span> : null}
 					</div>
 				</div>
 				<span className="tom-s-prov" data-provenance="measured">
-					measured-only
+					{tr.t("sessionMixMeasuredOnly")}
 				</span>
 			</div>
 
 			<div className="tom-s-mix-grid">
 				<div className="tom-s-mix-kpi" data-tom-mix-metric="integratedLufs">
 					<div className="tom-s-mix-kpi-top">
-						<span>Integrated LUFS</span>
+						<span>{tr.t("mixIntegratedLufs")}</span>
 						<span className="tom-s-prov" data-provenance={data.integratedLufs.provenance}>
-							{provenanceLabel(data.integratedLufs.provenance)}
+							{provenanceLabel(data.integratedLufs.provenance, tr.t)}
 						</span>
 					</div>
 					<div className="tom-s-mix-val">
@@ -401,9 +419,9 @@ export function MixDiagnosticCard({ data, theme = "light" }: MixDiagnosticCardPr
 
 				<div className="tom-s-mix-kpi" data-tom-mix-metric="truePeakDbtp">
 					<div className="tom-s-mix-kpi-top">
-						<span>True Peak</span>
+						<span>{tr.t("mixTruePeak")}</span>
 						<span className="tom-s-prov" data-provenance={data.truePeakDbtp.provenance}>
-							{provenanceLabel(data.truePeakDbtp.provenance)}
+							{provenanceLabel(data.truePeakDbtp.provenance, tr.t)}
 						</span>
 					</div>
 					<div className="tom-s-mix-val">
@@ -413,9 +431,9 @@ export function MixDiagnosticCard({ data, theme = "light" }: MixDiagnosticCardPr
 
 				<div className="tom-s-mix-kpi" data-tom-mix-metric="stereoCorrelation">
 					<div className="tom-s-mix-kpi-top">
-						<span>Stereo Correlation</span>
+						<span>{tr.t("sessionMixStereoCorrelation")}</span>
 						<span className="tom-s-prov" data-provenance={data.stereoCorrelation.provenance}>
-							{provenanceLabel(data.stereoCorrelation.provenance)}
+							{provenanceLabel(data.stereoCorrelation.provenance, tr.t)}
 						</span>
 					</div>
 					<div className="tom-s-mix-val">
@@ -432,7 +450,7 @@ export function MixDiagnosticCard({ data, theme = "light" }: MixDiagnosticCardPr
 						<div className="tom-s-card-meta">{data.topCallout.detail}</div>
 					</div>
 					<span className="tom-s-prov" data-provenance={data.topCallout.provenance}>
-						{provenanceLabel(data.topCallout.provenance)}
+						{provenanceLabel(data.topCallout.provenance, tr.t)}
 					</span>
 				</div>
 			) : null}

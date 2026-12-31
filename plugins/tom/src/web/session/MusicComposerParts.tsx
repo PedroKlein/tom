@@ -1,18 +1,27 @@
 import type { FacetSelf } from "@earendil-works/pi-roam/v1";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type JSX, useEffect, useRef, useState } from "react";
+import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import { tomPlugin } from "../../../plugin.ts";
+import type { TomMusicI18nConfig } from "../../config/index.ts";
 import {
-	DEFAULT_QUICK_CHIPS,
 	formatTakeAttachmentNote,
 	type QuickChipItem,
 	type RecordedTakeContext,
 	validateQuickChipsGuardrail,
 } from "../../session/index.ts";
+import { createTomTranslator } from "../i18n.ts";
 import "./music-session.css";
+
+const DEFAULT_I18N: TomMusicI18nConfig = {
+	locale: "en",
+	noteConvention: "letter",
+	chordConvention: "international",
+	bilingualMode: { enabled: false },
+};
 
 export interface RecordRiffButtonProps {
 	readonly onAttachTake: (take: RecordedTakeContext, formattedText: string) => void;
+	readonly i18n?: TomMusicI18nConfig;
 	readonly theme?: "light" | "dark";
 }
 
@@ -22,7 +31,8 @@ interface ActiveRecorderHandle {
 	readonly stop: () => void;
 }
 
-export function RecordRiffButton({ onAttachTake, theme }: RecordRiffButtonProps): JSX.Element {
+export function RecordRiffButton({ onAttachTake, i18n = DEFAULT_I18N, theme }: RecordRiffButtonProps): JSX.Element {
+	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
 	const [recording, setRecording] = useState<boolean>(false);
 	const [lastTake, setLastTake] = useState<RecordedTakeContext | null>(null);
 	const recorderRef = useRef<ActiveRecorderHandle | null>(null);
@@ -94,7 +104,7 @@ export function RecordRiffButton({ onAttachTake, theme }: RecordRiffButtonProps)
 							track.stop();
 						}
 
-						finishTake(startedAt, mediaRecorder.mimeType || mimeType, "Transcribe my recorded take");
+						finishTake(startedAt, mediaRecorder.mimeType || mimeType, tr.t("sessionTakeTranscribeNote"));
 					};
 
 					mediaRecorder.start();
@@ -108,7 +118,7 @@ export function RecordRiffButton({ onAttachTake, theme }: RecordRiffButtonProps)
 									mediaRecorder.stop();
 								}
 							} catch {
-								finishTake(startedAt, mimeType, "Transcribe my recorded take");
+								finishTake(startedAt, mimeType, tr.t("sessionTakeTranscribeNote"));
 							}
 						},
 					};
@@ -126,7 +136,7 @@ export function RecordRiffButton({ onAttachTake, theme }: RecordRiffButtonProps)
 			startedAt,
 			mimeType: "audio/webm",
 			stop: () => {
-				finishTake(startedAt, "audio/webm", "Mic fallback take · Transcribe my recorded take");
+				finishTake(startedAt, "audio/webm", tr.t("sessionTakeFallbackNote"));
 			},
 		};
 
@@ -147,7 +157,7 @@ export function RecordRiffButton({ onAttachTake, theme }: RecordRiffButtonProps)
 				aria-pressed={recording}
 				onClick={() => void handleToggle()}
 			>
-				{recording ? "■ Stop take" : "● Record riff / hum"}
+				{recording ? tr.t("sessionStopTake") : tr.t("sessionRecordRiff")}
 			</button>
 			{lastTake !== null && !recording ? (
 				<span className="tom-s-hdr-key" data-tom-last-take={lastTake.id}>
@@ -161,15 +171,49 @@ export function RecordRiffButton({ onAttachTake, theme }: RecordRiffButtonProps)
 export interface PracticeQuickChipsProps {
 	readonly chips?: readonly QuickChipItem[];
 	readonly onPickChip: (chip: QuickChipItem) => void;
+	readonly i18n?: TomMusicI18nConfig;
 	readonly theme?: "light" | "dark";
 }
 
+function buildLocalizedQuickChips(t: (key: string) => string): readonly QuickChipItem[] {
+	return [
+		{
+			id: "slow-75",
+			label: t("sessionChipSlow75Label"),
+			prompt: t("sessionChipSlow75Prompt"),
+		},
+		{
+			id: "loop-12-16",
+			label: t("sessionChipLoop1216Label"),
+			prompt: t("sessionChipLoop1216Prompt"),
+		},
+		{
+			id: "check-timing",
+			label: t("sessionChipCheckTimingLabel"),
+			prompt: t("sessionChipCheckTimingPrompt"),
+		},
+		{
+			id: "explain-turnaround",
+			label: t("sessionChipExplainTurnaroundLabel"),
+			prompt: t("sessionChipExplainTurnaroundPrompt"),
+		},
+		{
+			id: "transcribe-take",
+			label: t("sessionChipTranscribeTakeLabel"),
+			prompt: t("sessionChipTranscribeTakePrompt"),
+		},
+	];
+}
+
 export function PracticeQuickChips({
-	chips = DEFAULT_QUICK_CHIPS,
+	chips,
 	onPickChip,
+	i18n = DEFAULT_I18N,
 	theme,
 }: PracticeQuickChipsProps): JSX.Element {
-	validateQuickChipsGuardrail(chips);
+	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
+	const resolvedChips = useMemo(() => chips ?? buildLocalizedQuickChips(tr.t), [chips, tr]);
+	validateQuickChipsGuardrail(resolvedChips);
 
 	return (
 		<div
@@ -177,7 +221,7 @@ export function PracticeQuickChips({
 			data-tom-quick-chips="true"
 			{...(theme !== undefined ? { "data-tom-theme": theme } : {})}
 		>
-			{chips.map((chip) => (
+			{resolvedChips.map((chip) => (
 				<button
 					key={chip.id}
 					type="button"
