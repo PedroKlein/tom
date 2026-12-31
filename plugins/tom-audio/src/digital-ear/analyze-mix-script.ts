@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+export const ANALYZE_MIX_PYTHON_SCRIPT = `
 """Digital Ear measured-only DSP analyzer (librosa + pyloudnorm + soundfile + numpy)."""
 
 import argparse
@@ -213,3 +213,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+`;
