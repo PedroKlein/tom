@@ -1,171 +1,123 @@
-# Tom — Core Design Document
+# Tom: Core Design
 
-> **Tom** (*key / tone* in Portuguese, and a nod to Tom Jobim) is a flexible, standalone personal music studio, practice harness, and learning environment built natively for **Pi Roam**. Designed first for personal use across machines (guitar, piano, vocals, composition, production & mixing), and architected cleanly so any musician can install it and adapt it to their own instruments and goals.
+Tom is a standalone Pi Roam music harness. The agent makes study material tailored to the person; the person makes the art. This is the target design after v1, not a description of features already wired on main.
 
----
+## Product boundary
 
-## 1. Philosophy & Non-Negotiable Principles
+Tom starts with an empty library. A conversation, import or human edit adds material, never an installer, starter tree or visible preset catalog. Ask for a style, a difficulty or a practice goal in the app. Tom can research it, propose material, and revise it after actual practice. Genre names and study paths are not a finite product taxonomy.
 
-1. **Human-Only Authorship for Compositions.**
-   Tom **never** writes, suggests, or generates lyrics, melodies, or harmonies for your compositions — not in prompts, not in tools, not as "helpful ideas." Compositions are human art. Tom only reads/listens to what *you* created to organize your versions and takes, **transcribe/chart your own recorded takes** (capturing what you played, never inventing), surface relevant theory/voice-leading/mixing studies (*dúvidas de estudo*), and provide utility tools (recording takes, metronome, measured mix diagnostics).
+**Human-only authorship for compositions stays unchanged.** Tom never writes, rewrites or suggests lyrics, melodies or harmonies for the person's compositions, in chat, tools, visuals or files. Transcribing or charting the person's own recorded takes is allowed, with the take linked and no invented material. Human composition versions and original v1 remain protected. Recording, organization, descriptive analysis and measured mix diagnostics remain allowed.
 
-2. **The Harness Absorbs Logistics (Effort Allocation).**
-   Inspired by LearnHarness, your finite daily energy goes 100% into playing, listening, singing, and composing — never into maintaining empty templates, hunting for tabs, manually slicing YouTube covers, or writing practice logs by hand.
+Agent-generated rhythm patterns, drills, ear exercises, motifs and harmonic examples are allowed for independent study. Calling a composition suggestion an exercise does not make it permissible. A question arising from a composition can lead to general study of a concept, but not a proposed replacement passage or continuation for that composition. Check intent and destination, not just forbidden words. Unclear composition-related requests require clarification before generation.
 
-3. **Human-Accepted Knowledge & Transcriptions.**
-   Agents *propose*; humans *accept or correct*. A YouTube cover transcription starts as an agent-verified draft you can argue with (*"bar 14 is fret 5, not open A"*). A skill/concept is marked **Held** only after a concrete check (conceptual, ear-based, or played cleanly at tempo).
+## Learner context
 
-4. **One Generic Notation & Audio Core, Specialized Instrument Stages.**
-   Sheet music is not piano-only (classical guitar, vocals, winds, strings, and theory all rely on standard notation). Tom uses one shared notation engine and one shared multi-stem audio engine, while each instrument Stage composes its own hardware input, visualizers, and default layers.
+The agent reads a scoped learner snapshot before proposing material:
 
-5. **Flexible & Never Trapped in a Box (Built-in Stages + Agent-Crafted Visuals).**
-   Different musicians work in wildly different ways. Domain modules are **opt-in**, and beyond Tom's built-in Stages, the agent can **create and live-edit bespoke interactive music visualizations** (Circle of Fifths, voice-leading ribbons, circular polyrhythm wheels, custom EQ plots, or rare instrument diagrams) powered by Tom's real Web Audio, notation, stem, and MIDI/mic primitives — and pin them to any Song, Skill, or Study.
+- Profile: instruments, tunings, comfortable ranges, MIDI/mic bindings, enabled domains, language and note/chord conventions, available time and accessibility needs.
+- Goals: what the person asked to play or understand, their priorities and optional deadlines. No mandatory curriculum.
+- Probes: generated checks with item revision, question, response, date, instrument and evaluation. Unknown ability stays unknown until observed; no fixed level questionnaire or self-rating gate.
+- Practice: append-only sessions, actual clean and failed BPMs, repetitions, timing results, check responses, duration, rusty repertoire and the person's notes.
+- Skills: a proposed dependency path with evidence, not an installed starter tree. Accepting an item is not evidence of mastery. Held requires a recorded check or teacher verification.
 
-6. **Portable, Open-Format Data.**
-   Your musical life lives in plain folders you own — never locked in an opaque database. Clone your library on another computer and open Tom to see the exact same studio.
+Persist editable profile and goals at `libraryDir/learner/profile.json` and `goals.json`, probe results in `learner/probes/YYYY-MM.jsonl`, and practice in the existing `practice/YYYY-MM.jsonl`. Snapshot references include timestamps and revisions so each proposal explains why it exists. Measured, human-reported and agent-inferred evidence remain distinguishable. Never invent achieved BPMs or treat missing data as failure. Ask for a short probe when no baseline exists.
 
-7. **Standalone & Native Pi Roam First.**
-   Tom is completely standalone (zero dependency on Guri or other learning plugins). It registers a dedicated Pi Roam App (`tom.app`), custom Music Sessions, and Artifacts-style Stages, while playing nicely with existing Pi Roam plugins (`Places`, `Explainers`, `Ask`, `Plan`, `ADHD`, `Routines`, `Gateway`, `pi.html_widgets`).
+## Portable study library
 
----
+Keep three storage tiers: canonical editable files in `libraryDir`, irreplaceable audio in `recordingsDir`, and regenerable downloads/stems/clips in `cacheDir`. Recordings and cache are excluded from library Git sync. Machine configuration holds paths; tracked examples use `~/Music/Tom`. No credentials or personal audio in the public repository.
 
-## 2. Architecture: 2-Plugin Monorepo
+A **topic** is an editable collection named for a request, such as “Partido alto on nylon guitar”. It is not a new domain room. `topics/<id>/topic.json` stores title, request/session references, instrument IDs and ordered study-item IDs. An item can belong to several topics without duplicating its content.
 
-The codebase lives in its own repository (`github.com/PedroKlein/tom`, completely separate from any user's personal music library repo), using the standard Pi Roam dev harness (`chord.plugins`, `scripts/env.sh`, `scripts/lab.sh`, `npm run verify`, Chromium `openPage` / `componentPage` tests, `npm run shots`).
+A **study item** is a versioned envelope around reusable domain content. `studies/<id>/item.json` stores:
 
-| Plugin | Responsibility | Dependencies |
+- `schemaVersion`, `id`, `kind`, title, instrument/skill references and timestamps;
+- `purpose: study`, creator (`agent`, `human` or `import`) and creator reference;
+- originating request text/reference, Pi session/conversation IDs, research sources with URLs and access dates, learner evidence references and uncertainty notes;
+- immutable revision IDs, current accepted revision, pending revision, and per-revision state (`proposed`, `accepted`, `dropped`, `superseded`), decision author/time and adaptation reason;
+- typed payload reference and ordered render blocks, each referencing files or entity IDs rather than copying authoritative content.
+
+The payload lives in the same folder (`studies/<id>/rev-<n>/`) and is validated by the existing entity parser for its kind (`parseRhythmPattern`, `parseDrill`, `parseEarDrill`, `parseMotif`, `parseGenre`, `parseSkill`). The top-level collections `genres`, `rhythm-patterns`, `drills`, `ear-drills`, `motifs` and `skills` retire; items that already exist there are migrated into envelopes with `creator: import`. Explanation, probe and plan payloads are new and live in the same folder. Scores use `.alphatex` or `.musicxml`, explanations `.md`, structured blocks `.json`, and bespoke visuals `.html`. Each revision records its payload paths. Acceptance switches the accepted pointer atomically; an update never overwrites the accepted revision. A dropped proposal stays out of normal library browsing and playback, with its decision retained. Human edits retain original provenance and add a human revision. External edits are validated before use; conflicts produce a diff, not silent replacement. Multiple-file proposals must be recoverable and must not expose half-written accepted items.
+
+| Kind / existing entity | Payload retained | Shared presentation |
 | --- | --- | --- |
-| **`tom`** | Dedicated Pi Roam App (`tom.app`), portable library store (`libraryDir` / `recordingsDir`), opt-in domain modules (Instruments, Repertoire, Compositions with human-only guardrail, Drills, Ear Training, Vocabulary, References, Skills Dependency Map, Genre Lenses, Practice Logs), Guided Onboarding (including `tom-audio` dependency setup) & LearnHarness Measure diagnostic, music-aware i18n, async Teacher/Band sharing, Custom Music Session chrome & inline cards, Artifacts-style Live Practice Stages, Generic Sheet Music & Tab engine (`alphaTab` first; `VexFlow` only later if needed), 6-stem Web Audio mixer with `Signalsmith Stretch` (WASM/AudioWorklet), Guitar Fretboard, Piano Keyboard + Web MIDI Wait Mode, Rhythm Lab, Vocal Pitch Contour (`pitchy`), `svguitar`, and the **Tom Visual SDK**. | Pure Node + Browser APIs + npm/WASM (lightweight, works out of the box on any machine). |
-| **`tom-audio`** | Optional local media & DSP harness: YouTube cover fetch (`yt-dlp`), 6-stem separation (`mlx-audio-separator` with `BS-RoFormer-SW` / `HTDemucs_6s` on Apple Silicon; cross-platform `audio-separator`/`demucs` fallback), beats/downbeats/sections (`allin1`), `ffmpeg` section clips & fretboard crops, pluggable Audio+Video transcription (native multimodal model via `Gateway` + local `MuScriptor` / MediaPipe hand-tracking grounding), synthesis self-check loop, and measured-only mix diagnostics (`Digital Ear` / `librosa` + `pyloudnorm`). | Optional local CLI/Python/MLX tools run in isolated **`uv` / `uvx`** environments, with guided install & health checks during setup; can later run on a remote worker. |
+| Genre lens / `Genre` | Links to patterns, references, songs, interpretation and production notes; study-only harmony examples | Explanation, rhythm grid, score, audio and linked items |
+| Rhythm / `RhythmPattern` | Meter, subdivision, lanes, bars and BPM range | Editable rhythm grid, audio; open live Rhythm Lab |
+| Technique / `Drill` | Instrument, tempo ladder, key cycle and rep history | Score, fretboard/keyboard, ladder controls and audio |
+| Ear exercise / `EarDrill` | Exercise kind, stimulus/answer data and attempt history | Audio and check question; answer hidden until response |
+| Vocabulary / `Motif` | Study notation, harmonic context, source and practiced keys | Score, fretboard/keyboard and loop audio |
+| Skill path / `Skill` | Prerequisites, terms, evidence and status | Linked steps, check questions; optional graph visual |
+| Probe | Generated task, response schema and rubric | Check question, score, audio or instrument input |
+| Explanation, plan, custom visual | Markdown, ordered study links or sandboxed HTML | Text, linked blocks or Tom Visual SDK host |
 
-### Reuse of Existing Pi Roam Plugins
-- **`Places`**: A `Music` place opening directly with `tom.app` (`opensWith`).
-- **`Explainers`** (over `Artifacts`) & **`pi.html_widgets`**: Interactive theory/mixing explanations and bespoke agent-crafted music visualizations.
-- **`Ask`**: Structured probing and conceptual checks.
-- **`Plan` & `Routines`**: Weekly key rotation (*tom da semana*), resurfacing rusty songs, recurring practice templates.
-- **`ADHD`**: Timed pomodoro practice blocks & side-questions.
-- **`Gateway`**: Stable model alias (e.g. a native audio+video model like GPT-6.3 Astra or Gemini) for watching covers without hardcoding a provider.
+Blocks are score, rhythm grid, keyboard/fretboard, audio player, check question, explanation text and practice controls (tempo ladder/key cycle). Compose these in one flexible study space. Only use bespoke Visual SDK HTML when these blocks cannot express the interaction. Pin visuals to study items as well as existing entities. The SDK keeps notation, synth, transport, stems and opt-in MIDI/mic access; it does not gain filesystem or composition-writing powers. Render untrusted HTML in the existing isolated host, with explicit hardware consent and constrained bridge methods.
 
----
+Songs, references, instruments, human compositions and measured Mix Reports remain first-class records. They can be linked from topics without becoming agent-authored art. Existing library files are preserved, not reclassified as AI output. Migration creates imported envelopes only where useful and records unknown provenance honestly.
 
-## 3. Three-Tier Storage & Sync Model
+## Agent tools and decisions
 
-Tom separates tiny canonical data, irreplaceable human audio, and huge regenerable caches:
+These are proposed tools, not current exports. Today `worker.ts` exposes four display tools only: `tom_cover_pipeline`, `tom_show_chord_card`, `tom_show_learnharness_check`, `tom_show_mix_diagnostic`. Reuse their rendering; they do not create library material.
 
-| Tier | Config Key | Contents | Sync Strategy |
-| --- | --- | --- | --- |
-| **1. Library** | `libraryDir` | Per-item folders using the best native format for each piece: **JSON/JSONL** for structured metadata & append-only logs (`practice/YYYY-MM.jsonl`), **`.alphatex` / `.musicxml`** for scores, **`.md`** for lyrics & prose notes (compositions, genres, skills), and **`.html`** for pinned custom visuals. | **Git** (merge-safe per-item files, human-readable, portable across computers). |
-| **2. Recordings** | `recordingsDir` | Composition takes (*gravações*), voice memos, practice recordings, own mix bounces. **Irreplaceable.** | **Cloud storage / Syncthing** (iCloud Drive, Dropbox, Syncthing — git-ignored if inside `libraryDir`, or pointed to an external synced path). |
-| **3. Media Cache** | `cacheDir` | Downloaded YouTube videos/audio (`yt-dlp`), separated 6-stem audio files (`BS-RoFormer-SW`/`demucs`), `ffmpeg` clips & keyframes. **Huge & regenerable** from `sourceUrl`. | **Local-only** (git-ignored; re-fetched/re-separated on demand on another machine, or optionally cloud-synced). |
+| Tool | Inputs and result | Required guardrail |
+| --- | --- | --- |
+| `tom_format_examples` | Kind; returns one or two hidden examples with their payload, blocks and a note on how they were tailored | Read-only; examples never written to the library |
+| `tom_read_context` | Instrument/topic IDs, date range; returns profile, goals, evidence, recent practice, relevant accepted items and revisions | Workspace access, enabled domains, scoped reads; no unrelated private recordings |
+| `tom_create_topic` | Title, request reference, instrument IDs; returns empty topic ID | Validate ownership and references; no generated musical content or composition writes |
+| `tom_propose_study` | Topic ID, kind, typed payload/files, render blocks, request reference, evidence refs, sources, uncertainty; writes proposed revision and returns preview/diff | Study intent, no composition destination or disguised continuation, schema/score/reference validation, safe paths and visual sandbox policy |
+| `tom_update_study` | Item ID, expected accepted revision, replacement payload/blocks and reason/evidence refs; returns a pending revision with diff | Same study boundary; optimistic revision check; preserve accepted content and history |
+| `tom_propose_learner_update` | Profile/goal patch, expected revision and reason | No invented evidence, no silent changes to goals, scope and human review |
+| `tom_record_practice` | Run/item revision IDs, duration, reps/BPM/check results, source and timestamps | Append-only, deduplicate run events, validate measurement source; cannot fabricate performance or grant Held from agent assertion |
+| `tom_open_practice` | Accepted item ID/revision, instrument, Stage or Rhythm Lab | Accepted content only, instrument compatibility, existing media permission and hardware consent |
 
----
+Create and update tools write proposals immediately into ordinary library files, but do not publish them as accepted material. The agent cannot approve its own work. Human-only app actions `accept`, `edit`, `drop` take proposal ID and expected revision; batch acceptance must explicitly name the selected items. Enforce person authorization server-side, not through a client boolean. Revalidate files on acceptance. Editing can use a form or file editor; asking chat for a change creates another proposal. Ordinary human file edits remain possible and are attributed on reload, never mistaken for agent approval.
 
-## 4. Flexible, Opt-In Domain Model
+All mutating entry points share path confinement, workspace permissions, domain validation, provenance and authorship checks, including store, collaboration and session boundaries. Keep the existing composition authorship validators; replace broad text-only session checks with context-aware study validation without weakening composition protection. Do not rely on labels, regexes or prompts alone. Composition art paths are unavailable to study tools. Own-take transcription stays a separate guarded flow requiring a known human take.
 
-Users enable only the domains they need during Guided Setup (and can toggle them anytime).
+## In-app conversation and proposals
 
-1. **Instrument Profile (`Instrument`):**
-   - Specific setups, not just generic names: *Nylon classical guitar (Standard)*, *Acoustic (DADGAD)*, *61-key MIDI keyboard*, *Voice (Baritone, comfort range G2–E4)*. Holds tuning, strings/range, MIDI/mic bindings, and default Stage notation layers.
-2. **Song (Repertoire):**
-   - `id`, `title`, `artist`, `instrumentIds[]`, `genreIds[]`, `state` (`want-to-learn` | `practicing` | `playable` | `rusty`), `key`, `tuning`, `capo`, `bpmTarget`, `bpmCurrent`, `bpmHistory[]`, `sourceUrl`, `sections[]` (`allin1`), `score` (`alphaTex` / MusicXML + audio/video sync points), `focusClips[]`, `verifiedBars[]`, `analysis?` (attachable Form & Harmonic Analysis layer), `lastPracticedAt`.
-3. **Composition (Human-Authored, AI Read-Only for Art):**
-   - `id`, `title`, `intention`, `instrumentIds[]`, `key`, `meter`, `bpm`, `originalVersion` (immutable v1), `versions[]` (timestamped human lyrics + chord/melody notes), `takes[]` (paths in `recordingsDir` + notes), `mixBounces[]` (linked to Mix Reports), `analysis?`, `studyQuestions[]` (*dúvidas de estudo* linked to Skills/Sessions).
-4. **Technique Exercise / Etude (`Drill`):**
-   - Scales, arpeggios, classical guitar *estudos* (Giuliani, Villa-Lobos), piano studies (Hanon/Schmitt), sight-reading drills, vocal warmups. Supports **12-key cycling**, **tempo ladders** (auto BPM ramp), and rep history.
-5. **Ear Training & Short Transcriptions (`EarDrill`):**
-   - Functional ear training (scale degrees in context, intervals, chord qualities & inversions, progressions, rhythmic dictation, **EQ-frequency ear training** for mixing) plus short **by-ear snippets** (a 4-bar solo or turnaround figured out without charting a whole song).
-6. **Improvisation & Vocabulary (`Motif` / `Lick`):**
-   - Reusable musical cells (a `ii–V–I` voice-leading move, Choro *baixaria*, neo-soul piano voicing) practiced across keys over backing loops.
-7. **Listening & Reference Library (`Reference`):**
-   - Recordings studied purely by ear/analysis (tone, phrasing, form, orchestration, mix reference tracks) without necessarily learning to play them note-for-note.
-8. **Skill / Concept (Skills Dependency Map):**
-   - `id`, `title`, `domain` (`theory` | `reading` | `guitar` | `piano` | `vocal` | `rhythm` | `ear` | `improvisation` | `mixing`), `status` (`locked` | `ready` | `checking` | `held`), `prerequisites[]`, `evidence[]` (passed checks, BPM milestones, or teacher verification), `terms` (multilingual/bilingual labels).
-9. **Genre Lens:**
-   - Curated study lens (e.g. *Bossa Nova*, *Samba*, *Choro*, *Classical Guitar*, *Jazz*) linking signature `RhythmPattern`s, playable Roman numeral harmony templates, reference `Song`s/`Reference`s & isolated stems, and interpretation/production traits.
-10. **Rhythm Pattern:**
-    - `id`, `name`, `meter`, `subdivision` (16th / triplet), `bars`, `bpmRange`, `lanes[]` (e.g. guitar `p` thumb + `i-m-a` chords, percussion, piano LH/RH), `genreIds[]`.
-11. **Practice Log Entry:**
-    - Append-only record written automatically when a Stage or Session wraps up: `date`, `durationMin`, `instrumentId`, `weeklyKey`, `blocks[]` (song/drill/clip, BPM achieved, ear/rhythm drills, checks passed), `endedOnEnjoyablePiece`.
-12. **Mix Report (Measured-Only):**
-    - `id`, `bouncePath`, `referencePath?`, `metrics` (ITU-R BS.1770-4 integrated/short-term LUFS, true peak dBTP, 1/3-octave spectrum dips & resonances, stereo correlation/width, clipping/DC checks — every value tagged `measured` | `estimate` | `derived`), `linkedStudyId?`.
-13. **Attachable Form & Harmonic Analysis Layer:**
-    - Optional structured layer on any `Song`, `Composition`, or `Reference`: form sections (`AABA`, `12-bar`, `Rondo`), Roman numerals, modulations, and voice-leading annotations.
+`tom.app` hosts a real Pi Roam session that carries a `MusicSessionKind` thing, not a separate chat database or a simulated assistant. Use native `Transcript` and `SessionComposer` bound to the same session/conversation. The Music Session thing keeps Tom tools and music chrome are scoped to that session, not every Pi conversation. Store the session link on its topic; the initial empty-home conversation creates a topic when a request needs saved material. Native session permissions, model choices, cancellation, history and tool output continue to apply. Opening the conversation outside Tom shows the same messages. Topic switches restore their linked conversations; do not merge unrelated histories. Open point: whether `tom.app` keeps one long Tom session per library or one session per topic; the first build uses one session per topic plus a home session, and confirms that a plugin app can make a session and embed `Transcript`/`SessionComposer` with Tom's tool cards.
 
----
+Home's main entry is the conversation. First run shows “Your library is empty”, a composer, setup/import links and no example songs, skills or grooves. Setup collects only relevant paths, instruments, goals and language; a probe is optional and generated from the request.
 
-## 5. Music-Aware Internationalization (i18n)
+During conversation, proposals appear as preview cards with creator, request, evidence, source/uncertainty, files and Accept / Edit / Drop. Partial acceptance is normal. Accepted cards link to the topic's study space; pending revisions show a diff beside the currently accepted material. Generation failures leave the accepted item usable and offer retry. No background adaptation silently changes tomorrow's work.
 
-Designed in from day one so Tom feels native to musicians anywhere:
-- **UI Localization:** Built on Pi Roam's native `messages.ts` pattern (no hardcoded English UI strings).
-- **Regional Music Conventions (user-configurable):**
-  - **Note naming:** Letter system (`C D E F G A B`) · Solfège (`Dó Ré Mi Fá Sol Lá Si`) · German (`H` / `B`).
-  - **Chord symbols:** International (`Cmaj7`, `Cm7(b5)`, `Cdim7`) · Brazilian (`C7M`, `Cø`, `C°`).
-- **Optional Bilingual Study Mode:** Display music terminology in two languages side-by-side (e.g. `PT-BR ↔ EN`: *Dominante secundário / Secondary dominant*, *Condução de vozes / Voice leading*) for learners who study from international resources.
+After practice, Tom cites the log: for example, 56 and 60 BPM clean, 64 uneven. It proposes a revised 60/62/64 ladder and next syncopation check, with the old ladder visible. These are illustrative values, never defaults or claims about a new user. Weekly plans, key rotation and rusty-song reminders are generated from goals and history, with human acceptance; scheduling uses opt-in Routines rather than fixed daily templates.
 
----
+## Screens that remain
 
-## 6. Async Collaborative Multiplayer (Teacher, Mentor & Band)
+The navigation is conversation, requested topics, library and settings. There are no separate genre, skills, drills, ear or level-probe catalog rooms. Repertoire, compositions, mix reports and teacher feedback use library detail/edit views and shared blocks. Composition details keep the visible “Human-authored · AI read-only” notice and protected original/version history.
 
-Leveraging Pi Roam's native workspaces, roles (Owner/Editor/Viewer/Guest), and comments — **async & collaborative only** (real-time online jamming is explicitly out of scope due to network latency):
-- **Teacher ↔ Student / Mentor Review:**
-  - Invite a teacher to a Music workspace (or specific Song/Composition).
-  - Listen to recorded takes (*gravações*) or practice clips and leave **bar- or timestamp-pinned comments** (*"relax your thumb on bar 14"*).
-  - Propose a fingering/tab edit, assign a Focus Clip or Drill, or **verify a Skill** on the student's Skills Map.
-- **Band / Duo / Roda Prep:**
-  - Share a transposed Song chart + synced stems (*"Garota de Ipanema in F at 120 BPM"*) or share a Mix Report for A/B feedback.
-- **Co-Writing:**
-  - Share a human-authored Composition Room with another musician (same human-only guardrail for AI).
+Dedicated performance screens remain where real-time input and transport need stable layouts:
 
----
+- Guitar Stage: shared score/tab, synced video, fretboard and fingering layers.
+- Piano Stage: grand staff, LH/RH isolation, keyboard and MIDI Wait Mode.
+- Vocal Stage: lyrics/score, vocal guide gain, formant-safe transpose and live pitch contour.
+- Rhythm Lab: accepted library pattern, editable grid, metronome and calibrated mic/MIDI timing feedback. Ad hoc human edits can be saved as human revisions.
 
-## 7. UX, Pi Roam Surfaces & Adaptive Visuals
+Stages read accepted study revisions or selected library songs, scores and media; show the source path and return link. Keep A–B loops, focus clips, speed ramp, six-stem mixer and shared notation. Missing stems/media have explicit unavailable states; synthesized drills do not pretend to have separated stems. Rhythm Lab opens empty with a library picker or “Ask Tom for a pattern”, never `PRESET_GROOVES`. A collapsible chat column continues the same topic session without owning the real-time audio loop.
 
-### A. Dedicated Pi Roam App (`tom.app`)
-- **Guided Onboarding:** 4-step first-run flow (Library & Sync paths → Instruments, opt-in domains & live Web MIDI / Mic hardware check → Goals, daily budget, i18n/bilingual mode → Optional read-only Obsidian import).
-- **Studio Home:** Global top-bar Metronome + Tuner, *Tom da semana* (weekly key), quick-resume Stage/Karaoke cards, Repertoire table, weekly practice chart, and human-only Compositions shelf.
-- **Composition Room:** Full-canvas side-by-side Working Draft vs. Original v1, cloud-synced *gravações* with waveforms & 1-click recording, measured Mix Check, and *Dúvidas de estudo*.
-- **Rhythm Lab:** Interactive subdivision grid, gap-click / off-beat / polyrhythm metronome, and millisecond rush/drag timing feedback from mic or MIDI.
-- **Genre Study Room:** Curated lens uniting signature grooves, playable harmony templates, reference songs/stems, and interpretation/mixing traits.
-- **Skills Dependency Map:** Visual left-to-right prerequisite graph with a right-hand inspector showing linked songs/compositions and 1-click LearnHarness study launch.
+## Platform and retained scope
 
-### B. Custom Music-First Session
-Using Pi Roam's `SessionParts`, `ToolCards`, `EntryRenderers`, and `ComposerParts`:
-- **Music Transport Header:** Current song/key, live metronome, tuner pill, session timer, and `Open Stage Artifact`.
-- **Inline Music Cards:** YouTube cover pipeline progress (`ToolCard`), playable chord/progression & staff cards (`EntryRenderer`), interactive ear/theory LearnHarness check cards, and measured Mix Diagnostic cards.
-- **Music Composer:** `Record riff / hum` mic button beside Send + contextual practice quick-chips below.
+Two plugins remain: lightweight `tom` for domain/store, app, session harness, notation/audio engines, hardware and Visual SDK; optional `tom-audio` for isolated `uv`/`uvx` media and DSP jobs. No dependency on Guri. Keep opt-in modules, EN/PT-BR `messages.ts`, regional notes/chords and bilingual study terms.
 
-### C. Artifacts-Style Live Practice Stages (`tom.stage`)
-Full-canvas interactive view beside a collapsible Tom chat column:
-- **Shared Core:** Click any note to jump, drag across bars to snap a loop, Focus Mode (saved bar clips), auto Speed Ramp (75% → 90%), 6-stem mixer + `Signalsmith Stretch` slowdown/transpose, and toggleable **Generic Sheet Music layers** (Standard notation, Tab, Chord symbols, Roman numerals, Fingerings, Lyrics).
-- **Guitar Stage:** Synced cover video with hand/fret callouts + standard notation/tab (including classical guitar `p-i-m-a`) + capo-aware interactive fretboard.
-- **Piano Stage:** Engraved Grand Staff (treble + bass) + LH / RH / Both hand isolation + Web MIDI **Wait Mode** + live white/black-key keyboard.
-- **Vocal / Karaoke Stage:** Vocal stem mute / 25% guide / full + formant-safe key shift + shared melody staff & synced lyrics/chords + live `pitchy` pitch contour.
+Keep cover fetch, beat/section analysis, six-stem separation, transcription with human correction, measured-only mixing and async teacher/band review. Long jobs expose progress, cancellation and errors. Live Gateway and local CLI adapters still need real integration verification; display cards are not proof that the pipeline ran. Mix values retain measured/derived/estimate provenance. No real-time network jamming.
 
-### D. Adaptive / Agent-Crafted Music Visuals ("No Box" Layer)
-- Built-in Stages cover everyday practice with zero latency; when a musical concept, song passage, or uncommon instrument doesn't fit a fixed box, **Tom's agent can generate and live-edit bespoke interactive HTML/SVG visuals** (via `pi.html_widgets` / `Explainers`).
-- `tom.stage` exposes a lightweight **Tom Visual SDK** to those visuals so they aren't dead pictures — they can play exact chords/notes via Web Audio, seek/loop active stems, render `alphaTex` staves, and read live Web MIDI or mic pitch.
-- Useful custom visuals can be **pinned/saved** inside `libraryDir` on any Song, Skill, Drill, or Genre for reuse.
+## Hidden format examples
 
----
+The agent reads them with `tom_format_examples` before its first proposal of a kind (few-shot), and the tool descriptions point to it. Keep one or two small examples per kind in `plugins/tom/src/examples/` as private-to-the-agent repository resources, not library seeds or UI choices. They demonstrate schemas, block composition and safe Visual SDK use, with study provenance. They are never auto-imported, suggested as a default curriculum or counted as user content. Retire the visible curated genre registry, starter skills, fixed probe bank, default drills/motifs and demo Stage material. Keep generic rhythm arithmetic, scoring, transposition, key-cycle and tempo-ladder engines. A format example is not musical authority; style claims need sources or an uncertainty label.
 
-## 8. Key Premade Workflows
+## Roadmap from main
 
-1. **Learn a Cover (YouTube → Synced Stage):**
-   `yt-dlp` download → `allin1` beats & sections → `mlx-audio-separator` 6 stems → `ffmpeg` section clips & fretboard crops → native audio+video model (via `Gateway`) watches & listens section-by-section (with optional `MuScriptor` / MediaPipe hand-position grounding) → **synthesis self-check loop** compares generated `alphaTex` audio against the isolated instrument stem → opens synced **Practice Stage** where you can refine any bar in chat.
-2. **Karaoke / Vocal Practice:**
-   Mute vocals (or 25% guide), transpose to vocal comfort range with formant preservation, display melody staff + synced lyrics/chords + live pitch contour, optionally record a take to `recordingsDir`.
-3. **Daily Practice Session (30–40m full / 15–20m short fallback):**
-   Tom checks *Tom da semana*, rusty songs, drills, and Skills Map gaps → proposes a balanced plan (Technique/Drills, Theory/Reading, Ear/Rhythm, Repertoire/Play — always ending on something enjoyable) → opens Stages as you go → auto-logs BPMs and duration.
-4. **Study Entry & LearnHarness Loop (Theory, Reading, Rhythm, Ear, Mixing):**
-   **Measure** (interactive sheet/ear/MIDI/think-out-loud probe — no self-rating dropdowns) → **Plan** (minimal dependency tree on Skills Map) → **Step + Check** (one step at a time using inline cards, bespoke visuals, `Explainers`, and `Ask`) → mark Skill **Held**.
-5. **Composition Companion & Mix Check:**
-   You write lyrics/chords and record takes in Composition Room → tag *dúvidas de estudo* → drop a bounce for measured-only `Digital Ear` A/B comparison against a reference track → launch a targeted Theory or Mixing study (or share with a mentor for bar-pinned feedback).
+Main through PR #19 already starts empty. This roadmap replaces the completed v1 phases; none of the new proposal/session persistence contracts should be treated as implemented.
 
----
+1. **Library contract and safety.** Add learner/topic/study envelopes, revisioned proposals, block schemas and validated file access. Reuse entity parsers, atomic store writes and authorship rules. Preserve existing libraries and human art. Prove create/read/edit/reject/conflict/reload behavior and composition-write rejection before exposing generation.
+2. **Agent write loop and embedded chat.** Add scoped context/propose/update tools, human decision RPCs and native embedded Music Session. Reuse entry/tool cards. Prove a fresh install has no content and a real request produces editable files; accepting some and dropping others survives restart. Add source-linked learner/probe and practice evidence.
+3. **One flexible study space.** Build shared blocks and topic composition, port existing drill/ear/genre/skill functionality to data-driven renderers, add study pinning to Visual SDK. Remove catalog routes and runtime content registries; retain only a few hidden format fixtures. Preserve human repertoire/composition/mix detail flows without dedicated catalog rooms. Test EN/PT-BR, dark/light and keyboard access.
+4. **Library-fed live practice and adaptation.** Replace Stage demo sources and Rhythm Lab presets with accepted library bindings, reuse transport, MIDI/pitch and timing engines. Wire append-only practice evidence to proposed next steps and weekly plans. Verify real hardware/media paths separately from mocks, acceptance before adaptation, and no fabricated measurements. Retain optional DSP tooling and asynchronous review.
 
-## 9. Implementation Roadmap (Phased)
+**Delete:** `CURATED_GENRE_LENSES` and `createStarterGenres`, `createStarterSkills`, `LEVEL_PROBE_ITEMS`, `PRESET_GROOVES` and `getPresetGroove`, `createDefaultTechniqueDrill`, `createDefaultVocabularyMotifs`, `createDefaultByEarSnippets`, the demo `GUITAR/PIANO/VOCAL_STAGE_PRESET` content, and the routes `GenreLensView`, `SkillsMapView`, `DrillsEarLabView`, `LevelProbeView` as fixed rooms. Two or three of these move to `src/examples/` as format examples.
 
-- **Phase 1 — Repo & `tom` App Foundation:** Scaffold `github.com/PedroKlein/tom` (2 plugins: `plugins/tom` + `plugins/tom-audio`), 3-tier folder config, multi-format per-item `libraryDir` store, music-aware i18n (`messages.ts` + note/chord conventions + bilingual mode), flexible opt-in domain schemas, `tom.app` shell (Studio Home, Repertoire, human-only Composition Room, Guided Onboarding with `uv` dependency setup, read-only Obsidian importer).
-- **Phase 2 — Generic Notation, Audio Core & Visual SDK (inside `tom`):** `alphaTab` shared notation engine (standard staff, grand staff, tab, Roman numerals), Web Audio multi-stem player + `Signalsmith Stretch` WASM worklet, synced video + A–B loop + Focus Mode, Guitar Fretboard, Piano Keyboard + Web MIDI Wait Mode, Vocal Karaoke + `pitchy`, Rhythm Lab, and the **Tom Visual SDK** for agent-crafted custom visuals.
-- **Phase 3 — `tom-audio` Media & DSP Harness (`uv` / `uvx`):** Guided tool health-check & installer + `yt-dlp` + `mlx-audio-separator` (with cross-platform fallback) + `allin1` + `ffmpeg` section/hand slicer + pluggable Audio+Video transcription (via `Gateway` + local `MuScriptor`/MediaPipe grounding) + synthesis self-check loop + `Digital Ear` mix analyzer.
-- **Phase 4 — Custom Music Session, LearnHarness & Async Multiplayer:** `SessionParts` transport header, inline playable `EntryRenderers` & `ToolCards`, `ComposerParts` mic/chips, Interactive Level Probe, Skills Dependency Map, Genre Study Rooms, `Routines` integration for *Tom da semana*, and Teacher/Band bar-pinned comments & skill verification.
+**Keep:** domain parsers and authorship guards, `library-store` and `fs-utils`, config, i18n, importer, notation and audio engines, Stages, rhythm grid/timing/smart metronome, tempo ladder and key cycle, transposition, ear prompt generators, skills graph layout (as a renderer), Visual SDK, collab, Repertoire, Composition Room, Mix Lab, onboarding, `tom-audio`.
+
+**Build:** learner files, topics and study envelopes with revisions, the agent tools above, the decision RPCs, the embedded session, the study space with shared blocks, and library-fed Stages and Rhythm Lab.
+
+Each phase needs bounded automated tests and a comparison against the revised Tom mockup before delivery. No plugin code changes are part of this design revision.
