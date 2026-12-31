@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { execCommandRunner } from "../runner.ts";
+import { ANALYZE_MIX_PYTHON_SCRIPT } from "./analyze-mix-script.ts";
 import { analyzeMixPureTs, buildSpectrumBandsAndCallouts } from "./ts-analyzer.ts";
 import {
 	type AnalyzeMixOptions,
@@ -10,8 +10,6 @@ import {
 	type DigitalEarMetrics,
 	ISO_THIRD_OCTAVE_BANDS_HZ,
 } from "./types.ts";
-
-const ANALYZE_MIX_SCRIPT = fileURLToPath(new URL("./analyze_mix.py", import.meta.url));
 
 interface PythonAnalyzerPayload {
 	readonly sampleRateHz: number;
@@ -141,7 +139,8 @@ export function buildUvDigitalEarArgs(bouncePath: string, referencePath?: string
 		"--with",
 		"numpy",
 		"python",
-		ANALYZE_MIX_SCRIPT,
+		"-c",
+		ANALYZE_MIX_PYTHON_SCRIPT,
 		"--bounce",
 		bouncePath,
 	];
