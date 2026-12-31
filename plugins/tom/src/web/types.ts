@@ -4,6 +4,14 @@ import type {
 	StudioSnapshot,
 	ToolHealthReport,
 } from "../../contract.ts";
+import type {
+	AddPinnedCommentInput,
+	AssignPracticeItemInput,
+	ProposeTabEditInput,
+	ResolveTabEditInput,
+	ShareBandBundleInput,
+	VerifySkillAsTeacherInput,
+} from "../collab/types.ts";
 import type { TomConfig } from "../config/index.ts";
 import type {
 	InstrumentFamily,
@@ -111,6 +119,12 @@ export interface StudioActions {
 		readonly responses: readonly LevelProbeResponse[];
 		readonly instrumentId?: string;
 	}) => Promise<StudioSnapshot>;
+	readonly addPinnedComment?: (input: AddPinnedCommentInput) => Promise<StudioSnapshot>;
+	readonly proposeTabEdit?: (input: ProposeTabEditInput) => Promise<StudioSnapshot>;
+	readonly resolveTabEdit?: (input: ResolveTabEditInput) => Promise<StudioSnapshot>;
+	readonly assignPracticeItem?: (input: AssignPracticeItemInput) => Promise<StudioSnapshot>;
+	readonly verifySkillAsTeacher?: (input: VerifySkillAsTeacherInput) => Promise<StudioSnapshot>;
+	readonly shareBandBundle?: (input: ShareBandBundleInput) => Promise<StudioSnapshot>;
 	readonly scanObsidian: (vaultDir: string) => Promise<ObsidianPreviewSummary>;
 	readonly importObsidian: (vaultDir: string) => Promise<ObsidianImportSummary>;
 	readonly runHealthCheck: () => Promise<ToolHealthReport>;

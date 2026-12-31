@@ -3,8 +3,10 @@ import path from "node:path";
 import { allow, constant, defineFacet, deny, invalid, method, obj, str } from "@earendil-works/pi-roam/v1";
 import {
 	AddCompositionTakeInputSchema,
+	AddPinnedCommentInputSchema,
 	AddStudyQuestionInputSchema,
 	AnalyzeMixBounceInputSchema,
+	AssignPracticeItemInputSchema,
 	CreateCompositionInputSchema,
 	CreateReferenceInputSchema,
 	CreateSongInputSchema,
@@ -13,8 +15,11 @@ import {
 	MixReportSchema,
 	ObsidianImportSummarySchema,
 	ObsidianPreviewSchema,
+	ProposeTabEditInputSchema,
 	RecordPracticeLogInputSchema,
+	ResolveTabEditInputSchema,
 	SaveCompositionVersionInputSchema,
+	ShareBandBundleInputSchema,
 	type StudioSnapshot,
 	StudioSnapshotSchema,
 	SubmitLevelProbeInputSchema,
@@ -24,8 +29,23 @@ import {
 	type ToolHealthReport,
 	ToolHealthReportSchema,
 	UpdateSkillStatusInputSchema,
+	VerifySkillAsTeacherInputSchema,
 } from "./contract.ts";
 import { tomPlugin } from "./plugin.ts";
+import {
+	addPinnedCommentToThread,
+	assignPracticeItemInThread,
+	CollabModeError,
+	CollabPermissionError,
+	CollabStore,
+	type CollabThread,
+	CollabValidationError,
+	createDefaultCollabThreads,
+	proposeTabEditInThread,
+	resolveTabEditInThread,
+	shareBandBundleInThread,
+	verifySkillAsTeacherInThread,
+} from "./src/collab/index.ts";
 import {
 	CONFIG_FILE_NAME,
 	createDefaultTomConfig,
@@ -34,7 +54,16 @@ import {
 	saveTomConfig,
 	type TomConfig,
 } from "./src/config/index.ts";
-import type { Composition, Genre, Instrument, MixReport, Reference, Skill, Song } from "./src/domain/index.ts";
+import {
+	type Composition,
+	type Genre,
+	HumanAuthorshipError,
+	type Instrument,
+	type MixReport,
+	type Reference,
+	type Skill,
+	type Song,
+} from "./src/domain/index.ts";
 import { importObsidianVault, scanObsidianVault } from "./src/importer/index.ts";
 import {
 	applyProbeSubmission,
@@ -87,6 +116,7 @@ function emptyHealthReport(): ToolHealthReport {
 function createInitialSnapshot(libraryDir: string): StudioSnapshot {
 	const starterSkills = createStarterSkills();
 	const starterGenres = createStarterGenres();
+	const starterCollabThreads = createDefaultCollabThreads();
 	const weeklyPlan = buildWeeklyRoutineSummary({ songs: [], skills: starterSkills });
 
 	return {
@@ -102,6 +132,7 @@ function createInitialSnapshot(libraryDir: string): StudioSnapshot {
 		genres: structuredClone(starterGenres) as StudioSnapshot["genres"],
 		practiceLogs: [],
 		mixReports: [],
+		collabThreads: structuredClone(starterCollabThreads) as StudioSnapshot["collabThreads"],
 		toolHealth: emptyHealthReport(),
 	};
 }
@@ -131,6 +162,7 @@ function toMutableSnapshot(value: {
 	readonly genres: readonly Genre[];
 	readonly practiceLogs: readonly unknown[];
 	readonly mixReports: readonly MixReport[];
+	readonly collabThreads: readonly CollabThread[];
 	readonly toolHealth: ToolHealthReport;
 }): StudioSnapshot {
 	return structuredClone(value) as StudioSnapshot;
@@ -149,21 +181,33 @@ async function loadStudioSnapshot(
 	]);
 
 	const store = new TomLibraryStore(config.storage.libraryDir);
+	const collabStore = new CollabStore(config.storage.libraryDir);
 
-	const [instruments, songs, compositions, references, storedSkills, storedGenres, practiceLogs, mixReports] =
-		await Promise.all([
-			store.listInstruments(),
-			store.listSongs(),
-			store.listCompositions(),
-			store.listReferences(),
-			store.listSkills(),
-			store.listGenres(),
-			store.listPracticeLogs(),
-			store.listMixReports(),
-		]);
+	const [
+		instruments,
+		songs,
+		compositions,
+		references,
+		storedSkills,
+		storedGenres,
+		practiceLogs,
+		mixReports,
+		storedCollabThreads,
+	] = await Promise.all([
+		store.listInstruments(),
+		store.listSongs(),
+		store.listCompositions(),
+		store.listReferences(),
+		store.listSkills(),
+		store.listGenres(),
+		store.listPracticeLogs(),
+		store.listMixReports(),
+		collabStore.listThreads(),
+	]);
 
 	const skills = recomputeSkillStatuses(storedSkills.length > 0 ? storedSkills : createStarterSkills());
 	const genres = storedGenres.length > 0 ? storedGenres : createStarterGenres();
+	const collabThreads = storedCollabThreads.length > 0 ? storedCollabThreads : createDefaultCollabThreads();
 	const weeklyPlan = buildWeeklyRoutineSummary({ songs, skills });
 
 	return toMutableSnapshot({
@@ -179,6 +223,7 @@ async function loadStudioSnapshot(
 		genres,
 		practiceLogs,
 		mixReports,
+		collabThreads,
 		toolHealth,
 	});
 }
@@ -211,6 +256,12 @@ const StudioLocal = tomPlugin.local("studio-local", {
 		recordPracticeLog: method(RecordPracticeLogInputSchema, StudioSnapshotSchema),
 		updateSkillStatus: method(UpdateSkillStatusInputSchema, StudioSnapshotSchema),
 		submitLevelProbe: method(SubmitLevelProbeInputSchema, StudioSnapshotSchema),
+		addPinnedComment: method(AddPinnedCommentInputSchema, StudioSnapshotSchema),
+		proposeTabEdit: method(ProposeTabEditInputSchema, StudioSnapshotSchema),
+		resolveTabEdit: method(ResolveTabEditInputSchema, StudioSnapshotSchema),
+		assignPracticeItem: method(AssignPracticeItemInputSchema, StudioSnapshotSchema),
+		verifySkillAsTeacher: method(VerifySkillAsTeacherInputSchema, StudioSnapshotSchema),
+		shareBandBundle: method(ShareBandBundleInputSchema, StudioSnapshotSchema),
 		scanObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianPreviewSchema),
 		importObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianImportSummarySchema),
 		runHealthCheck: method(obj({}), ToolHealthReportSchema),
@@ -222,17 +273,68 @@ export default defineFacet((host) => {
 	host.serve(StudioLocal, (_params, self) => {
 		let activeLibraryDir = getInitialLibraryDir();
 		let cachedHealth: ToolHealthReport | undefined;
+		let reloadSeq = 0;
+		let mutationQueue: Promise<unknown> = Promise.resolve();
 		const snapshot = self.writable<StudioSnapshot>(createInitialSnapshot(activeLibraryDir));
 
+		const runSerialized = async <T>(fn: () => Promise<T>): Promise<T> => {
+			const next = mutationQueue.then(fn, fn);
+
+			mutationQueue = next.then(
+				() => undefined,
+				() => undefined,
+			);
+
+			return next;
+		};
+
 		const reload = async (): Promise<StudioSnapshot> => {
+			const seq = ++reloadSeq;
 			const next = await loadStudioSnapshot(activeLibraryDir, cachedHealth);
 			cachedHealth = next.toolHealth;
-			snapshot.set(next);
+
+			if (seq === reloadSeq) {
+				snapshot.set(next);
+			}
 
 			return next;
 		};
 
 		const getStore = (): TomLibraryStore => new TomLibraryStore(snapshot.value.config.storage.libraryDir);
+		const getCollabStore = (): CollabStore => new CollabStore(snapshot.value.config.storage.libraryDir);
+
+		const loadOrInitCollabThread = async (itemId: string): Promise<CollabThread> => {
+			const collabStore = getCollabStore();
+			const stored = await collabStore.getThread(itemId);
+
+			if (stored !== undefined) {
+				return stored;
+			}
+
+			const fallback =
+				snapshot.value.collabThreads.find((t) => t.itemId === itemId) ??
+				createDefaultCollabThreads().find((t) => t.itemId === itemId);
+
+			if (fallback === undefined) {
+				throw invalid("args", `Collab thread "${itemId}" not found.`);
+			}
+
+			return fallback;
+		};
+
+		const mapCollabError = (error: unknown): never => {
+			if (
+				error instanceof CollabPermissionError ||
+				error instanceof CollabValidationError ||
+				error instanceof CollabModeError ||
+				error instanceof HumanAuthorshipError ||
+				error instanceof SkillTransitionError
+			) {
+				throw invalid("args", error.message);
+			}
+
+			throw error;
+		};
 
 		self.onLive(async () => {
 			await reload();
@@ -240,12 +342,13 @@ export default defineFacet((host) => {
 
 		return {
 			snapshot: self.derive([snapshot], ([current]) => current),
-			saveConfig: async (nextConfig: TomConfig) => {
-				const saved = await saveTomConfig(nextConfig);
-				activeLibraryDir = saved.storage.libraryDir;
+			saveConfig: async (nextConfig: TomConfig) =>
+				runSerialized(async () => {
+					const saved = await saveTomConfig(nextConfig);
+					activeLibraryDir = saved.storage.libraryDir;
 
-				return reload();
-			},
+					return reload();
+				}),
 			saveInstrument: async ({ id, name, family, tuning }) => {
 				const store = getStore();
 				const now = new Date().toISOString();
@@ -620,6 +723,98 @@ export default defineFacet((host) => {
 
 				return reload();
 			},
+			addPinnedComment: async (input) =>
+				runSerialized(async () => {
+					const collabStore = getCollabStore();
+					const thread = await loadOrInitCollabThread(input.itemId);
+
+					try {
+						const updated = addPinnedCommentToThread(thread, input);
+						await collabStore.saveThread(updated);
+					} catch (error) {
+						mapCollabError(error);
+					}
+
+					return reload();
+				}),
+			proposeTabEdit: async (input) =>
+				runSerialized(async () => {
+					const collabStore = getCollabStore();
+					const thread = await loadOrInitCollabThread(input.itemId);
+
+					try {
+						const updated = proposeTabEditInThread(thread, input);
+						await collabStore.saveThread(updated);
+					} catch (error) {
+						mapCollabError(error);
+					}
+
+					return reload();
+				}),
+			resolveTabEdit: async (input) =>
+				runSerialized(async () => {
+					const collabStore = getCollabStore();
+					const thread = await loadOrInitCollabThread(input.itemId);
+
+					try {
+						const updated = resolveTabEditInThread(thread, input);
+						await collabStore.saveThread(updated);
+					} catch (error) {
+						mapCollabError(error);
+					}
+
+					return reload();
+				}),
+			assignPracticeItem: async (input) =>
+				runSerialized(async () => {
+					const collabStore = getCollabStore();
+					const thread = await loadOrInitCollabThread(input.itemId);
+
+					try {
+						const updated = assignPracticeItemInThread(thread, input);
+						await collabStore.saveThread(updated);
+					} catch (error) {
+						mapCollabError(error);
+					}
+
+					return reload();
+				}),
+			verifySkillAsTeacher: async (input) =>
+				runSerialized(async () => {
+					const store = getStore();
+					const collabStore = getCollabStore();
+					const thread = await loadOrInitCollabThread(input.itemId);
+					const existingSkills = await store.listSkills();
+					const baseSkills = existingSkills.length > 0 ? existingSkills : createStarterSkills();
+
+					try {
+						const result = verifySkillAsTeacherInThread(thread, baseSkills, input);
+
+						for (const skill of result.skills) {
+							await store.saveSkill(skill);
+						}
+
+						await collabStore.saveThread(result.thread);
+					} catch (error) {
+						mapCollabError(error);
+					}
+
+					return reload();
+				}),
+			shareBandBundle: async (input) =>
+				runSerialized(async () => {
+					const collabStore = getCollabStore();
+					const thread = await loadOrInitCollabThread(input.itemId);
+
+					try {
+						const updated = shareBandBundleInThread(thread, input);
+						await collabStore.saveThread(updated);
+					} catch (error) {
+						mapCollabError(error);
+					}
+
+					return reload();
+				}),
 			scanObsidian: async ({ vaultDir }) => {
 				const preview = await scanObsidianVault(vaultDir);
 
@@ -704,6 +899,12 @@ export default defineFacet((host) => {
 				recordPracticeLog: async (input, ctx) => local.recordPracticeLog(input, ctx),
 				updateSkillStatus: async (input, ctx) => local.updateSkillStatus(input, ctx),
 				submitLevelProbe: async (input, ctx) => local.submitLevelProbe(input, ctx),
+				addPinnedComment: async (input, ctx) => local.addPinnedComment(input, ctx),
+				proposeTabEdit: async (input, ctx) => local.proposeTabEdit(input, ctx),
+				resolveTabEdit: async (input, ctx) => local.resolveTabEdit(input, ctx),
+				assignPracticeItem: async (input, ctx) => local.assignPracticeItem(input, ctx),
+				verifySkillAsTeacher: async (input, ctx) => local.verifySkillAsTeacher(input, ctx),
+				shareBandBundle: async (input, ctx) => local.shareBandBundle(input, ctx),
 				scanObsidian: async (input, ctx) => local.scanObsidian(input, ctx),
 				importObsidian: async (input, ctx) => local.importObsidian(input, ctx),
 				runHealthCheck: async (input, ctx) => local.runHealthCheck(input, ctx),

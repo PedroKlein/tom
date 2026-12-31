@@ -1,0 +1,222 @@
+.tom-ac-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: var(--tom-s4);
+	min-width: 0;
+}
+
+.tom-ac-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--tom-s3);
+	flex-wrap: wrap;
+	background: var(--tom-surface);
+	border: 1px solid var(--tom-line);
+	border-radius: var(--tom-corner);
+	padding: 12px 16px;
+	box-shadow: var(--tom-shadow-1);
+}
+
+.tom-ac-title {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 700;
+	letter-spacing: -0.015em;
+	color: var(--tom-ink);
+}
+
+.tom-ac-body {
+	display: grid;
+	grid-template-columns: 1.25fr 1fr;
+	gap: var(--tom-s4);
+	align-items: start;
+	min-width: 0;
+}
+
+.tom-ac-col {
+	display: flex;
+	flex-direction: column;
+	gap: var(--tom-s3);
+	min-width: 0;
+}
+
+.tom-ac-pad {
+	padding: 12px 14px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.tom-ac-wave-wrap {
+	position: relative;
+	height: 52px;
+	background: var(--tom-sunken);
+	border: 1px solid var(--tom-line);
+	border-radius: var(--tom-corner-s);
+	display: flex;
+	align-items: center;
+	padding: 0 12px;
+	margin-top: 8px;
+}
+
+.tom-ac-wave {
+	height: 24px;
+	flex: 1;
+	background: repeating-linear-gradient(90deg, var(--tom-line-3) 0 3px, transparent 3px 6px);
+	opacity: 0.72;
+	border-radius: 3px;
+}
+
+.tom-ac-pin {
+	position: absolute;
+	top: -11px;
+	transform: translateX(-50%);
+	padding: 2px 8px;
+	border: 1px solid transparent;
+	border-radius: 99px;
+	font-size: 11.5px;
+	font-family: var(--tom-font-mono);
+	font-weight: 600;
+	background: var(--tom-main);
+	color: var(--tom-on-main);
+	cursor: pointer;
+	white-space: nowrap;
+	box-shadow: var(--tom-shadow-1);
+}
+
+.tom-ac-pin.alt {
+	background: var(--tom-ink);
+	color: var(--tom-canvas);
+}
+
+.tom-ac-pin[aria-pressed="true"] {
+	outline: 2px solid var(--tom-main);
+	outline-offset: 2px;
+}
+
+.tom-ac-cmt {
+	padding: 10px 14px;
+	border-bottom: 1px solid var(--tom-line);
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 12.5px;
+}
+
+.tom-ac-cmt:last-child {
+	border-bottom: none;
+}
+
+.tom-ac-cmt.selected {
+	background: var(--tom-main-soft);
+}
+
+.tom-ac-cmt-top {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.tom-ac-diff {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+	font-family: var(--tom-font-mono);
+	font-size: 12px;
+}
+
+.tom-ac-diff-box {
+	padding: 10px;
+	border-radius: 6px;
+	border: 1px solid var(--tom-line);
+	background: var(--tom-canvas);
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.tom-ac-diff-box.prop {
+	border-color: var(--tom-good);
+	background: var(--tom-good-soft);
+}
+
+.tom-ac-diff-pre {
+	margin: 0;
+	white-space: pre-wrap;
+	word-break: break-word;
+	font-family: var(--tom-font-mono);
+	font-size: 11.5px;
+	line-height: 1.5;
+}
+
+.tom-ac-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 9px 14px;
+	border-bottom: 1px solid var(--tom-line);
+	font-size: 12.5px;
+	gap: 10px;
+}
+
+.tom-ac-row:last-child {
+	border-bottom: none;
+}
+
+.tom-ac-form {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 14px;
+	background: var(--tom-sunken);
+	border-top: 1px solid var(--tom-line);
+}
+
+.tom-ac-form-row {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	flex-wrap: wrap;
+}
+
+.tom-ac-inline-select {
+	height: 28px;
+	padding: 0 8px;
+	border: 1px solid var(--tom-line-2);
+	border-radius: var(--tom-corner-s);
+	background: var(--tom-surface);
+	color: var(--tom-ink);
+	font-family: var(--tom-font);
+	font-size: var(--tom-text-xs);
+}
+
+.tom-ac-num-input {
+	width: 84px;
+	height: 30px;
+	padding: 4px 8px;
+	border: 1px solid var(--tom-line-2);
+	border-radius: var(--tom-corner-s);
+	background: var(--tom-surface);
+	color: var(--tom-ink);
+	font-family: var(--tom-font-mono);
+	font-size: var(--tom-text-xs);
+}
+
+.tom-ac-error {
+	padding: 8px 12px;
+	border-radius: var(--tom-corner-s);
+	background: var(--tom-bad-soft);
+	color: var(--tom-bad-text);
+	font-size: var(--tom-text-xs);
+}
+
+@media (max-width: 960px) {
+	.tom-ac-body,
+	.tom-ac-diff {
+		grid-template-columns: 1fr;
+	}
+}
