@@ -6,10 +6,12 @@ import type {
 } from "../../contract.ts";
 import type { TomConfig } from "../config/index.ts";
 import type { InstrumentFamily, MixReport, ReferencePurpose, SongState } from "../domain/index.ts";
+import type { StageKind } from "../stages/index.ts";
 import type { TomViewId } from "./route.ts";
 
 export interface StudioActions {
 	readonly navigate: (view: TomViewId) => void;
+	readonly openStage?: (stage?: StageKind, songId?: string | null) => void;
 	readonly saveConfig: (config: TomConfig) => Promise<StudioSnapshot>;
 	readonly saveInstrument: (input: {
 		readonly id?: string;

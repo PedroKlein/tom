@@ -1,9 +1,11 @@
 import { type JSX, useMemo, useState } from "react";
 import type { StudioSnapshot } from "../../contract.ts";
 import type { ThemePreference } from "../config/index.ts";
+import type { StageKind } from "../stages/index.ts";
 import { createTomTranslator } from "./i18n.ts";
 import { useMetronome } from "./metronome.ts";
 import type { TomViewId } from "./route.ts";
+import { StageView } from "./stage/index.ts";
 import { TomLogo } from "./theme/TomLogo.tsx";
 import type { StudioActions } from "./types.ts";
 import { CompositionView } from "./views/CompositionView.tsx";
@@ -29,6 +31,26 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 	const { t } = translator;
 	const metronome = useMetronome(92);
 	const [tunerActive, setTunerActive] = useState<boolean>(false);
+	const [stageKind, setStageKind] = useState<StageKind>("guitar");
+	const [stageSongId, setStageSongId] = useState<string | null>(null);
+
+	const shellActions = useMemo<StudioActions>(
+		() => ({
+			...actions,
+			openStage: (stage, songId) => {
+				if (stage !== undefined) {
+					setStageKind(stage);
+				}
+
+				if (songId !== undefined) {
+					setStageSongId(songId);
+				}
+
+				actions.navigate("stage");
+			},
+		}),
+		[actions],
+	);
 
 	const effectiveTheme = snapshot.config.theme;
 	const modules = snapshot.config.modules;
@@ -91,6 +113,18 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 									<span className="tom-nav-count">{String(repertoireTotal)}</span>
 								</button>
 							) : null}
+
+							<button
+								type="button"
+								className="tom-nav-item"
+								data-tom-nav="stage"
+								aria-current={activeView === "stage" ? "page" : undefined}
+								onClick={() => {
+									actions.navigate("stage");
+								}}
+							>
+								<span className="tom-nav-left">{t("stageTitle")}</span>
+							</button>
 
 							{modules.compositions ? (
 								<button
@@ -278,19 +312,28 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 
 					<main className="tom-scroll">
 						{activeView === "home" ? (
-							<StudioHomeView snapshot={snapshot} actions={actions} translator={translator} />
+							<StudioHomeView snapshot={snapshot} actions={shellActions} translator={translator} />
 						) : null}
 						{activeView === "repertoire" ? (
-							<RepertoireView snapshot={snapshot} actions={actions} translator={translator} />
+							<RepertoireView snapshot={snapshot} actions={shellActions} translator={translator} />
+						) : null}
+						{activeView === "stage" ? (
+							<StageView
+								snapshot={snapshot}
+								actions={shellActions}
+								translator={translator}
+								initialStage={stageKind}
+								initialSongId={stageSongId}
+							/>
 						) : null}
 						{activeView === "compositions" ? (
-							<CompositionView snapshot={snapshot} actions={actions} translator={translator} />
+							<CompositionView snapshot={snapshot} actions={shellActions} translator={translator} />
 						) : null}
 						{activeView === "mix-lab" ? (
-							<MixLabView snapshot={snapshot} actions={actions} translator={translator} />
+							<MixLabView snapshot={snapshot} actions={shellActions} translator={translator} />
 						) : null}
 						{activeView === "settings" ? (
-							<SettingsView snapshot={snapshot} actions={actions} translator={translator} />
+							<SettingsView snapshot={snapshot} actions={shellActions} translator={translator} />
 						) : null}
 					</main>
 				</div>

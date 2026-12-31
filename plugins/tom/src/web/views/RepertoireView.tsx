@@ -611,7 +611,30 @@ export function RepertoireView({ snapshot, actions, translator }: RepertoireView
 										<span className="tom-muted">{t("emptyState")}</span>
 									) : (
 										<>
-											<strong>{selectedSong.title}</strong>
+											<div
+												style={{
+													display: "flex",
+													justifyContent: "space-between",
+													alignItems: "center",
+													gap: "8px",
+												}}
+											>
+												<strong>{selectedSong.title}</strong>
+												<button
+													type="button"
+													className="tom-btn main small"
+													data-tom-repertoire-open-stage="true"
+													onClick={() => {
+														if (actions.openStage !== undefined) {
+															actions.openStage("guitar", selectedSong.id);
+														} else {
+															actions.navigate("stage");
+														}
+													}}
+												>
+													{t("openStage")}
+												</button>
+											</div>
 											{selectedSong.analysis !== undefined ? (
 												<>
 													<div className="tom-tools">
