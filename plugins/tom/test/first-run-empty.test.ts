@@ -52,6 +52,7 @@ describe("Tom clean empty first-run (no pre-populated mock data)", () => {
 			assert.deepEqual(snapshot.practiceLogs, []);
 			assert.deepEqual(snapshot.mixReports, []);
 			assert.deepEqual(snapshot.collabThreads, []);
+			assert.deepEqual(snapshot.topics, []);
 
 			assert.equal(snapshot.config.modules.instruments, true);
 			assert.equal(snapshot.config.modules.repertoire, true);
@@ -131,6 +132,7 @@ describe("Tom clean empty states across all views in Chromium", { skip: BROWSER_
 		// Studio Home empty state
 		await page.browser.wait(`document.querySelector('[data-tom-home-empty="true"]') !== null`);
 		await page.browser.wait(shows("Your library is empty"));
+		await page.browser.wait(`document.querySelector('[data-tom-chat-session] [contenteditable="true"]') !== null`);
 
 		// Practice Stage empty state (does not pretend Chega de Saudade is in library)
 		await page.browser.click('[data-tom-nav="stage"]');

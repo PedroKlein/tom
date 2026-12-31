@@ -8,6 +8,7 @@ const NO_READ = [] as const;
 export interface TomTopicRef {
 	readonly id: string;
 	readonly title: string;
+	readonly studyCount: number;
 }
 
 export type TomSessionState =
@@ -19,7 +20,6 @@ export function useTomSession(topic: TomTopicRef | undefined): TomSessionState {
 	const chat = useHeld(TomChat, {}, NO_READ);
 	const open = chat.kind === "ready" ? chat.held.plain.open : undefined;
 	const slot = topic?.id ?? "";
-	const title = topic?.title;
 	const [made, setMade] = useState<Readonly<Record<string, WorkspaceId>>>({});
 	const [failed, setFailed] = useState<Readonly<Record<string, string>>>({});
 	const workspace = made[slot];
@@ -30,7 +30,7 @@ export function useTomSession(topic: TomTopicRef | undefined): TomSessionState {
 		}
 
 		let current = true;
-		const input = slot === "" ? {} : { topic: slot, ...(title === undefined ? {} : { title }) };
+		const input = slot === "" ? {} : { topic: slot };
 
 		open(input, BACKGROUND_CONTEXT).then(
 			(session) => {
@@ -48,7 +48,7 @@ export function useTomSession(topic: TomTopicRef | undefined): TomSessionState {
 		return () => {
 			current = false;
 		};
-	}, [open, slot, title, workspace]);
+	}, [open, slot, workspace]);
 
 	if (workspace !== undefined) {
 		return { kind: "ready", workspace };

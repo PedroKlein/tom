@@ -58,7 +58,8 @@ function isLibraryEmpty(snapshot: StudioSnapshot): boolean {
 		snapshot.compositions.length === 0 &&
 		snapshot.references.length === 0 &&
 		snapshot.practiceLogs.length === 0 &&
-		snapshot.mixReports.length === 0
+		snapshot.mixReports.length === 0 &&
+		snapshot.topics.length === 0
 	);
 }
 

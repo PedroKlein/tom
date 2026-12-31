@@ -177,20 +177,28 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 							</button>
 
 							<div className="tom-nav-label">{t("yourTopics")}</div>
-							{topic === undefined ? (
+							{snapshot.topics.length === 0 ? (
 								<div className="tom-nav-hint" data-tom-topics-empty="true">
 									{t("topicsEmptyHint")}
 								</div>
-							) : (
+							) : null}
+							{snapshot.topics.map((item) => (
 								<button
 									type="button"
 									className="tom-nav-item"
-									data-tom-nav="topic"
-									aria-current={activeView === "topic" ? "page" : undefined}
+									data-tom-nav-topic={item.id}
+									key={item.id}
+									aria-current={activeView === "topic" && topic?.id === item.id ? "page" : undefined}
+									onClick={() => {
+										actions.openTopic(item.id);
+									}}
 								>
-									<span className="tom-nav-left">{topic.title}</span>
+									<span className="tom-nav-left">{item.title}</span>
+									{item.studyCount > 0 ? (
+										<span className="tom-nav-count">{String(item.studyCount)}</span>
+									) : null}
 								</button>
-							)}
+							))}
 
 							<div className="tom-nav-label">{t("yourMusic")}</div>
 

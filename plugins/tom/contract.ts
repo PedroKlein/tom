@@ -42,7 +42,7 @@ export const TomChat = tomPlugin.remote("chat", {
 	admission: obj({}),
 	state: {},
 	methods: {
-		open: method(obj({ topic: opt(TopicIdSchema), title: opt(str({ min: 1, max: 200 })) }), WorkspaceId),
+		open: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId),
 	},
 });
 
@@ -784,6 +784,9 @@ export const StudioSnapshotSchema = obj({
 	practiceLogs: arr(PracticeLogEntrySchema, { max: 1000 }),
 	mixReports: arr(MixReportSchema, { max: 200 }),
 	collabThreads: arr(CollabThreadSchema, { max: 100 }),
+	topics: arr(obj({ id: str({ min: 1, max: 120 }), title: str({ min: 1, max: 200 }), studyCount: int({ min: 0 }) }), {
+		max: 500,
+	}),
 	toolHealth: ToolHealthReportSchema,
 });
 

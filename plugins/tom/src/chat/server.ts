@@ -1,7 +1,8 @@
-import type { Ctx, FacetHost, PiRoamPrincipal, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type Ctx, type FacetHost, invalid, type PiRoamPrincipal, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { admitOwner, makeThing, makeWorkspace, Things, workspaceServer } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { MusicSessionKind, TomApp, TomChat, TomPlace } from "../../contract.ts";
+import { StudyConflictError, TopicStore } from "../library/index.ts";
 import { serveTomChatStore, TomChatStore } from "./store.ts";
 
 const PLACE_SLOT = "place";
@@ -19,7 +20,27 @@ async function isLive(workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promis
 	return state?.archived === false;
 }
 
-export function serveTomChat(host: FacetHost<PiRoamPrincipal>): void {
+async function noteSession(topics: TopicStore, id: string, sessionId: string): Promise<void> {
+	for (let attempt = 0; ; attempt += 1) {
+		const topic = await topics.getTopic(id);
+
+		if (topic === undefined || topic.sessionId === sessionId) {
+			return;
+		}
+
+		try {
+			await topics.updateTopic(id, topic.revision, { sessionId });
+
+			return;
+		} catch (error) {
+			if (!(error instanceof StudyConflictError) || attempt >= 2) {
+				throw error;
+			}
+		}
+	}
+}
+
+export function serveTomChat(host: FacetHost<PiRoamPrincipal>, libraryDir: () => Promise<string>): void {
 	serveTomChatStore(host);
 
 	workspaceServer(host, TomPlace, {
@@ -92,10 +113,25 @@ export function serveTomChat(host: FacetHost<PiRoamPrincipal>): void {
 			};
 
 			return {
-				open: async ({ topic, title }, ctx) =>
-					oneAtATime(async () =>
-						topic === undefined ? open(HOME_SLOT, HOME_NAME, ctx) : open(topicSlot(topic), title ?? topic, ctx),
-					),
+				open: async ({ topic }, ctx) =>
+					oneAtATime(async () => {
+						if (topic === undefined) {
+							return open(HOME_SLOT, HOME_NAME, ctx);
+						}
+
+						const topics = new TopicStore(await libraryDir());
+						const found = await topics.getTopic(topic);
+
+						if (found === undefined) {
+							throw invalid("args", `Tom has no topic "${topic}".`);
+						}
+
+						const workspace = await open(topicSlot(found.id), found.title, ctx);
+
+						await noteSession(topics, found.id, workspace);
+
+						return workspace;
+					}),
 			};
 		},
 		{ admit: admitOwner },

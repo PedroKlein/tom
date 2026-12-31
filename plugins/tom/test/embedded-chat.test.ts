@@ -28,14 +28,12 @@ import {
 import { TomApp, TomChat } from "../contract.ts";
 import { tomPlugin } from "../plugin.ts";
 import { TomChatStore } from "../src/chat/store.ts";
+import { TopicStore } from "../src/library/index.ts";
 import { ChordProgressionEntry } from "../src/session/index.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
-async function openAs(
-	server: TestServer,
-	input: { readonly topic?: string; readonly title?: string },
-): Promise<WorkspaceId> {
+async function openAs(server: TestServer, input: { readonly topic?: string }): Promise<WorkspaceId> {
 	const me = await owner(server, context);
 	const client = await server.client({ kind: "person", person: me.person, name: me.name }, context);
 
@@ -61,14 +59,47 @@ async function placeOf(server: TestServer, slot: string): Promise<WorkspaceId> {
 	}, context);
 }
 
+const previousLibrary = process.env["TOM_LIBRARY_DIR"];
+let tempRoot = "";
+let libraryDir = "";
+
+before(async () => {
+	tempRoot = await realpath(await mkdtemp(join(tmpdir(), "tom-chat-")));
+	libraryDir = join(tempRoot, "library");
+	process.env["TOM_LIBRARY_DIR"] = libraryDir;
+
+	const topics = new TopicStore(libraryDir);
+
+	await topics.createTopic({
+		id: "partido-alto",
+		title: "Partido alto on nylon guitar",
+		request: "Partido alto, please.",
+	});
+
+	await topics.createTopic({ id: "treble-clef", title: "Treble clef reading", request: "Help me read treble clef." });
+});
+
+after(async () => {
+	if (previousLibrary === undefined) {
+		delete process.env["TOM_LIBRARY_DIR"];
+	} else {
+		process.env["TOM_LIBRARY_DIR"] = previousLibrary;
+	}
+
+	await rm(tempRoot, { recursive: true, force: true });
+});
+
 describe("Tom's chat sessions", () => {
 	it("keeps one home and one session per topic, across a restart, and remakes an archived one", async () => {
 		let server = await testServer({ plugins: [ROOT] }, context);
 
 		try {
 			const home = await openAs(server, {});
-			const topic = await openAs(server, { topic: "partido-alto", title: "Partido alto on nylon guitar" });
+			const topic = await openAs(server, { topic: "partido-alto" });
 			const other = await openAs(server, { topic: "treble-clef" });
+
+			assert.equal((await new TopicStore(libraryDir).getTopic("partido-alto"))?.sessionId, topic);
+			await assert.rejects(openAs(server, { topic: "no-such-topic" }), /no topic/);
 
 			assert.notEqual(home, topic);
 			assert.notEqual(topic, other);
@@ -96,6 +127,7 @@ describe("Tom's chat sessions", () => {
 
 			assert.notEqual(newHome, home);
 			assert.notEqual(newTopic, topic);
+			assert.equal((await new TopicStore(libraryDir).getTopic("partido-alto"))?.sessionId, newTopic);
 			assert.equal(await openAs(server, { topic: "treble-clef" }), other);
 			assert.deepEqual(server.errors, []);
 		} finally {
@@ -119,26 +151,14 @@ const CARD = `${CHAT} [data-tom-cover-pipeline-card]`;
 const text = (selector: string): string => `(document.querySelector('${selector}')?.textContent ?? '')`;
 
 describe("Tom's chat embedded in tom.app", { skip: BROWSER_SKIP }, () => {
-	const previousLibrary = process.env["TOM_LIBRARY_DIR"];
-	let tempRoot = "";
 	let page: OpenedPage;
 
 	before(async () => {
-		tempRoot = await realpath(await mkdtemp(join(tmpdir(), "tom-chat-")));
-		process.env["TOM_LIBRARY_DIR"] = join(tempRoot, "library");
 		page = await openPage({ plugins: [ROOT, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
 	});
 
 	after(async () => {
 		await page.close(context);
-
-		if (previousLibrary === undefined) {
-			delete process.env["TOM_LIBRARY_DIR"];
-		} else {
-			process.env["TOM_LIBRARY_DIR"] = previousLibrary;
-		}
-
-		await rm(tempRoot, { recursive: true, force: true });
 	});
 
 	const sessionShown = async (): Promise<string> =>
@@ -150,7 +170,7 @@ describe("Tom's chat embedded in tom.app", { skip: BROWSER_SKIP }, () => {
 		await page.browser.wait(`${text(`${CHAT} [data-providers-model-trigger]`)}.includes("faux-1")`);
 	};
 
-	it("starts empty, talks in the home session with Tom's cards inline, and keeps a topic's history apart", async () => {
+	it("talks in the home session with Tom's cards inline, and keeps a topic's history apart", async () => {
 		const by = page.as;
 		const pi = await page.server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 
@@ -166,15 +186,14 @@ describe("Tom's chat embedded in tom.app", { skip: BROWSER_SKIP }, () => {
 
 		await page.open(`/?app=${TomApp}`);
 		await page.browser.wait(`document.querySelector('${EDITOR}') !== null`);
-		await page.browser.wait(`document.querySelector('[data-tom-home-empty="true"]') !== null`);
-		await page.browser.wait(`document.body.innerText.includes("Your library is empty")`);
+		await page.browser.wait(`document.querySelector('[data-tom-nav-topic="treble-clef"]') !== null`);
 
 		assert.equal(
-			await page.browser.evaluate<string>(`document.querySelector('[data-tom-view="home"]').dataset.tomChatPane`),
-			"none",
+			await page.browser.evaluate<boolean>(`document.querySelector('[data-tom-home-empty="true"]') === null`),
+			true,
 		);
 
-		await page.browser.screenshot("/tmp/pi-roam-shots/tom-chat-home-empty.png");
+		await page.browser.wait(`document.querySelector('[data-name="Today side pane"]') !== null`);
 
 		const home = await sessionShown();
 
@@ -184,8 +203,6 @@ describe("Tom's chat embedded in tom.app", { skip: BROWSER_SKIP }, () => {
 		await page.browser.wait(`${text(CHAT)}.includes('Status shown.')`);
 		await page.browser.wait(`document.querySelector('${CARD}[data-tom-cover-pipeline-card="own-take"]') !== null`);
 		await page.browser.wait(`document.querySelector('${CHAT} [data-tom-record-riff="true"]') !== null`);
-		await page.browser.wait(`document.querySelector('[data-tom-home-empty="true"]') === null`);
-		await page.browser.wait(`document.querySelector('[data-name="Today side pane"]') !== null`);
 
 		await page.server.host.root(async (ctx) => {
 			const control = await ctx.get(SessionControl, { session: home as SessionId });
@@ -207,7 +224,7 @@ describe("Tom's chat embedded in tom.app", { skip: BROWSER_SKIP }, () => {
 		await page.browser.wait(`document.querySelector('${CHAT} [data-tom-chord-card="own-changes"]') !== null`);
 		await page.browser.screenshot("/tmp/pi-roam-shots/tom-chat-home.png");
 
-		await page.open(`/-/~topic/partido-alto?app=${TomApp}`);
+		await page.browser.click('[data-tom-nav-topic="partido-alto"]');
 		await page.browser.wait(`document.querySelector('[data-tom-view="topic"] ${CHAT}') !== null`);
 		await page.browser.wait(`document.querySelector('${EDITOR}') !== null`);
 
@@ -216,7 +233,12 @@ describe("Tom's chat embedded in tom.app", { skip: BROWSER_SKIP }, () => {
 		assert.notEqual(topic, home);
 		assert.equal(await page.browser.evaluate<number>(`document.querySelectorAll('${CARD}').length`), 0);
 		assert.equal(await page.browser.evaluate<boolean>(`${text(CHAT)}.includes('Show my take')`), false);
-		assert.ok((await page.browser.evaluate<string>(text('[data-tom-chat-header="true"]'))).includes("partido-alto"));
+
+		assert.ok(
+			(await page.browser.evaluate<string>(text('[data-tom-chat-header="true"]'))).includes(
+				"Partido alto on nylon guitar",
+			),
+		);
 
 		await chooseModel();
 		await page.browser.type(EDITOR, "Same for this topic.");
