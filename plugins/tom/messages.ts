@@ -482,6 +482,26 @@ export const messages = tomPlugin.messages({
 		sessionChipTranscribeTakeLabel: "Transcribe my recorded take",
 		sessionChipTranscribeTakePrompt:
 			"Transcribe my recorded take into chords and staff notation without inventing new material.",
+
+		// Clean Empty States
+		homeEmptyTitle: "Your studio is ready",
+		homeEmptySubtitle: "Start small: add a song you want to practice, begin a composition, or run Guided Setup.",
+		homeAddFirstSong: "Add your first song",
+		homeStartComposition: "Start a composition",
+		homeRunOnboarding: "Run Onboarding",
+		skillsEmptyTitle: "No skills tracked yet",
+		skillsEmptySubtitle: "Run a Level Probe or add your first skill as you study.",
+		skillsRunLevelProbe: "Run Level Probe",
+		genresEmptyTitle: "No genres added yet",
+		genresEmptySubtitle: "Add a genre lens when you want to study a style.",
+		genresAddGenre: "+ Add Genre",
+		genresAddTemplateHint: "Choose a built-in genre lens to add to your library:",
+		collabEmptyTitle: "No shared reviews yet",
+		collabEmptySubtitle: "Share a song or composition take with a teacher or bandmate when ready.",
+		stageEmptyTitle: "No songs in your library yet",
+		stageEmptySubtitle: "Add a song in Repertoire or try a quick practice sandbox.",
+		stageOpenSandbox: "Open Practice Sandbox",
+		stageSandboxBadge: "Practice Sandbox",
 	},
 	"pt-BR": {
 		// App & Navigation
@@ -969,5 +989,27 @@ export const messages = tomPlugin.messages({
 		sessionChipExplainTurnaroundPrompt: "Explique a função harmônica desta cadência no contexto.",
 		sessionChipTranscribeTakeLabel: "Transcrever meu take gravado",
 		sessionChipTranscribeTakePrompt: "Transcreva meu take gravado em cifras e partitura sem inventar material novo.",
+
+		// Estados Vazios Limpos
+		homeEmptyTitle: "Seu estúdio está pronto",
+		homeEmptySubtitle:
+			"Comece aos poucos: adicione uma música para praticar, inicie uma composição ou rode a Configuração Guiada.",
+		homeAddFirstSong: "Adicionar primeira música",
+		homeStartComposition: "Iniciar uma composição",
+		homeRunOnboarding: "Rodar Configuração",
+		skillsEmptyTitle: "Nenhuma habilidade registrada ainda",
+		skillsEmptySubtitle: "Faça uma Sonda de Nível ou adicione sua primeira habilidade conforme estudar.",
+		skillsRunLevelProbe: "Fazer Sonda de Nível",
+		genresEmptyTitle: "Nenhum gênero adicionado ainda",
+		genresEmptySubtitle: "Adicione uma lente de gênero quando quiser estudar um estilo.",
+		genresAddGenre: "+ Adicionar Gênero",
+		genresAddTemplateHint: "Escolha uma lente de gênero pronta para adicionar à sua biblioteca:",
+		collabEmptyTitle: "Nenhuma revisão compartilhada ainda",
+		collabEmptySubtitle:
+			"Compartilhe uma música ou take de composição com um professor ou colega quando estiver pronto.",
+		stageEmptyTitle: "Nenhuma música na sua biblioteca ainda",
+		stageEmptySubtitle: "Adicione uma música no Repertório ou abra um palco de prática rápido.",
+		stageOpenSandbox: "Abrir Palco de Prática",
+		stageSandboxBadge: "Palco de Prática",
 	},
 });

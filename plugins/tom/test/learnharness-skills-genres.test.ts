@@ -278,6 +278,10 @@ describe("tom.app Phase 4 views in Chromium (~probe, ~skills, ~genres, ~rhythm)"
 
 		const config = createDefaultTomConfig({
 			storage: { libraryDir },
+			modules: {
+				skills: true,
+				genres: true,
+			},
 			i18n: {
 				locale: "en",
 				noteConvention: "letter",
@@ -289,6 +293,14 @@ describe("tom.app Phase 4 views in Chromium (~probe, ~skills, ~genres, ~rhythm)"
 
 		await saveTomConfig(config);
 		const store = new TomLibraryStore(libraryDir);
+
+		for (const skill of createStarterSkills()) {
+			await store.saveSkill(skill);
+		}
+
+		for (const genre of createStarterGenres()) {
+			await store.saveGenre(genre);
+		}
 
 		await store.saveSong(
 			makeSong({

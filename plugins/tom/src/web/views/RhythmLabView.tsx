@@ -42,21 +42,6 @@ export interface RhythmLabViewProps {
 	readonly nowMs?: () => number;
 }
 
-const DEFAULT_SEEDED_TAKES: readonly TakeOffsetPoint[] = [
-	{ takeNumber: 1, meanAbsOffsetMs: 14, meanSignedOffsetMs: 14, pocketPercent: 50, hitCount: 8 },
-	{ takeNumber: 2, meanAbsOffsetMs: 12, meanSignedOffsetMs: 12, pocketPercent: 56, hitCount: 8 },
-	{ takeNumber: 3, meanAbsOffsetMs: 11, meanSignedOffsetMs: 10, pocketPercent: 62, hitCount: 8 },
-	{ takeNumber: 4, meanAbsOffsetMs: 9, meanSignedOffsetMs: 8, pocketPercent: 68, hitCount: 8 },
-	{ takeNumber: 5, meanAbsOffsetMs: 10, meanSignedOffsetMs: 9, pocketPercent: 64, hitCount: 8 },
-	{ takeNumber: 6, meanAbsOffsetMs: 8, meanSignedOffsetMs: 7, pocketPercent: 75, hitCount: 8 },
-	{ takeNumber: 7, meanAbsOffsetMs: 7, meanSignedOffsetMs: 6, pocketPercent: 78, hitCount: 8 },
-	{ takeNumber: 8, meanAbsOffsetMs: 7, meanSignedOffsetMs: 5, pocketPercent: 80, hitCount: 8 },
-	{ takeNumber: 9, meanAbsOffsetMs: 6, meanSignedOffsetMs: 5, pocketPercent: 82, hitCount: 8 },
-	{ takeNumber: 10, meanAbsOffsetMs: 5, meanSignedOffsetMs: 4, pocketPercent: 86, hitCount: 8 },
-	{ takeNumber: 11, meanAbsOffsetMs: 4, meanSignedOffsetMs: 3, pocketPercent: 88, hitCount: 8 },
-	{ takeNumber: 12, meanAbsOffsetMs: 3, meanSignedOffsetMs: 3, pocketPercent: 92, hitCount: 8 },
-];
-
 const GAP_PRESETS = [
 	{ label: "3+1", play: 3, mute: 1 },
 	{ label: "2+2", play: 2, mute: 2 },
@@ -233,6 +218,20 @@ function OffsetCurveChart(props: { readonly points: readonly TakeOffsetPoint[] }
 				);
 			})}
 
+			{coords.length === 0 ? (
+				<text
+					x={padLeft + innerW / 2}
+					y={padTop + innerH / 2 + 4}
+					textAnchor="middle"
+					fill="var(--tom-ink-3)"
+					fontSize="11"
+					fontFamily="var(--tom-font)"
+					data-tom-curve-empty="true"
+				>
+					No takes recorded yet. Tap or play to track your timing.
+				</text>
+			) : null}
+
 			{coords.length > 1 ? (
 				<polyline
 					data-tom-curve-line="true"
@@ -282,7 +281,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 		throw new Error("PRESET_GROOVES must contain at least one groove");
 	}
 
-	const initialTakes = props.initialTakeCurve ?? DEFAULT_SEEDED_TAKES;
+	const initialTakes = props.initialTakeCurve ?? [];
 	const { nowMs: customNowMs } = props;
 	const getNowMs = useCallback(() => (customNowMs !== undefined ? customNowMs() : performance.now()), [customNowMs]);
 	const [grid, setGrid] = useState<RhythmGrid>(initialGroove);

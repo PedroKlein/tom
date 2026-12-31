@@ -304,6 +304,8 @@ describe("Chromium browser tests: Artifacts-style Guitar, Piano & Vocal Stages",
 
 	it("opens Practice Stage, loads local Bravura SMuFL font, toggles collapsible chat, and switches light/dark themes", async () => {
 		await page.browser.click('[data-tom-nav="stage"]');
+		await page.browser.wait(`document.querySelector('[data-tom-stage-empty="true"]') !== null`);
+		await page.browser.click('[data-tom-stage-open-sandbox="true"]');
 		await page.browser.wait(`document.querySelector('[data-tom-stage-shell="true"]') !== null`);
 		await page.browser.wait(`document.querySelector('[data-tom-score-svg-host="true"] svg') !== null`);
 

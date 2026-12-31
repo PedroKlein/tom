@@ -14,6 +14,7 @@ import type {
 } from "../collab/types.ts";
 import type { TomConfig } from "../config/index.ts";
 import type {
+	Genre,
 	InstrumentFamily,
 	MixReport,
 	PracticeLogBlock,
@@ -58,6 +59,7 @@ export interface StudioActions {
 		readonly sourceUrl?: string;
 		readonly notes?: string;
 	}) => Promise<StudioSnapshot>;
+	readonly saveGenre?: (genre: Genre) => Promise<StudioSnapshot>;
 	readonly createComposition: (input: {
 		readonly title: string;
 		readonly intention: string;

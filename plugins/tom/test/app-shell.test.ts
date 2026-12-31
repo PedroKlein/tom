@@ -96,6 +96,7 @@ describe("tom.app full-page shell & Phase 1 views", { skip: BROWSER_SKIP }, () =
 		// Step 2: Instruments, opt-in modules & hardware check
 		await page.browser.wait(`document.querySelector('[data-tom-onboarding-step="2"]') !== null`);
 		await page.browser.wait(shows("Web MIDI"));
+		await page.browser.click('[data-tom-onboarding-step="2"] input[aria-label="References"]');
 		await clickButtonByText(page, "Next");
 
 		// Step 3: Goals & music-aware i18n

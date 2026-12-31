@@ -5,9 +5,6 @@ import {
 	type ByEarSnippet,
 	createBackingLoopState,
 	createChordQualityPrompt,
-	createDefaultByEarSnippets,
-	createDefaultTechniqueDrill,
-	createDefaultVocabularyMotifs,
 	createEqFrequencyPrompt,
 	createFunctionalDegreePrompt,
 	createInitialEarStats,
@@ -71,6 +68,28 @@ const EAR_MODE_LABELS: Readonly<Record<EarTrainingMode, string>> = {
 	"eq-frequency": "EQ Frequency",
 };
 
+function createBlankTechniqueDrill(): Drill {
+	const now = new Date().toISOString();
+
+	return {
+		id: "technique-session",
+		title: "12-Key Tempo Ladder",
+		category: "etude",
+		instrumentIds: [],
+		cycle12Keys: true,
+		completedKeys: [],
+		tempoLadder: {
+			startBpm: 76,
+			targetBpm: 108,
+			stepBpm: 8,
+			repsPerStep: 5,
+		},
+		repHistory: [],
+		createdAt: now,
+		updatedAt: now,
+	};
+}
+
 function RepHistoryBarChart({
 	history,
 	targetBpm,
@@ -129,6 +148,20 @@ function RepHistoryBarChart({
 						</g>
 					);
 				})}
+
+				{cleanHistory.length === 0 ? (
+					<text
+						x={padLeft + plotW / 2}
+						y={padTop + plotH / 2 + 4}
+						textAnchor="middle"
+						fill="var(--tom-ink-3)"
+						fontSize="11"
+						fontFamily="var(--tom-font)"
+						data-tom-rep-chart-empty="true"
+					>
+						No clean reps logged yet. Log clean reps to plot your BPM progress.
+					</text>
+				) : null}
 
 				{cleanHistory.map((entry, idx) => {
 					const barH = Math.max(2, (entry.bpm / maxBpm) * plotH);
@@ -194,9 +227,9 @@ export function DrillsEarLabView({
 	);
 
 	// 1. Technique Drill & 12-Key Cycle + Auto BPM Tempo Ladder
-	const [drill, setDrill] = useState<Drill>(() => initialDrill ?? createDefaultTechniqueDrill());
+	const [drill, setDrill] = useState<Drill>(() => initialDrill ?? createBlankTechniqueDrill());
 	const [cycleMode, setCycleMode] = useState<KeyCycleMode>("circle-of-fifths");
-	const [activeDrillKey, setActiveDrillKey] = useState<string>("D");
+	const [activeDrillKey, setActiveDrillKey] = useState<string | undefined>(undefined);
 	const [blockRunning, setBlockRunning] = useState(false);
 
 	const [ladder, setLadder] = useState(() => {
@@ -206,7 +239,8 @@ export function DrillsEarLabView({
 		return createTempoLadderState(
 			tempoLadderOptionsFromConfig(cfg, {
 				initialBpm: latestBpm,
-				initialCleanStreak: Math.max(0, cfg.repsPerStep - 1),
+				initialCleanStreak:
+					initialDrill !== undefined && drill.repHistory.length > 0 ? Math.max(0, cfg.repsPerStep - 1) : 0,
 				initialHistory: drill.repHistory,
 			}),
 		);
@@ -305,18 +339,14 @@ export function DrillsEarLabView({
 		setAudioStatus("idle");
 	};
 
-	const [snippets, setSnippets] = useState<readonly ByEarSnippet[]>(
-		() => initialSnippets ?? createDefaultByEarSnippets(),
-	);
+	const [snippets, setSnippets] = useState<readonly ByEarSnippet[]>(() => initialSnippets ?? []);
 
 	const handleMarkSnippetHeld = (snippetId: string): void => {
 		setSnippets((prev) => prev.map((item) => (item.id === snippetId ? markSnippetHeld(item) : item)));
 	};
 
 	// 3. Improvisation Vocabulary (Motifs & Licks)
-	const [motifs, setMotifs] = useState<readonly VocabularyMotif[]>(
-		() => initialMotifs ?? createDefaultVocabularyMotifs(),
-	);
+	const [motifs, setMotifs] = useState<readonly VocabularyMotif[]>(() => initialMotifs ?? []);
 
 	const [vocabKey, setVocabKey] = useState<string>("D");
 	const [selectedMotifId, setSelectedMotifId] = useState<string>(motifs[0]?.id ?? "");
@@ -560,58 +590,71 @@ export function DrillsEarLabView({
 						) : null}
 
 						<div>
-							{transposedMotifs.map((view) => {
-								const isLooping = loopState.playing && loopState.activeMotifId === view.motif.id;
-								const isSelected = selectedMotifView?.motif.id === view.motif.id;
+							{transposedMotifs.length === 0 ? (
+								<div className="tom-box-body" data-tom-motifs-empty="true">
+									<span className="tom-muted">
+										No motifs saved yet. Add a phrase or lick as you transcribe and practice.
+									</span>
+								</div>
+							) : (
+								transposedMotifs.map((view) => {
+									const isLooping = loopState.playing && loopState.activeMotifId === view.motif.id;
+									const isSelected = selectedMotifView?.motif.id === view.motif.id;
 
-								return (
-									<div
-										key={view.motif.id}
-										className={`tom-dr-row ${isSelected ? "selected" : ""}`}
-										data-tom-motif-id={view.motif.id}
-									>
-										<div className="tom-dr-row-main">
-											<button
-												type="button"
-												className="tom-pill-btn"
-												style={{ padding: 0, textAlign: "left", fontWeight: 600 }}
-												onClick={() => {
-													setSelectedMotifId(view.motif.id);
-												}}
-											>
-												{view.motif.title}
-											</button>
-											<div className="tom-dr-row-meta tom-mono" data-tom-motif-progression={view.motif.id}>
-												{view.progressionText} · {view.motif.practicedKeys.length}/12 keys
+									return (
+										<div
+											key={view.motif.id}
+											className={`tom-dr-row ${isSelected ? "selected" : ""}`}
+											data-tom-motif-id={view.motif.id}
+										>
+											<div className="tom-dr-row-main">
+												<button
+													type="button"
+													className="tom-pill-btn"
+													style={{ padding: 0, textAlign: "left", fontWeight: 600 }}
+													onClick={() => {
+														setSelectedMotifId(view.motif.id);
+													}}
+												>
+													{view.motif.title}
+												</button>
+												<div
+													className="tom-dr-row-meta tom-mono"
+													data-tom-motif-progression={view.motif.id}
+												>
+													{view.progressionText} · {view.motif.practicedKeys.length}/12 keys
+												</div>
+											</div>
+
+											<div className="tom-tools">
+												<button
+													type="button"
+													className="tom-btn quiet small"
+													data-tom-motif-practice={view.motif.id}
+													onClick={() => {
+														handleMarkMotifKeyPracticed(view.motif.id);
+													}}
+												>
+													{view.isPracticed
+														? `Held (${view.targetKeyLabel})`
+														: `Mark ${view.targetKeyLabel}`}
+												</button>
+												<button
+													type="button"
+													className={`tom-btn small ${isLooping ? "main" : ""}`}
+													data-tom-motif-loop={view.motif.id}
+													aria-pressed={isLooping}
+													onClick={() => {
+														handleToggleMotifLoop(view.motif);
+													}}
+												>
+													{isLooping ? "Stop Loop" : `Loop ${String(view.motif.defaultBpm)} BPM`}
+												</button>
 											</div>
 										</div>
-
-										<div className="tom-tools">
-											<button
-												type="button"
-												className="tom-btn quiet small"
-												data-tom-motif-practice={view.motif.id}
-												onClick={() => {
-													handleMarkMotifKeyPracticed(view.motif.id);
-												}}
-											>
-												{view.isPracticed ? `Held (${view.targetKeyLabel})` : `Mark ${view.targetKeyLabel}`}
-											</button>
-											<button
-												type="button"
-												className={`tom-btn small ${isLooping ? "main" : ""}`}
-												data-tom-motif-loop={view.motif.id}
-												aria-pressed={isLooping}
-												onClick={() => {
-													handleToggleMotifLoop(view.motif);
-												}}
-											>
-												{isLooping ? "Stop Loop" : `Loop ${String(view.motif.defaultBpm)} BPM`}
-											</button>
-										</div>
-									</div>
-								);
-							})}
+									);
+								})
+							)}
 						</div>
 
 						{selectedMotifView !== null ? (
@@ -797,48 +840,56 @@ export function DrillsEarLabView({
 						</div>
 
 						<div>
-							{snippets.map((snippet) => (
-								<div key={snippet.id} className="tom-dr-row" data-tom-snippet-id={snippet.id}>
-									<div className="tom-dr-row-main">
-										<strong>{snippet.title}</strong>
-										<div className="tom-dr-row-meta">
-											{snippet.barRangeLabel !== undefined ? `${snippet.barRangeLabel} · ` : ""}
-											{snippet.instrumentLabel} · {snippet.snippetBars} bars
-											{snippet.notes !== undefined ? ` · ${snippet.notes}` : ""}
+							{snippets.length === 0 ? (
+								<div className="tom-box-body" data-tom-snippets-empty="true">
+									<span className="tom-muted">
+										No by-ear snippets yet. Add a short passage from a song you are learning by ear.
+									</span>
+								</div>
+							) : (
+								snippets.map((snippet) => (
+									<div key={snippet.id} className="tom-dr-row" data-tom-snippet-id={snippet.id}>
+										<div className="tom-dr-row-main">
+											<strong>{snippet.title}</strong>
+											<div className="tom-dr-row-meta">
+												{snippet.barRangeLabel !== undefined ? `${snippet.barRangeLabel} · ` : ""}
+												{snippet.instrumentLabel} · {snippet.snippetBars} bars
+												{snippet.notes !== undefined ? ` · ${snippet.notes}` : ""}
+											</div>
 										</div>
-									</div>
 
-									{snippet.status === "held" ? (
-										<span className="tom-status good" data-tom-snippet-status="held">
-											Held
-										</span>
-									) : (
-										<div className="tom-tools">
-											<button
-												type="button"
-												className="tom-btn quiet small"
-												data-tom-snippet-hold={snippet.id}
-												onClick={() => {
-													handleMarkSnippetHeld(snippet.id);
-												}}
-											>
-												Mark Held
-											</button>
-											{onOpenSnippet !== undefined ? (
+										{snippet.status === "held" ? (
+											<span className="tom-status good" data-tom-snippet-status="held">
+												Held
+											</span>
+										) : (
+											<div className="tom-tools">
 												<button
 													type="button"
 													className="tom-btn quiet small"
+													data-tom-snippet-hold={snippet.id}
 													onClick={() => {
-														onOpenSnippet(snippet);
+														handleMarkSnippetHeld(snippet.id);
 													}}
 												>
-													Open
+													Mark Held
 												</button>
-											) : null}
-										</div>
-									)}
-								</div>
-							))}
+												{onOpenSnippet !== undefined ? (
+													<button
+														type="button"
+														className="tom-btn quiet small"
+														onClick={() => {
+															onOpenSnippet(snippet);
+														}}
+													>
+														Open
+													</button>
+												) : null}
+											</div>
+										)}
+									</div>
+								))
+							)}
 						</div>
 					</section>
 				</div>

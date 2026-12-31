@@ -26,6 +26,7 @@ export function StageView({
 	initialSongId = null,
 }: StageViewProps): JSX.Element {
 	const [activeStage, setActiveStage] = useState<StageKind>(initialStage);
+	const [sandboxMode, setSandboxMode] = useState<boolean>(false);
 
 	const selectedSong = useMemo(
 		() => snapshot.songs.find((s) => s.id === initialSongId) ?? snapshot.songs[0] ?? null,
@@ -100,6 +101,48 @@ export function StageView({
 			placeholder: translator.t("stageChatPlaceholderVocal"),
 		};
 	}, [activeStage, selectedSong, translator, vocalInstrument]);
+
+	if (selectedSong === null && !sandboxMode) {
+		return (
+			<div className="tom-box" data-tom-view="stage" data-tom-stage-empty="true">
+				<div className="tom-box-head">
+					<span>{translator.t("stageTitle")}</span>
+				</div>
+				<div
+					className="tom-box-body"
+					style={{ display: "flex", flexDirection: "column", gap: "12px", padding: "28px 24px" }}
+				>
+					<h2 className="tom-display" style={{ fontSize: "19px", margin: 0 }}>
+						{translator.t("stageEmptyTitle")}
+					</h2>
+					<p className="tom-muted" style={{ margin: 0, maxWidth: "520px", lineHeight: 1.55 }}>
+						{translator.t("stageEmptySubtitle")}
+					</p>
+					<div className="tom-tools">
+						<button
+							type="button"
+							className="tom-btn main small"
+							onClick={() => {
+								actions.navigate("repertoire");
+							}}
+						>
+							{translator.t("addSong")}
+						</button>
+						<button
+							type="button"
+							className="tom-btn small"
+							data-tom-stage-open-sandbox="true"
+							onClick={() => {
+								setSandboxMode(true);
+							}}
+						>
+							{translator.t("stageOpenSandbox")}
+						</button>
+					</div>
+				</div>
+			</div>
+		);
+	}
 
 	return (
 		<div data-tom-view="stage">

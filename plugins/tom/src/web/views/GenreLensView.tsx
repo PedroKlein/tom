@@ -2,7 +2,7 @@ import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import type { StudioSnapshot } from "../../../contract.ts";
 import type { Genre, SkillStatus } from "../../domain/index.ts";
 import type { BilingualStudyMode } from "../../i18n/index.ts";
-import { type GenreBatidaBeat, resolveGenreLens } from "../../learnharness/index.ts";
+import { createStarterGenres, type GenreBatidaBeat, resolveGenreLens } from "../../learnharness/index.ts";
 import type { TomTranslator } from "../i18n.ts";
 import type { StudioActions } from "../types.ts";
 import { playChordSequence } from "./chord-player.ts";
@@ -62,13 +62,46 @@ function genreSkillStatusKey(status: SkillStatus): string {
 
 export function GenreLensView({ snapshot, actions, translator, initialGenreId }: GenreLensViewProps): JSX.Element {
 	const { t } = translator;
-	const genres = snapshot.genres as readonly Genre[];
+	const [addedGenres, setAddedGenres] = useState<readonly Genre[]>([]);
+	const [showAddPicker, setShowAddPicker] = useState<boolean>(false);
+
+	const genres = useMemo<readonly Genre[]>(() => {
+		const byId = new Map<string, Genre>();
+
+		for (const g of snapshot.genres as readonly Genre[]) {
+			byId.set(g.id, g);
+		}
+
+		for (const g of addedGenres) {
+			if (!byId.has(g.id)) {
+				byId.set(g.id, g);
+			}
+		}
+
+		return [...byId.values()];
+	}, [snapshot.genres, addedGenres]);
+
+	const availableTemplates = useMemo<readonly Genre[]>(() => {
+		const existingIds = new Set(genres.map((g) => g.id));
+
+		return createStarterGenres().filter((tpl) => !existingIds.has(tpl.id));
+	}, [genres]);
 
 	const [userSelectedGenreId, setUserSelectedGenreId] = useState<string | null>(null);
 
 	const [playingTemplateId, setPlayingTemplateId] = useState<string | null>(null);
 	const [activeChordIdx, setActiveChordIdx] = useState<number>(-1);
 	const stopAudioRef = useRef<(() => void) | null>(null);
+
+	const handleAddGenreTemplate = async (template: Genre): Promise<void> => {
+		setAddedGenres((prev) => (prev.some((item) => item.id === template.id) ? prev : [...prev, template]));
+		setUserSelectedGenreId(template.id);
+		setShowAddPicker(false);
+
+		if (actions.saveGenre !== undefined) {
+			await actions.saveGenre(template);
+		}
+	};
 
 	useEffect(
 		() => () => {
@@ -125,6 +158,59 @@ export function GenreLensView({ snapshot, actions, translator, initialGenreId }:
 		}
 	};
 
+	if (genres.length === 0) {
+		return (
+			<div className="tom-box" data-tom-view="genres" data-tom-genres-empty="true">
+				<div className="tom-box-head">
+					<span>{t("genreLensesHeader")}</span>
+				</div>
+				<div
+					className="tom-box-body"
+					style={{ display: "flex", flexDirection: "column", gap: "12px", padding: "28px 24px" }}
+				>
+					<h2 className="tom-display" style={{ fontSize: "19px", margin: 0 }}>
+						{t("genresEmptyTitle")}
+					</h2>
+					<p className="tom-muted" style={{ margin: 0, maxWidth: "520px", lineHeight: 1.55 }}>
+						{t("genresEmptySubtitle")}
+					</p>
+					<div className="tom-tools">
+						<button
+							type="button"
+							className="tom-btn main small"
+							data-tom-genre-add-toggle="true"
+							onClick={() => {
+								setShowAddPicker((prev) => !prev);
+							}}
+						>
+							{t("genresAddGenre")}
+						</button>
+					</div>
+					{showAddPicker ? (
+						<div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "4px" }}>
+							<span className="tom-muted">{t("genresAddTemplateHint")}</span>
+							<div className="tom-tools" style={{ flexWrap: "wrap" }}>
+								{availableTemplates.map((tpl) => (
+									<button
+										key={tpl.id}
+										type="button"
+										className="tom-btn small"
+										data-tom-genre-add-template={tpl.id}
+										onClick={() => {
+											void handleAddGenreTemplate(tpl);
+										}}
+									>
+										{`+ ${tpl.name}`}
+									</button>
+								))}
+							</div>
+						</div>
+					) : null}
+				</div>
+			</div>
+		);
+	}
+
 	return (
 		<div className="tom-gn-layout" data-tom-view="genres">
 			<aside className="tom-sm-side" data-name="Genre studies sidebar">
@@ -163,6 +249,37 @@ export function GenreLensView({ snapshot, actions, translator, initialGenreId }:
 						</button>
 					);
 				})}
+				{availableTemplates.length > 0 ? (
+					<div style={{ padding: "8px 4px 0", display: "flex", flexDirection: "column", gap: "6px" }}>
+						<button
+							type="button"
+							className="tom-btn quiet small"
+							data-tom-genre-add-toggle="true"
+							onClick={() => {
+								setShowAddPicker((prev) => !prev);
+							}}
+						>
+							{t("genresAddGenre")}
+						</button>
+						{showAddPicker ? (
+							<div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+								{availableTemplates.map((tpl) => (
+									<button
+										key={tpl.id}
+										type="button"
+										className="tom-btn small"
+										data-tom-genre-add-template={tpl.id}
+										onClick={() => {
+											void handleAddGenreTemplate(tpl);
+										}}
+									>
+										{`+ ${tpl.name}`}
+									</button>
+								))}
+							</div>
+						) : null}
+					</div>
+				) : null}
 			</aside>
 
 			{resolved !== null ? (

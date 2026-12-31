@@ -3,7 +3,6 @@ import type { StudioSnapshot } from "../../../contract.ts";
 import {
 	addPinnedCommentToThread,
 	assignPracticeItemInThread,
-	createDefaultCollabThreads,
 	formatTimestampSec,
 	proposeTabEditInThread,
 	resolveTabEditInThread,
@@ -71,10 +70,7 @@ function pinLeftPercent(
 export function AsyncCollabView({ snapshot, actions, translator }: AsyncCollabViewProps): JSX.Element {
 	const { t } = translator;
 
-	const initialThreads = useMemo<readonly CollabThread[]>(
-		() => (snapshot.collabThreads.length > 0 ? snapshot.collabThreads : createDefaultCollabThreads()),
-		[snapshot.collabThreads],
-	);
+	const initialThreads = useMemo<readonly CollabThread[]>(() => snapshot.collabThreads, [snapshot.collabThreads]);
 
 	const [localThreads, setLocalThreads] = useState<readonly CollabThread[] | null>(null);
 	const [localSkills, setLocalSkills] = useState<readonly Skill[] | null>(null);
@@ -102,9 +98,7 @@ export function AsyncCollabView({ snapshot, actions, translator }: AsyncCollabVi
 
 	const [verifySkillId, setVerifySkillId] = useState<string>(defaultSkillId);
 
-	const [verifySummary, setVerifySummary] = useState<string>(
-		"Take 03 bars 1–12 clean at 84 BPM with relaxed thumb pulse.",
-	);
+	const [verifySummary, setVerifySummary] = useState<string>("");
 
 	// Assign Focus Clip / Drill form state
 	const [showAssignForm, setShowAssignForm] = useState<boolean>(false);
@@ -120,12 +114,25 @@ export function AsyncCollabView({ snapshot, actions, translator }: AsyncCollabVi
 	const [bundleBpm, setBundleBpm] = useState<string>("116");
 
 	const threads = localThreads ?? initialThreads;
-	const thread = threads[0] ?? createDefaultCollabThreads()[0];
+	const thread = threads[0];
 
 	if (thread === undefined) {
 		return (
-			<div className="tom-ac-wrap" data-tom-view="collab">
-				<p>{t("emptyState")}</p>
+			<div className="tom-box" data-tom-view="collab" data-tom-collab-empty="true">
+				<div className="tom-box-head">
+					<span>{t("asyncReview")}</span>
+				</div>
+				<div
+					className="tom-box-body"
+					style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "28px 24px" }}
+				>
+					<h2 className="tom-display" style={{ fontSize: "19px", margin: 0 }}>
+						{t("collabEmptyTitle")}
+					</h2>
+					<p className="tom-muted" style={{ margin: 0, maxWidth: "520px", lineHeight: 1.55 }}>
+						{t("collabEmptySubtitle")}
+					</p>
+				</div>
 			</div>
 		);
 	}
