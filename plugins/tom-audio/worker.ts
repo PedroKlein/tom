@@ -13,20 +13,35 @@ import {
 	type FetchMediaOptions,
 	type FetchMediaResult,
 	fetchMedia,
+	type GatewayModelClient,
+	type HandPositionGroundingAdapter,
 	type InstallToolOptions,
 	installTool,
+	type PersistTranscriptionDraftOptions,
+	type PersistTranscriptionDraftResult,
 	type PlatformInfo,
+	persistTranscriptionDraft,
+	type RunTranscriptionPipelineOptions,
+	type RunTranscriptionPipelineResult,
 	runCoverMediaPipeline,
+	runTranscriptionPipeline,
 	type SeparateStemsOptions,
 	type SeparateStemsResult,
 	type SliceMediaOptions,
 	type SliceMediaResult,
 	type StructureAnalysisResult,
+	type SymbolicGroundingAdapter,
 	separateStems,
 	sliceMedia,
 	type ToolHealthReport,
 	type ToolInstallResult,
+	TranscriptionError,
 } from "./src/index.ts";
+
+export type WorkerTranscribeCoverOptions = Omit<RunTranscriptionPipelineOptions, "gatewayClient" | "gatewayAlias"> & {
+	readonly gatewayClient?: GatewayModelClient;
+	readonly gatewayAlias?: string;
+};
 
 export interface TomAudioWorkerTools {
 	readonly checkHealth: (options?: CheckToolHealthOptions) => Promise<ToolHealthReport>;
@@ -37,11 +52,19 @@ export interface TomAudioWorkerTools {
 	readonly sliceMedia: (options: SliceMediaOptions) => Promise<SliceMediaResult>;
 	readonly runCoverPipeline: (options: CoverMediaPipelineOptions) => Promise<CoverMediaPipelineResult>;
 	readonly analyzeMix: (options: AnalyzeMixOptions) => Promise<DigitalEarAnalysisResult>;
+	readonly transcribeCover: (options: WorkerTranscribeCoverOptions) => Promise<RunTranscriptionPipelineResult>;
+	readonly persistTranscriptionDraft: (
+		options: PersistTranscriptionDraftOptions,
+	) => Promise<PersistTranscriptionDraftResult>;
 }
 
 export interface TomAudioWorkerConfig {
 	readonly runner?: CommandRunner;
 	readonly platformInfo?: PlatformInfo;
+	readonly defaultGatewayClient?: GatewayModelClient;
+	readonly defaultGatewayAlias?: string;
+	readonly symbolicAdapter?: SymbolicGroundingAdapter | null;
+	readonly handPositionAdapter?: HandPositionGroundingAdapter | null;
 }
 
 export function createTomAudioWorkerTools(config: TomAudioWorkerConfig = {}): TomAudioWorkerTools {
@@ -90,6 +113,24 @@ export function createTomAudioWorkerTools(config: TomAudioWorkerConfig = {}): To
 				runner: config.runner,
 				...options,
 			}),
+		transcribeCover: async (options) => {
+			const gatewayClient = options.gatewayClient ?? config.defaultGatewayClient;
+
+			if (gatewayClient === undefined) {
+				throw new TranscriptionError(
+					"transcribeCover requires a gatewayClient (either in options or defaultGatewayClient in worker config).",
+				);
+			}
+
+			return await runTranscriptionPipeline({
+				...(config.symbolicAdapter !== undefined ? { symbolicAdapter: config.symbolicAdapter } : {}),
+				...(config.handPositionAdapter !== undefined ? { handPositionAdapter: config.handPositionAdapter } : {}),
+				...(config.defaultGatewayAlias !== undefined ? { gatewayAlias: config.defaultGatewayAlias } : {}),
+				...options,
+				gatewayClient,
+			});
+		},
+		persistTranscriptionDraft: async (options) => await persistTranscriptionDraft(options),
 	};
 }
 
