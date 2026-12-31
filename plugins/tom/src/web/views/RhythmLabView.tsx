@@ -1,6 +1,6 @@
 import type { JSX, MouseEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { RhythmSubdivision } from "../../domain/index.ts";
+import type { RhythmPattern, RhythmSubdivision } from "../../domain/index.ts";
 import {
 	computeTimingStats,
 	createDefaultMetronomeConfig,
@@ -10,16 +10,15 @@ import {
 	describeTimingZone,
 	detectAudioOnset,
 	formatTimingOffset,
+	fromRhythmPattern,
 	type GridCellState,
 	getActiveStepTargets,
 	getCycleDurationMs,
-	getPresetGroove,
 	getTotalSteps,
 	type MetronomeMode,
 	type OffBeatTarget,
 	POLYRHYTHM_RATIOS,
 	type PolyrhythmRatio,
-	PRESET_GROOVES,
 	parseMidiNoteOn,
 	type RhythmGrid,
 	resizeGridSubdivision,
@@ -30,15 +29,113 @@ import {
 	type TimingStats,
 	TimingTracker,
 	type TimingZone,
+	toRhythmPattern,
 	updateGridCell,
 } from "../../rhythm/index.ts";
 import "./rhythm-lab.css";
 
+type Translate = (key: string, fallback: string, ...args: readonly unknown[]) => string;
+
+interface LibraryPattern {
+	readonly studyId: string;
+	readonly revision: string;
+	readonly title: string;
+	readonly topicId?: string;
+	readonly pattern: RhythmPattern;
+}
+
 export interface RhythmLabViewProps {
-	readonly initialGrooveId?: string;
-	readonly initialTakeCurve?: readonly TakeOffsetPoint[];
+	readonly libraryPatterns: readonly LibraryPattern[];
+	readonly initialStudyId?: string;
+	readonly onOpenTopic?: (topicId: string) => void;
+	readonly onAskTom?: () => void;
+	readonly onSavePattern?: (studyId: string, revision: string, pattern: RhythmPattern) => Promise<void>;
+	readonly translator?: { readonly t: (key: string, ...args: readonly unknown[]) => string };
 	readonly initialMode?: MetronomeMode;
 	readonly nowMs?: () => number;
+}
+
+function translate(
+	props: Pick<RhythmLabViewProps, "translator">,
+	key: string,
+	fallback: string,
+	...args: readonly unknown[]
+): string {
+	const translated = props.translator?.t(key, ...args);
+
+	return translated === undefined || translated === key ? fallback : translated;
+}
+
+export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
+	const [studyId, setStudyId] = useState(props.initialStudyId ?? "");
+	const selected = props.libraryPatterns.find((item) => item.studyId === studyId);
+	const { translator } = props;
+
+	const t = useCallback(
+		(key: string, fallback: string, ...args: readonly unknown[]): string =>
+			translate({ translator }, key, fallback, ...args),
+		[translator],
+	);
+
+	return (
+		<div className="tom-rl-wrap" data-tom-view="rhythm-lab" data-tom-rhythm-lab="true">
+			<div className="tom-rl-toolbar" data-tom-library-source="true">
+				<div className="tom-rl-toolbar-group">
+					<label htmlFor="tom-rl-pattern-select">{t("rhythmLabLibraryPattern", "Library pattern")}</label>
+					<select
+						id="tom-rl-pattern-select"
+						className="tom-rl-select"
+						data-tom-pattern-select="true"
+						value={selected?.studyId ?? ""}
+						onChange={(event) => {
+							setStudyId(event.target.value);
+						}}
+					>
+						<option value="">{t("rhythmLabPickPattern", "Pick from library")}</option>
+						{props.libraryPatterns.map((item) => (
+							<option key={item.studyId} value={item.studyId}>
+								{item.title} · {t("rhythmLabRevision", `revision ${item.revision}`, item.revision)}
+							</option>
+						))}
+					</select>
+				</div>
+				{selected !== undefined ? (
+					<div className="tom-rl-toolbar-group">
+						<span className="tom-muted tom-mono" data-tom-source-path="true">
+							studies/{selected.studyId}/{selected.revision}/rhythm-pattern.json
+						</span>
+						{selected.topicId !== undefined && props.onOpenTopic !== undefined ? (
+							<button
+								type="button"
+								className="tom-btn quiet small"
+								data-tom-open-topic="true"
+								onClick={() => selected.topicId !== undefined && props.onOpenTopic?.(selected.topicId)}
+							>
+								{t("rhythmLabOpenTopic", "Open topic")}
+							</button>
+						) : null}
+					</div>
+				) : null}
+			</div>
+			{selected === undefined ? (
+				<div className="tom-box tom-rl-empty" data-tom-rhythm-empty="true">
+					<h1>{t("rhythmLabTitle", "Rhythm Lab")}</h1>
+					<p>{t("rhythmLabEmpty", "Choose an accepted pattern from your library to start practicing.")}</p>
+					<button
+						type="button"
+						className="tom-btn main"
+						data-tom-ask-pattern="true"
+						disabled={props.onAskTom === undefined}
+						onClick={props.onAskTom}
+					>
+						{t("rhythmLabAskPattern", "Ask Tom for a pattern")}
+					</button>
+				</div>
+			) : (
+				<RhythmPractice key={`${selected.studyId}:${selected.revision}`} {...props} source={selected} />
+			)}
+		</div>
+	);
 }
 
 const GAP_PRESETS = [
@@ -113,14 +210,14 @@ function resolveActiveZone(stats: TimingStats): TimingZone {
 	return stats.meanOffsetMs < 0 ? "slight-rush" : "slight-drag";
 }
 
-function inputSourceLabel(src: TimingInputSource): string {
+function inputSourceLabel(src: TimingInputSource, t: Translate): string {
 	switch (src) {
 		case "keyboard":
-			return "Keyboard";
+			return t("rhythmLabKeyboard", "Keyboard");
 		case "midi":
-			return "MIDI";
+			return t("rhythmLabMidi", "MIDI");
 		case "mic":
-			return "Mic";
+			return t("rhythmLabMic", "Mic");
 	}
 }
 
@@ -145,27 +242,32 @@ function cellDisplayLabel(state: GridCellState, hitLabel: string): string {
 	return state === "ghost" ? "x" : hitLabel;
 }
 
-function buildCoachingTip(stats: TimingStats, grooveName: string, mode: MetronomeMode): string {
+function buildCoachingTip(stats: TimingStats, grooveName: string, mode: MetronomeMode, t: Translate): string {
 	if (stats.hitCount === 0) {
-		return `Press Start take or tap Space along with ${grooveName}. Switch to Gap-click (3+1) once the pattern feels settled to test your inner pulse.`;
+		return t(
+			"rhythmLabCoachStart",
+			`Press Start take or tap Space along with ${grooveName}. Switch to Gap-click (3+1) once the pattern feels settled to test your inner pulse.`,
+			grooveName,
+		);
 	}
 
 	if (Math.abs(stats.meanOffsetMs) <= DEFAULT_POCKET_WINDOW_MS && stats.pocketPercent >= 70) {
-		return `Solid pocket (${String(stats.pocketPercent)}% inside ±${String(DEFAULT_POCKET_WINDOW_MS)} ms, mean ${formatTimingOffset(stats.meanOffsetMs)}). Try ${mode === "gap-click" ? "increasing the silent gap to 2+2" : "enabling Gap-click 3+1"} to lock in your internal pulse.`;
+		return `Solid pocket (${String(stats.pocketPercent)}% inside ±${String(DEFAULT_POCKET_WINDOW_MS)} ms, mean ${stats.hitCount > 0 ? formatTimingOffset(stats.meanOffsetMs) : "…"}). Try ${mode === "gap-click" ? "increasing the silent gap to 2+2" : "enabling Gap-click 3+1"} to lock in your internal pulse.`;
 	}
 
 	if (stats.meanOffsetMs < -DEFAULT_POCKET_WINDOW_MS) {
-		return `You are rushing by ${formatTimingOffset(stats.meanOffsetMs)} on average. Relax your breathing, listen for the backbeat click, and let the thumb settle right on the center of each beat.`;
+		return `You are rushing by ${stats.hitCount > 0 ? formatTimingOffset(stats.meanOffsetMs) : "…"} on average. Relax your breathing, listen for the backbeat click, and let the thumb settle right on the center of each beat.`;
 	}
 
 	if (stats.meanOffsetMs > DEFAULT_POCKET_WINDOW_MS) {
-		return `You are dragging by ${formatTimingOffset(stats.meanOffsetMs)} on average. Try isolating the bass lane first with Gap-click, then layer the syncopated hits back in.`;
+		return `You are dragging by ${stats.hitCount > 0 ? formatTimingOffset(stats.meanOffsetMs) : "…"} on average. Try isolating the bass lane first with Gap-click, then layer the syncopated hits back in.`;
 	}
 
-	return `Mean offset is ${formatTimingOffset(stats.meanOffsetMs)} with ±${String(stats.stdDevMs)} ms spread. Focus on even subdivision spacing before raising the tempo.`;
+	return `Mean offset is ${stats.hitCount > 0 ? formatTimingOffset(stats.meanOffsetMs) : "…"} with ±${String(stats.stdDevMs)} ms spread. Focus on even subdivision spacing before raising the tempo.`;
 }
 
-function OffsetCurveChart(props: { readonly points: readonly TakeOffsetPoint[] }): JSX.Element {
+function OffsetCurveChart(props: { readonly points: readonly TakeOffsetPoint[]; readonly t: Translate }): JSX.Element {
+	const { t } = props;
 	const width = 320;
 	const height = 112;
 	const padLeft = 34;
@@ -194,7 +296,7 @@ function OffsetCurveChart(props: { readonly points: readonly TakeOffsetPoint[] }
 			width="100%"
 			height={height}
 			role="img"
-			aria-label="Mean absolute timing offset over 12 takes in milliseconds"
+			aria-label={t("rhythmLabCurveLabel", "Mean absolute timing offset over 12 takes in milliseconds")}
 			data-tom-offset-curve="true"
 		>
 			{yTicks.map((tick) => {
@@ -227,7 +329,7 @@ function OffsetCurveChart(props: { readonly points: readonly TakeOffsetPoint[] }
 					fontFamily="var(--tom-font)"
 					data-tom-curve-empty="true"
 				>
-					No takes recorded yet. Tap or play to track your timing.
+					{t("rhythmLabNoTakes", "No takes recorded yet. Tap or play to track your timing.")}
 				</text>
 			) : null}
 
@@ -273,14 +375,21 @@ function OffsetCurveChart(props: { readonly points: readonly TakeOffsetPoint[] }
 	);
 }
 
-export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
-	const initialGroove = getPresetGroove(props.initialGrooveId ?? "bossa-nova-batida") ?? PRESET_GROOVES[0];
+function RhythmPractice(props: RhythmLabViewProps & { readonly source: LibraryPattern }): JSX.Element {
+	const initialGroove = fromRhythmPattern(props.source.pattern);
+	const initialTakes: readonly TakeOffsetPoint[] = [];
+	const { translator } = props;
 
-	if (initialGroove === undefined) {
-		throw new Error("PRESET_GROOVES must contain at least one groove");
-	}
+	const t = useCallback(
+		(key: string, fallback: string, ...args: readonly unknown[]): string =>
+			translate({ translator }, key, fallback, ...args),
+		[translator],
+	);
 
-	const initialTakes = props.initialTakeCurve ?? [];
+	const [dirty, setDirty] = useState(false);
+	const [saving, setSaving] = useState(false);
+	const [saveError, setSaveError] = useState("");
+	const [calibration, setCalibration] = useState({ midi: 0, mic: 0 });
 	const { nowMs: customNowMs } = props;
 	const getNowMs = useCallback(() => (customNowMs !== undefined ? customNowMs() : performance.now()), [customNowMs]);
 	const [grid, setGrid] = useState<RhythmGrid>(initialGroove);
@@ -291,7 +400,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 	const [offBeatTarget, setOffBeatTarget] = useState<OffBeatTarget>("2-and-4");
 	const [polyrhythmRatio, setPolyrhythmRatio] = useState<PolyrhythmRatio>("3:2");
 	const [inputSource, setInputSource] = useState<TimingInputSource>("keyboard");
-	const [inputStatus, setInputStatus] = useState<string>("Space / Enter ready");
+	const [inputStatus, setInputStatus] = useState<string>(() => t("rhythmLabKeyboardReady", "Space / Enter ready"));
 	const [playing, setPlaying] = useState<boolean>(false);
 	const [playheadStep, setPlayheadStep] = useState<number>(0);
 	const [silentBar, setSilentBar] = useState<boolean>(false);
@@ -348,7 +457,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 
 			startTimeRef.current ??= now;
 
-			const elapsedMs = Math.max(0, now - startTimeRef.current);
+			const elapsedMs = now - startTimeRef.current + (source === "keyboard" ? 0 : calibration[source]);
 
 			const hit = trackerRef.current.recordOnset(elapsedMs, targets, source, {
 				cycleDurationMs,
@@ -359,10 +468,10 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 				setStats(trackerRef.current.getStats());
 			}
 		},
-		[cycleDurationMs, getNowMs, targets],
+		[calibration, cycleDurationMs, getNowMs, targets],
 	);
 
-	const handleTogglePlay = useCallback(() => {
+	const handleTogglePlay = () => {
 		if (playing) {
 			playerRef.current?.stop();
 			setPlaying(false);
@@ -398,7 +507,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 		setStats(trackerRef.current.getStats());
 		startTimeRef.current = playerRef.current.start();
 		setPlaying(true);
-	}, [grid.bars, grid.subdivision, metronomeConfig, playing]);
+	};
 
 	const handleFinishTake = useCallback(() => {
 		const committed = trackerRef.current.commitTake();
@@ -415,24 +524,15 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 		setStats(trackerRef.current.getStats());
 	}, [getNowMs, playing]);
 
-	const handleSelectGroove = useCallback((grooveId: string) => {
-		const next = getPresetGroove(grooveId);
-
-		if (next === undefined) {
-			return;
-		}
-
-		setGrid(next);
-		setBpm(next.defaultBpm);
-		setPlayheadStep(0);
-	}, []);
-
-	const handleSubdivisionChange = useCallback((nextSub: RhythmSubdivision) => {
+	const handleSubdivisionChange = (nextSub: RhythmSubdivision) => {
+		setDirty(true);
 		setGrid((prev) => resizeGridSubdivision(prev, nextSub));
 		setPlayheadStep(0);
-	}, []);
+	};
 
-	const handleCellClick = useCallback((laneId: string, stepIndex: number, event: MouseEvent<HTMLButtonElement>) => {
+	const handleCellClick = (laneId: string, stepIndex: number, event: MouseEvent<HTMLButtonElement>) => {
+		setDirty(true);
+
 		setGrid((prev) => {
 			const lane = prev.lanes.find((item) => item.id === laneId);
 			const current = lane?.steps[stepIndex];
@@ -455,7 +555,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 
 			return cycleGridCell(prev, laneId, stepIndex);
 		});
-	}, []);
+	};
 
 	// Keyboard Space / Enter tap listener
 	useEffect(() => {
@@ -515,13 +615,17 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 
 				setInputStatus(
 					attachedInputs.length > 0
-						? `MIDI connected (${String(attachedInputs.length)})`
-						: "No MIDI device · Space works",
+						? t(
+								"rhythmLabMidiConnected",
+								`MIDI connected (${String(attachedInputs.length)})`,
+								attachedInputs.length,
+							)
+						: t("rhythmLabNoMidi", "No MIDI device · Space works"),
 				);
 			})
 			.catch(() => {
 				if (!cancelled) {
-					setInputStatus("MIDI denied · Space works");
+					setInputStatus(t("rhythmLabMidiDenied", "MIDI denied · Space works"));
 				}
 			});
 
@@ -532,7 +636,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 				input.onmidimessage = null;
 			}
 		};
-	}, [inputSource, handleRecordOnset]);
+	}, [inputSource, handleRecordOnset, t]);
 
 	// Optional Microphone RMS/flux onset listener
 	useEffect(() => {
@@ -574,7 +678,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 				let prevRms = 0;
 				let lastOnsetMs = 0;
 
-				setInputStatus("Mic onset listening");
+				setInputStatus(t("rhythmLabMicListening", "Mic onset listening"));
 
 				const tick = (): void => {
 					if (cancelled) {
@@ -599,7 +703,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 			})
 			.catch(() => {
 				if (!cancelled) {
-					setInputStatus("Mic permission denied · Space works");
+					setInputStatus(t("rhythmLabMicDenied", "Mic permission denied · Space works"));
 				}
 			});
 
@@ -617,7 +721,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 				void ctx.close();
 			}
 		};
-	}, [getNowMs, handleRecordOnset, inputSource]);
+	}, [getNowMs, handleRecordOnset, inputSource, t]);
 
 	const activeZone = resolveActiveZone(stats);
 
@@ -644,29 +748,32 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 	const playheadPos = stepPositions[playheadStep] ?? stepPositions[0];
 	const laneGridTemplate = `118px repeat(${String(totalSteps)}, minmax(18px, 1fr))`;
 
+	const handleSavePattern = async (): Promise<void> => {
+		if (props.onSavePattern === undefined) {
+			return;
+		}
+
+		setSaving(true);
+		setSaveError("");
+		try {
+			await props.onSavePattern(
+				props.source.studyId,
+				props.source.revision,
+				toRhythmPattern(grid, { createdAt: props.source.pattern.createdAt, updatedAt: new Date().toISOString() }),
+			);
+
+			setDirty(false);
+		} catch (error) {
+			setSaveError(error instanceof Error ? error.message : String(error));
+		} finally {
+			setSaving(false);
+		}
+	};
+
 	return (
-		<div className="tom-rl-wrap" data-tom-view="rhythm-lab" data-tom-rhythm-lab="true">
+		<div className="tom-rl-wrap">
 			<div className="tom-rl-toolbar">
 				<div className="tom-rl-toolbar-group">
-					<label className="tom-muted" htmlFor="tom-rl-groove-select">
-						Groove
-					</label>
-					<select
-						id="tom-rl-groove-select"
-						className="tom-rl-select"
-						data-tom-groove-select="true"
-						value={grid.id}
-						onChange={(event) => {
-							handleSelectGroove(event.target.value);
-						}}
-					>
-						{PRESET_GROOVES.map((preset) => (
-							<option key={preset.id} value={preset.id}>
-								{preset.name} ({preset.meter} · {preset.subdivision})
-							</option>
-						))}
-					</select>
-
 					<div className="tom-segment">
 						{(["keyboard", "midi", "mic"] as const).map((src) => (
 							<button
@@ -678,24 +785,55 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 									setInputSource(src);
 
 									if (src === "keyboard") {
-										setInputStatus("Space / Enter ready");
+										setInputStatus(t("rhythmLabKeyboardReady", "Space / Enter ready"));
 									} else if (src === "midi") {
 										const hasMidi = typeof Reflect.get(navigator, "requestMIDIAccess") === "function";
-										setInputStatus(hasMidi ? "Connecting MIDI..." : "Web MIDI unavailable · Space works");
+
+										setInputStatus(
+											hasMidi
+												? t("rhythmLabMidiConnecting", "Connecting MIDI...")
+												: t("rhythmLabMidiUnavailable", "Web MIDI unavailable · Space works"),
+										);
 									} else {
 										const hasMic = typeof AudioContext !== "undefined" && "mediaDevices" in navigator;
 
-										setInputStatus(hasMic ? "Connecting mic..." : "Mic unavailable · Space works");
+										setInputStatus(
+											hasMic
+												? t("rhythmLabMicConnecting", "Connecting mic...")
+												: t("rhythmLabMicUnavailable", "Mic unavailable · Space works"),
+										);
 									}
 								}}
 							>
-								{inputSourceLabel(src)}
+								{inputSourceLabel(src, t)}
 							</button>
 						))}
 					</div>
 					<span className="tom-tag" data-tom-input-status="true">
 						{inputStatus}
 					</span>
+					{inputSource !== "keyboard" ? (
+						<label className="tom-rl-calibration">
+							{t("rhythmLabCalibration", "Calibration offset (ms)")}
+							<input
+								type="number"
+								min={-500}
+								max={500}
+								step={1}
+								value={calibration[inputSource]}
+								data-tom-calibration="true"
+								onChange={(event) => {
+									const offset = event.target.valueAsNumber;
+									if (Number.isFinite(offset)) {
+										setCalibration((prev) => ({
+											...prev,
+											[inputSource]: Math.max(-500, Math.min(500, offset)),
+										}));
+									}
+								}}
+							/>
+						</label>
+					) : null}
 				</div>
 
 				<div className="tom-rl-toolbar-group">
@@ -706,7 +844,9 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 						aria-pressed={playing}
 						onClick={handleTogglePlay}
 					>
-						{playing ? `Stop take · ${String(bpm)} BPM` : `Start take · ${String(bpm)} BPM`}
+						{playing
+							? t("rhythmLabStop", `Stop take · ${String(bpm)} BPM`, bpm)
+							: t("rhythmLabStart", `Start take · ${String(bpm)} BPM`, bpm)}
 					</button>
 				</div>
 			</div>
@@ -727,15 +867,16 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 						<div className="tom-segment">
 							{(
 								[
-									{ value: "eighth", label: "8ths" },
-									{ value: "sixteenth", label: "16ths" },
-									{ value: "triplet", label: "Triplets" },
+									{ value: "eighth", label: t("rhythmLabEighth", "8ths") },
+									{ value: "sixteenth", label: t("rhythmLabSixteenth", "16ths") },
+									{ value: "triplet", label: t("rhythmLabTriplet", "Triplets") },
 								] as const
 							).map((opt) => (
 								<button
 									key={opt.value}
 									type="button"
 									data-tom-subdivision={opt.value}
+									disabled={saving}
 									aria-pressed={grid.subdivision === opt.value}
 									onClick={() => {
 										handleSubdivisionChange(opt.value);
@@ -747,18 +888,38 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 						</div>
 					</div>
 
-					<div className="tom-box" data-tom-subdivision-grid="true">
+					<div className="tom-rl-toolbar-group">
+						<span className="tom-muted">
+							{t("rhythmLabHumanEdits", "Save edits as your revision. The accepted source stays unchanged.")}
+						</span>
+						<button
+							type="button"
+							className="tom-btn small"
+							data-tom-save-pattern="true"
+							disabled={!dirty || saving || props.onSavePattern === undefined}
+							onClick={() => {
+								void handleSavePattern();
+							}}
+						>
+							{saving ? t("rhythmLabSaving", "Saving…") : t("rhythmLabSavePattern", "Save my revision")}
+						</button>
+						{saveError !== "" ? <span role="alert">{saveError}</span> : null}
+					</div>
+					<div className="tom-box" data-tom-subdivision-grid="true" inert={saving}>
 						<div className="tom-box-head">
-							<span>Subdivision grid</span>
+							<span>{t("rhythmLabGrid", "Subdivision grid")}</span>
 							<span className="tom-muted">
-								Click to cycle (. → o → &gt; → x) · Shift-click accent · Alt-click ghost
+								{t(
+									"rhythmLabGridHelp",
+									"Click to cycle (. → o → > → x) · Shift-click accent · Alt-click ghost",
+								)}
 							</span>
 						</div>
 
 						<div className="tom-rl-grid-scroll">
 							<div className="tom-rl-grid-wrap">
 								<div className="tom-rl-lane" style={{ gridTemplateColumns: laneGridTemplate }}>
-									<div className="tom-rl-lane-name">Count</div>
+									<div className="tom-rl-lane-name">{t("rhythmLabCount", "Count")}</div>
 									{stepPositions.map((pos) => {
 										const isNow = playing && playheadStep === pos.stepIndex;
 
@@ -837,7 +998,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 								<div className="tom-rl-legend">
 									<span>
 										<span className="tom-rl-sw" style={{ background: "var(--tom-ink)" }} />
-										Bass / pulse
+										{t("rhythmLabBass", "Bass / pulse")}
 									</span>
 									<span>
 										<span
@@ -847,15 +1008,15 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 												border: "1px solid var(--tom-main)",
 											}}
 										/>
-										Hit
+										{t("rhythmLabHit", "Hit")}
 									</span>
 									<span>
 										<span className="tom-rl-sw" style={{ background: "var(--tom-main)" }} />
-										Accent
+										{t("rhythmLabAccent", "Accent")}
 									</span>
 									<span>
 										<span className="tom-rl-sw" style={{ border: "1px dashed var(--tom-line-3)" }} />
-										Muted / ghost
+										{t("rhythmLabGhost", "Muted / ghost")}
 									</span>
 									<span>
 										<span className="tom-rl-sw" style={{ outline: "2px solid var(--tom-main)" }} />
@@ -871,19 +1032,19 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 
 					<div className="tom-box" data-tom-smart-metronome="true">
 						<div className="tom-box-head">
-							<span>Smart metronome</span>
+							<span>{t("rhythmLabMetronome", "Smart metronome")}</span>
 							<span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
 								{silentBar ? (
 									<span className="tom-status warn" data-tom-silent-bar="true">
-										Silent bar
+										{t("rhythmLabSilentBar", "Silent bar")}
 									</span>
 								) : null}
-								<span className="tom-muted">Tempo</span>
+								<span className="tom-muted">{t("rhythmLabTempo", "Tempo")}</span>
 								<button
 									type="button"
 									className="tom-btn small"
 									data-tom-bpm-dec="true"
-									aria-label="Decrease tempo"
+									aria-label={t("rhythmLabDecreaseTempo", "Decrease tempo")}
 									onClick={() => {
 										setBpm((prev) => clampBpm(prev - 4));
 									}}
@@ -897,7 +1058,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 									type="button"
 									className="tom-btn small"
 									data-tom-bpm-inc="true"
-									aria-label="Increase tempo"
+									aria-label={t("rhythmLabIncreaseTempo", "Increase tempo")}
 									onClick={() => {
 										setBpm((prev) => clampBpm(prev + 4));
 									}}
@@ -911,10 +1072,21 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 							<div className="tom-segment">
 								{(
 									[
-										{ value: "standard", label: "Standard" },
-										{ value: "gap-click", label: `Gap-click ${String(gapPlayBars)}+${String(gapMuteBars)}` },
-										{ value: "off-beat", label: "Off-beat" },
-										{ value: "polyrhythm", label: `Polyrhythm ${polyrhythmRatio}` },
+										{ value: "standard", label: t("rhythmLabStandard", "Standard") },
+										{
+											value: "gap-click",
+											label: t(
+												"rhythmLabGapMode",
+												`Gap-click ${String(gapPlayBars)}+${String(gapMuteBars)}`,
+												gapPlayBars,
+												gapMuteBars,
+											),
+										},
+										{ value: "off-beat", label: t("rhythmLabOffBeat", "Off-beat") },
+										{
+											value: "polyrhythm",
+											label: t("rhythmLabPolyMode", `Polyrhythm ${polyrhythmRatio}`, polyrhythmRatio),
+										},
 									] as const
 								).map((item) => (
 									<button
@@ -938,11 +1110,11 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 						<div className="tom-rl-metro-grid">
 							<div className="tom-rl-m-cell" data-active={mode === "gap-click" ? "true" : "false"}>
 								<div className="tom-rl-m-top">
-									<span>Gap-click</span>
+									<span>{t("rhythmLabGap", "Gap-click")}</span>
 									<input
 										type="checkbox"
 										className="tom-switch"
-										aria-label="Enable Gap-click mode"
+										aria-label={t("rhythmLabEnableGap", "Enable Gap-click mode")}
 										data-tom-gap-toggle="true"
 										checked={mode === "gap-click"}
 										onChange={(event) => {
@@ -956,7 +1128,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 									))}
 									{Array.from({ length: gapMuteBars }, (_, idx) => (
 										<span key={`m-${String(idx)}`} className="off">
-											silent
+											{t("rhythmLabSilent", "silent")}
 										</span>
 									))}
 								</div>
@@ -989,11 +1161,11 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 
 							<div className="tom-rl-m-cell" data-active={mode === "off-beat" ? "true" : "false"}>
 								<div className="tom-rl-m-top">
-									<span>Off-beat click</span>
+									<span>{t("rhythmLabOffBeatClick", "Off-beat click")}</span>
 									<input
 										type="checkbox"
 										className="tom-switch"
-										aria-label="Enable Off-beat click mode"
+										aria-label={t("rhythmLabEnableOffBeat", "Enable Off-beat click mode")}
 										data-tom-offbeat-toggle="true"
 										checked={mode === "off-beat"}
 										onChange={(event) => {
@@ -1023,7 +1195,9 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 										</button>
 									))}
 								</div>
-								<span>Click on backbeats or 16th subdivisions for pocket stability.</span>
+								<span>
+									{t("rhythmLabOffBeatHelp", "Click on backbeats or 16th subdivisions for pocket stability.")}
+								</span>
 							</div>
 
 							<div className="tom-rl-m-cell" data-active={mode === "polyrhythm" ? "true" : "false"}>
@@ -1032,7 +1206,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 									<input
 										type="checkbox"
 										className="tom-switch"
-										aria-label="Enable Polyrhythm mode"
+										aria-label={t("rhythmLabEnablePoly", "Enable Polyrhythm mode")}
 										data-tom-poly-toggle="true"
 										checked={mode === "polyrhythm"}
 										onChange={(event) => {
@@ -1042,7 +1216,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 								</div>
 								<div className="tom-rl-bars4">
 									<span>{polyrhythmRatio.split(":")[0]}</span>
-									<span className="off">against</span>
+									<span className="off">{t("rhythmLabAgainst", "against")}</span>
 									<span>{polyrhythmRatio.split(":")[1]}</span>
 								</div>
 								<div className="tom-rl-sub-pills">
@@ -1061,7 +1235,12 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 										</button>
 									))}
 								</div>
-								<span>Dual-voice cross-rhythm pulse for partido-alto and polyrhythmic feel.</span>
+								<span>
+									{t(
+										"rhythmLabPolyHelp",
+										"Dual-voice cross-rhythm pulse for partido-alto and polyrhythmic feel.",
+									)}
+								</span>
 							</div>
 						</div>
 					</div>
@@ -1069,17 +1248,17 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 					<div className="tom-rl-bottom-row">
 						<div className="tom-box">
 							<div className="tom-box-head">
-								<span>Offset over 12 takes</span>
-								<span className="tom-muted">ms, closer to 0 is better</span>
+								<span>{t("rhythmLabOffsetTakes", "Offset over 12 takes")}</span>
+								<span className="tom-muted">{t("rhythmLabCloserToZero", "ms, closer to 0 is better")}</span>
 							</div>
 							<div className="tom-rl-chart-wrap">
-								<OffsetCurveChart points={liveCurvePoints} />
+								<OffsetCurveChart points={liveCurvePoints} t={t} />
 							</div>
 						</div>
 
 						<div className="tom-rl-coach" data-tom-coaching-tip="true">
 							<div>
-								<strong>Tom:</strong> {buildCoachingTip(stats, grid.name, mode)}
+								<strong>Tom:</strong> {buildCoachingTip(stats, grid.name, mode, t)}
 							</div>
 							<div className="tom-muted">
 								Target window ±{String(DEFAULT_POCKET_WINDOW_MS)} ms ·{" "}
@@ -1092,9 +1271,9 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 				<div className="tom-rl-col">
 					<div className="tom-box" data-tom-timing-panel="true">
 						<div className="tom-box-head">
-							<span>Timing feedback</span>
+							<span>{t("rhythmLabFeedback", "Timing feedback")}</span>
 							<span className={playing ? "tom-status good" : "tom-status"}>
-								{playing ? "Listening" : "Ready"}
+								{playing ? t("rhythmLabListening", "Listening") : t("rhythmLabReady", "Ready")}
 							</span>
 						</div>
 
@@ -1102,14 +1281,19 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 							<div>
 								<div className="tom-muted">
 									{stats.hitCount > 0
-										? `Mean offset, ${String(stats.hitCount)} hits`
-										: "Mean offset, awaiting taps"}
+										? t("rhythmLabMeanHits", `Mean offset, ${String(stats.hitCount)} hits`, stats.hitCount)
+										: t("rhythmLabAwaitingTaps", "Mean offset, awaiting taps")}
 								</div>
 								<div className="tom-rl-big-ms" data-tom-timing-readout="true">
-									{formatTimingOffset(stats.meanOffsetMs)}
+									{stats.hitCount > 0 ? formatTimingOffset(stats.meanOffsetMs) : "…"}
 								</div>
-								<span className={`tom-status ${zoneStatusClass(activeZone)}`} data-tom-timing-zone="true">
-									{describeTimingZone(activeZone)}
+								<span
+									className={`tom-status ${stats.hitCount > 0 ? zoneStatusClass(activeZone) : ""}`}
+									data-tom-timing-zone="true"
+								>
+									{stats.hitCount > 0
+										? t(`rhythmLabZone${activeZone}`, describeTimingZone(activeZone))
+										: t("rhythmLabReady", "Ready")}
 								</span>
 							</div>
 							<div style={{ textAlign: "right", fontSize: "12px", color: "var(--tom-ink-2)" }}>
@@ -1139,7 +1323,10 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 							{stats.recentHits.length === 0 ? (
 								<div className="tom-rl-fb-row">
 									<span className="tom-muted" style={{ gridColumn: "1 / -1" }}>
-										Tap Space, press Tap below, or play MIDI / Mic to see millisecond rush/drag feedback.
+										{t(
+											"rhythmLabTapHelp",
+											"Tap Space, press Tap below, or play MIDI / Mic to see millisecond rush/drag feedback.",
+										)}
 									</span>
 								</div>
 							) : (
@@ -1175,7 +1362,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 														? `+${String(Math.round(hit.deltaMs))}`
 														: String(Math.round(hit.deltaMs))}{" "}
 													<span style={{ fontWeight: 400, color: "var(--tom-ink-2)" }}>
-														{shortTimingZoneLabel(hit.zone)}
+														{t(`rhythmLabShortZone${hit.zone}`, shortTimingZoneLabel(hit.zone))}
 													</span>
 												</span>
 											</div>
@@ -1193,7 +1380,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 									handleRecordOnset("keyboard");
 								}}
 							>
-								Tap (Space)
+								{t("rhythmLabTap", "Tap (Space)")}
 							</button>
 							<div style={{ display: "flex", gap: "6px" }}>
 								<button
@@ -1203,7 +1390,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 									disabled={stats.hitCount === 0}
 									onClick={handleFinishTake}
 								>
-									Save take
+									{t("rhythmLabSaveTake", "Save take")}
 								</button>
 								<button
 									type="button"
@@ -1211,7 +1398,7 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 									data-tom-reset-timing="true"
 									onClick={handleResetTiming}
 								>
-									Clear
+									{t("rhythmLabClear", "Clear")}
 								</button>
 							</div>
 						</div>

@@ -22,9 +22,7 @@ import {
 	fromRhythmPattern,
 	getActiveStepTargets,
 	getCycleDurationMs,
-	getPresetGroove,
 	getTotalSteps,
-	PRESET_GROOVES,
 	parseMidiNoteOn,
 	parseStepPattern,
 	resizeGridSubdivision,
@@ -35,6 +33,32 @@ import {
 	TimingTracker,
 	toRhythmPattern,
 } from "../src/rhythm/index.ts";
+
+function steps(pattern: string): (0 | 1 | 2)[] {
+	return Array.from(pattern.replaceAll(/[ |]/gu, ""), (ch) => {
+		if (ch === ".") {
+			return 0;
+		}
+
+		return ch === ">" ? 2 : 1;
+	});
+}
+
+const BATIDA = parseRhythmPattern({
+	id: "batida-study",
+	name: "My batida",
+	meter: "4/4",
+	subdivision: "sixteenth",
+	bars: 2,
+	bpmRange: { min: 76, max: 108 },
+	lanes: [
+		{ id: "p", label: "Thumb (p)", role: "thumb", steps: steps("o... ..o. o... ..o. | o... ..o. o... ..o.") },
+		{ id: "ima", label: "Fingers (i-m-a)", role: "chord", steps: steps("..>. .o.. ..o. .>.. | ..>. .o.. ..o. .>..") },
+	],
+	genreIds: ["bossa-nova"],
+	createdAt: "2026-06-01T10:00:00.000Z",
+	updatedAt: "2026-06-01T10:00:00.000Z",
+});
 
 const TOM_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -77,37 +101,16 @@ describe("Phase 2.4 unit tests: Rhythm Lab subdivision grid & presets", () => {
 		assert.equal(formatStepPattern(parsed), "o..>.x..");
 	});
 
-	it("provides Guitar, Piano, and Percussion multi-lane presets and round-trips all 5 grooves via RhythmPattern", () => {
+	it("provides Guitar, Piano, and Percussion multi-lane presets and round-trips a library RhythmPattern", () => {
 		assert.equal(createInstrumentLanes("guitar", 32).length, 2);
 		assert.equal(createInstrumentLanes("piano", 24).length, 2);
 		assert.equal(createInstrumentLanes("percussion", 16).length, 3);
 
-		assert.equal(PRESET_GROOVES.length, 5);
-		const bossa = getPresetGroove("bossa-nova-batida");
-		assert.ok(bossa !== undefined);
-		assert.equal(bossa.bars, 2);
-		assert.equal(bossa.subdivision, "sixteenth");
+		const bossa = fromRhythmPattern(BATIDA);
+		assert.equal(bossa.defaultBpm, 92);
 		assert.equal(bossa.lanes[0]?.steps.length, 32);
-		assert.equal(bossa.lanes[1]?.steps.length, 32);
-
-		const timestamps = {
-			createdAt: "2026-06-01T10:00:00.000Z",
-			updatedAt: "2026-06-01T10:00:00.000Z",
-		};
-
-		for (const groove of PRESET_GROOVES) {
-			const domainPattern = toRhythmPattern(groove, timestamps);
-			const validated = parseRhythmPattern(domainPattern);
-			const restored = fromRhythmPattern(validated);
-
-			assert.equal(restored.id, groove.id);
-			assert.equal(restored.name, groove.name);
-			assert.equal(restored.meter, groove.meter);
-			assert.equal(restored.subdivision, groove.subdivision);
-			assert.equal(restored.bars, groove.bars);
-			assert.equal(restored.lanes.length, groove.lanes.length);
-			assert.equal(restored.lanes[0]?.steps.length, groove.lanes[0]?.steps.length);
-		}
+		const timestamps = { createdAt: BATIDA.createdAt, updatedAt: BATIDA.updatedAt };
+		assert.deepEqual(toRhythmPattern(bossa, timestamps), BATIDA);
 
 		// Resizing 16th groove to triplet preserves active hit positions proportionally
 		const asTriplets = resizeGridSubdivision(bossa, "triplet");
@@ -238,8 +241,7 @@ describe("Phase 2.4 unit tests: Millisecond rush/drag timing & onset detection",
 		assert.equal(classifyTimingOffset(-42), "rush");
 		assert.equal(classifyTimingOffset(48), "drag");
 
-		const bossa = getPresetGroove("bossa-nova-batida");
-		assert.ok(bossa !== undefined);
+		const bossa = fromRhythmPattern(BATIDA);
 		const targets = getActiveStepTargets(bossa, 120);
 		const cycleMs = getCycleDurationMs(bossa, 120);
 		assert.equal(cycleMs, 4000);
@@ -368,12 +370,16 @@ import { MenuBookIcon, appView } from "@earendil-works/pi-roam/v1/web";
 import { testPlugin } from "./plugin.ts";
 import "./src/web/theme/tokens.css";
 import { RhythmLabView } from "./src/web/views/RhythmLabView.tsx";
+import { parseRhythmPattern } from "./src/domain/index.ts";
+const PATTERN = parseRhythmPattern(${JSON.stringify(BATIDA)});
 
 const RhythmTestApp = testPlugin.app("app");
 const testMessages = testPlugin.messages({ en: { app: "Tom Rhythm Lab Test" } });
 
 function RhythmHarness(): JSX.Element {
 	const [theme, setTheme] = useState<"light" | "dark">("light");
+	const [empty, setEmpty] = useState(new URLSearchParams(location.search).has("empty"));
+	const g = globalThis as { __TOM_SAVED?: unknown[]; __TOM_ASKED?: number; __TOM_TOPIC?: string };
 	const nowMs = (): number => {
 		const override = (globalThis as { __TOM_TEST_NOW_MS?: number }).__TOM_TEST_NOW_MS;
 		return typeof override === "number" ? override : performance.now();
@@ -385,7 +391,16 @@ function RhythmHarness(): JSX.Element {
 				<button type="button" data-test-theme="light" onClick={() => setTheme("light")}>Light</button>
 				<button type="button" data-test-theme="dark" onClick={() => setTheme("dark")}>Dark</button>
 			</div>
-			<RhythmLabView nowMs={nowMs} />
+			<button type="button" data-test-empty="true" onClick={() => setEmpty(true)}>Empty</button>
+			<RhythmLabView
+				key={empty ? "empty" : "loaded"}
+				nowMs={nowMs}
+				libraryPatterns={[{ studyId: "batida-study", revision: "rev-1", title: "My batida", topicId: "bossa", pattern: PATTERN }]}
+				{...(empty ? {} : { initialStudyId: "batida-study" })}
+				onAskTom={() => { g.__TOM_ASKED = (g.__TOM_ASKED ?? 0) + 1; }}
+				onOpenTopic={(topicId) => { g.__TOM_TOPIC = topicId; }}
+				onSavePattern={async (studyId, revision, pattern) => { (g.__TOM_SAVED ??= []).push({ studyId, revision, pattern }); }}
+			/>
 		</div>
 	);
 }
@@ -473,6 +488,31 @@ export default defineFacet((_host, self) => {
 				`document.querySelector('${cellSelector}')?.getAttribute("data-tom-cell-state") === "ghost"`,
 			);
 
+			await page.browser.click('[data-tom-save-pattern="true"]');
+			await page.browser.wait(`(globalThis.__TOM_SAVED ?? []).length === 1`);
+
+			const saved = await page.browser.evaluate<{
+				studyId: string;
+				revision: string;
+				pattern: { lanes: { steps: number[] }[]; createdAt: string };
+			}>(`globalThis.__TOM_SAVED[0]`);
+
+			assert.equal(saved.studyId, "batida-study");
+			assert.equal(saved.revision, "rev-1");
+			assert.equal(saved.pattern.lanes[0]?.steps[1], 1);
+			assert.equal(saved.pattern.createdAt, BATIDA.createdAt);
+			await page.browser.wait(`document.querySelector('[data-tom-save-pattern="true"]')?.disabled === true`);
+
+			assert.equal(
+				await page.browser.evaluate<string>(
+					`document.querySelector('[data-tom-source-path="true"]')?.textContent ?? ""`,
+				),
+				"studies/batida-study/rev-1/rhythm-pattern.json",
+			);
+
+			await page.browser.click('[data-tom-open-topic="true"]');
+			assert.equal(await page.browser.evaluate<string>(`globalThis.__TOM_TOPIC ?? ""`), "bossa");
+
 			// Switch Smart Metronome modes: Gap-click -> Off-beat -> Polyrhythm 4:3
 			await page.browser.click('[data-tom-metro-mode="gap-click"]');
 
@@ -490,6 +530,13 @@ export default defineFacet((_host, self) => {
 
 			await page.browser.wait(
 				`document.querySelector('[data-tom-metro-mode="polyrhythm"]')?.getAttribute("aria-pressed") === "true"`,
+			);
+
+			assert.equal(
+				await page.browser.evaluate<boolean>(
+					`document.querySelector('[data-tom-save-pattern="true"]')?.disabled === true`,
+				),
+				true,
 			);
 
 			// Switch to Dark theme Jacarandá Night (#141210)
@@ -590,6 +637,27 @@ export default defineFacet((_host, self) => {
 			assert.equal(polylineExists, true);
 			assert.deepEqual(page.browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
+		});
+
+		it("opens empty without presets and asks Tom for a pattern", async () => {
+			await page.browser.click('[data-test-empty="true"]');
+			await page.browser.wait(`document.querySelector('[data-tom-rhythm-empty="true"]') !== null`);
+
+			assert.equal(
+				await page.browser.evaluate<number>(`document.querySelectorAll('[data-tom-grid-cell]').length`),
+				0,
+			);
+
+			assert.deepEqual(
+				await page.browser.evaluate<string[]>(
+					`[...document.querySelectorAll('[data-tom-pattern-select="true"] option')].map((o) => o.value)`,
+				),
+				["", "batida-study"],
+			);
+
+			await page.browser.click('[data-tom-ask-pattern="true"]');
+			assert.equal(await page.browser.evaluate<number>(`globalThis.__TOM_ASKED ?? 0`), 1);
+			assert.deepEqual(page.browser.errors, []);
 		});
 	},
 );

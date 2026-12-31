@@ -1,5 +1,5 @@
-import { type JSX, type ReactNode, type SyntheticEvent, useState } from "react";
-import type { StageChatMessage, StageKind } from "../../stages/index.ts";
+import { type JSX, type ReactNode, useState } from "react";
+import type { StageKind } from "../../stages/index.ts";
 import type { TomTranslator } from "../i18n.ts";
 import "../theme/tokens.css";
 import "./stage.css";
@@ -11,8 +11,7 @@ export interface StageShellProps {
 	readonly subtitle: string;
 	readonly metaItems: readonly string[];
 	readonly headerActions?: ReactNode;
-	readonly initialMessages: readonly StageChatMessage[];
-	readonly chatPlaceholder: string;
+	readonly chatSlot?: ReactNode;
 	readonly translator?: TomTranslator;
 	readonly onBack?: () => void;
 	readonly backLabel?: string;
@@ -32,39 +31,16 @@ export function StageShell({
 	subtitle,
 	metaItems,
 	headerActions,
-	initialMessages,
-	chatPlaceholder,
+	chatSlot,
 	translator,
 	onBack,
 	backLabel,
 	children,
 }: StageShellProps): JSX.Element {
 	const [chatCollapsed, setChatCollapsed] = useState<boolean>(false);
-	const [messages, setMessages] = useState<readonly StageChatMessage[]>(initialMessages);
-	const [draft, setDraft] = useState<string>("");
 
 	const labelFor = (key: string, fallback: string): string =>
 		translator !== undefined ? translator.t(key) : fallback;
-
-	const handleSubmitNote = (event: SyntheticEvent<HTMLFormElement>): void => {
-		event.preventDefault();
-		const trimmed = draft.trim();
-
-		if (trimmed.length === 0) {
-			return;
-		}
-
-		setMessages((prev) => [
-			...prev,
-			{
-				id: `note-${String(Date.now())}`,
-				sender: "you",
-				text: trimmed,
-			},
-		]);
-
-		setDraft("");
-	};
 
 	return (
 		<div
@@ -121,6 +97,7 @@ export function StageShell({
 						) : null}
 
 						<button
+							disabled={chatSlot === undefined}
 							type="button"
 							className="tom-btn small"
 							data-tom-stage-chat-toggle="true"
@@ -137,37 +114,14 @@ export function StageShell({
 				{children}
 			</div>
 
-			{!chatCollapsed ? (
+			{!chatCollapsed && chatSlot !== undefined ? (
 				<aside className="tom-stage-chat" data-tom-stage-chat="true" data-name="Tom stage coaching chat">
 					<div className="tom-stage-chat-head">
 						<span>{labelFor("stageCoachNotes", "Tom Session Coach & Notes")}</span>
 						<span className="tom-tag">{activeStage}</span>
 					</div>
 
-					<div className="tom-stage-chat-msgs">
-						{messages.map((msg) => (
-							<div key={msg.id} className="tom-stage-msg" data-sender={msg.sender}>
-								<span className="tom-stage-msg-who">{msg.sender === "you" ? "You" : "Tom"}</span>
-								<div className="tom-stage-msg-bub">{msg.text}</div>
-							</div>
-						))}
-					</div>
-
-					<form className="tom-stage-chat-form" onSubmit={handleSubmitNote}>
-						<input
-							type="text"
-							value={draft}
-							placeholder={chatPlaceholder}
-							aria-label={chatPlaceholder}
-							data-tom-stage-chat-input="true"
-							onChange={(event) => {
-								setDraft(event.target.value);
-							}}
-						/>
-						<button type="submit" className="tom-btn main small" data-tom-stage-chat-send="true">
-							{labelFor("stageSendNote", "Send")}
-						</button>
-					</form>
+					{chatSlot}
 				</aside>
 			) : null}
 		</div>

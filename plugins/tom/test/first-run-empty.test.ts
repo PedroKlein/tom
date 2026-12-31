@@ -136,8 +136,7 @@ describe("Tom clean empty states across all views in Chromium", { skip: BROWSER_
 
 		// Practice Stage empty state (does not pretend Chega de Saudade is in library)
 		await page.browser.click('[data-tom-nav="stage"]');
-		await page.browser.wait(`document.querySelector('[data-tom-stage-empty="true"]') !== null`);
-		await page.browser.wait(shows("Open Practice Sandbox"));
+		await page.browser.wait(`document.querySelector('[data-tom-stage-picker-empty="true"]') !== null`);
 
 		// No catalog rooms: genres, skills, drills and the level probe are study items, not rooms
 		const catalogNav = await page.browser.evaluate<number>(
@@ -151,15 +150,16 @@ describe("Tom clean empty states across all views in Chromium", { skip: BROWSER_
 		await page.browser.wait(`document.querySelector('[data-tom-collab-empty="true"]') !== null`);
 		await page.browser.wait(shows("No shared reviews yet"));
 
-		// Rhythm Lab starts with empty timing curve (0 fake takes)
+		// Rhythm Lab starts empty: no preset grooves, no grid, no fake takes
 		await page.browser.click('[data-tom-nav="rhythm"]');
-		await page.browser.wait(`document.querySelector('[data-tom-curve-empty="true"]') !== null`);
+		await page.browser.wait(`document.querySelector('[data-tom-rhythm-empty="true"]') !== null`);
 
-		const rhythmCurvePoints = await page.browser.evaluate<number>(
-			`document.querySelectorAll('[data-tom-offset-curve="true"] [data-tom-curve-point]').length`,
+		assert.equal(
+			await page.browser.evaluate<number>(
+				`document.querySelectorAll('[data-tom-grid-cell], [data-tom-curve-point]').length`,
+			),
+			0,
 		);
-
-		assert.equal(rhythmCurvePoints, 0);
 
 		// Library files starts with no study items
 		await page.browser.click('[data-tom-nav="library"]');

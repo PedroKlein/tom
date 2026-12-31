@@ -1071,6 +1071,21 @@ export const TomStudio = tomPlugin.remote("studio", {
 		agentProposeLearnerUpdate: method(AgentLearnerUpdateInputSchema, AgentLearnerUpdateResultSchema),
 		agentRecordPractice: method(AgentRecordPracticeInputSchema, AgentRecordPracticeResultSchema),
 		agentOpenPractice: method(AgentOpenPracticeInputSchema, AgentOpenPracticeResultSchema),
+		readPracticeSource: method(
+			obj({
+				studyId: opt(TopicIdSchema),
+				revision: opt(str({ max: 32 })),
+				songId: opt(TopicIdSchema),
+				instrumentId: opt(TopicIdSchema),
+				stage: StageTargetSchema,
+			}),
+			str({ max: 1_000_000 }),
+		),
+		readRhythmLibrary: method(obj({}), str({ max: 4_000_000 })),
+		savePracticePattern: method(
+			obj({ studyId: TopicIdSchema, revision: str({ min: 1, max: 32 }), pattern: str({ max: 600_000 }) }),
+			nul(),
+		),
 		readTopicSpace: method(obj({ topic: TopicIdSchema }), TopicSpaceSchema),
 		readLibraryIndex: method(obj({}), LibraryIndexSchema),
 		answerStudyCheck: method(AnswerStudyCheckInputSchema, AnswerStudyCheckResultSchema),

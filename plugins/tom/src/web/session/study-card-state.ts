@@ -30,6 +30,12 @@ export function canDecideLearnerUpdate(update: LearnerUpdateData): boolean {
 	return update.state === "proposed";
 }
 
-export function practiceRouteSegment(target: PracticeTargetData): "~rhythm" | "~stage" {
-	return target === "rhythm-lab" ? "~rhythm" : "~stage";
+const STAGE_OF: Readonly<Record<Exclude<PracticeTargetData, "rhythm-lab">, string>> = {
+	"guitar-stage": "guitar",
+	"piano-stage": "piano",
+	"vocal-stage": "vocal",
+};
+
+export function practiceRoute(target: PracticeTargetData, studyId: string, revision: string): string[] {
+	return target === "rhythm-lab" ? ["~rhythm", studyId] : ["~stage", STAGE_OF[target], "study", studyId, revision];
 }

@@ -51,11 +51,26 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 			openTopic: (topicId) => {
 				route.go("topic", [topicId]);
 			},
+			openStage: (stage, songId) => {
+				route.go(
+					"stage",
+					songId === undefined || songId === null ? [stage ?? "guitar"] : [stage ?? "guitar", "song", songId],
+				);
+			},
+			openStudyPractice: (stage, studyId, revision) => {
+				route.go("stage", [stage, "study", studyId, revision]);
+			},
+			openRhythmLab: (studyId) => {
+				route.go("rhythm", studyId === undefined ? [] : [studyId]);
+			},
 			openTopicChat: (topicId) => {
 				route.go("topic", [topicId, TOPIC_CHAT]);
 			},
 			readTopicSpace: async (topic) => plain.readTopicSpace({ topic }, BACKGROUND_CONTEXT),
 			readLibraryIndex: async () => plain.readLibraryIndex({}, BACKGROUND_CONTEXT),
+			readPracticeSource: async (input) => plain.readPracticeSource(input, BACKGROUND_CONTEXT),
+			readRhythmLibrary: async () => plain.readRhythmLibrary({}, BACKGROUND_CONTEXT),
+			savePracticePattern: async (input) => plain.savePracticePattern(input, BACKGROUND_CONTEXT),
 			answerStudyCheck: async (input) => plain.answerStudyCheck(input, BACKGROUND_CONTEXT),
 			saveConfig: async (config) => plain.saveConfig(config, BACKGROUND_CONTEXT),
 			saveInstrument: async (input) => plain.saveInstrument(input, BACKGROUND_CONTEXT),
@@ -126,6 +141,7 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 			actions={actions}
 			topic={topic}
 			topicMode={route.inner[1] === TOPIC_CHAT ? "chat" : "study"}
+			routeInner={route.inner}
 		/>
 	);
 }

@@ -465,6 +465,8 @@ function StageHarness(): JSX.Element {
 			<div style={{ marginTop: "16px", maxWidth: "440px" }}>
 				<StemMixerBar
 					mixer={mixer}
+					mediaAvailable
+					stemsAvailable
 					speedRamp={speedRamp}
 					loopLabel={loopRange !== null ? \`\${loopRange.startBar}–\${loopRange.endBar}\` : "Off"}
 				/>
