@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readdir } from "node:fs/promises";
 import { expandHomePath } from "../config/config.ts";
-import type { Skill } from "../domain/index.ts";
+import type { InstrumentFamily, Skill, StageNotationLayer } from "../domain/index.ts";
 import { expectIsoDateString, expectRecord, expectString } from "../domain/validate.ts";
 import {
 	assertSafeSegment,
@@ -11,6 +11,7 @@ import {
 	readTextIfExists,
 	writeJsonAtomic,
 } from "../store/fs-utils.ts";
+import { TomLibraryStore } from "../store/library-store.ts";
 import { resolveConfined, withLock } from "./fs.ts";
 import {
 	asStudyError,
@@ -32,6 +33,7 @@ import type {
 	LearnerUpdateChange,
 	ProbeEvaluation,
 	ProbeResult,
+	ProposedInstrument,
 } from "./types.ts";
 
 const LEARNER_DIR = "learner";
@@ -47,6 +49,34 @@ export interface NewProbeResult {
 	readonly date: string;
 	readonly instrumentId?: string;
 	readonly evaluation: ProbeEvaluation;
+}
+
+const DEFAULT_STAGE_LAYERS: Readonly<Record<InstrumentFamily, readonly StageNotationLayer[]>> = {
+	guitar: ["standard", "tab", "chords", "fingerings"],
+	bass: ["standard", "tab"],
+	piano: ["standard", "chords"],
+	vocal: ["standard", "chords", "lyrics"],
+	percussion: ["standard"],
+	strings: ["standard", "chords"],
+	winds: ["standard", "chords"],
+	other: ["standard", "chords"],
+};
+
+async function addInstrument(library: TomLibraryStore, instrument: ProposedInstrument, now: string): Promise<void> {
+	if ((await library.getInstrument(instrument.id)) !== undefined) {
+		throw new StudyStateError(`instrument "${instrument.id}" is already in the library`);
+	}
+
+	await library.saveInstrument({
+		id: instrument.id,
+		name: instrument.name,
+		family: instrument.family,
+		...(instrument.tuning !== undefined ? { tuning: instrument.tuning } : {}),
+		bindings: {},
+		defaultStageLayers: [...DEFAULT_STAGE_LAYERS[instrument.family]],
+		createdAt: now,
+		updatedAt: now,
+	});
 }
 
 function conflict(file: string, expected: number, actual: number): StudyConflictError {
@@ -145,10 +175,16 @@ export class LearnerStore {
 			createdAt: this.now(),
 		});
 
-		const current = update.change.target === "profile" ? await this.readProfile() : await this.readGoals();
+		if (update.change.target === "instrument") {
+			if ((await new TomLibraryStore(this.rootDir).getInstrument(update.change.instrument.id)) !== undefined) {
+				throw new StudyStateError(`instrument "${update.change.instrument.id}" is already in the library`);
+			}
+		} else {
+			const current = update.change.target === "profile" ? await this.readProfile() : await this.readGoals();
 
-		if (current.revision !== update.expectedRevision) {
-			throw conflict(`learner/${update.change.target}.json`, update.expectedRevision, current.revision);
+			if (current.revision !== update.expectedRevision) {
+				throw conflict(`learner/${update.change.target}.json`, update.expectedRevision, current.revision);
+			}
 		}
 
 		await writeJsonAtomic(await this.path("updates", `${update.id}.json`), update);
@@ -201,7 +237,9 @@ export class LearnerStore {
 			}
 
 			if (action === "accept") {
-				if (update.change.target === "profile") {
+				if (update.change.target === "instrument") {
+					await addInstrument(new TomLibraryStore(this.rootDir), update.change.instrument, this.now());
+				} else if (update.change.target === "profile") {
 					await this.saveProfile(update.change.profile, update.expectedRevision, by);
 				} else {
 					const changed = new Map(update.change.goals.map((goal) => [goal.id, goal]));

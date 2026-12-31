@@ -6,7 +6,7 @@ import type { StudioSnapshot } from "../../../contract.ts";
 import { TomConversation } from "../chat/TomConversation.tsx";
 import { type TomTopicRef, useTomSession } from "../chat/useTomSession.ts";
 import type { TomTranslator } from "../i18n.ts";
-import { StudyProposalCard } from "../session/StudyCards.tsx";
+import { ProposalList } from "../session/ProposalList.tsx";
 import { TomLogo } from "../theme/TomLogo.tsx";
 import type { StudioActions } from "../types.ts";
 import "./ask-tom.css";
@@ -184,7 +184,6 @@ function TodayPane({
 	const { t } = translator;
 	const pending = snapshot.studies.filter((study) => study.pendingRevision !== undefined);
 	const study = actions.study;
-	const theme = snapshot.config.theme === "dark" ? "dark" : "light";
 
 	const songs = [...snapshot.songs]
 		.sort((a, b) => (b.lastPracticedAt ?? b.updatedAt).localeCompare(a.lastPracticedAt ?? a.updatedAt))
@@ -205,16 +204,13 @@ function TodayPane({
 				{pending.length === 0 || study === undefined ? (
 					<p className="tom-chat-hint">{t("todayWaitingEmpty")}</p>
 				) : (
-					pending.map((item) => (
-						<StudyProposalCard
-							key={item.id}
-							study={item}
-							revisionId={item.pendingRevision ?? ""}
-							actions={study}
-							i18n={snapshot.config.i18n}
-							theme={theme}
-						/>
-					))
+					<ProposalList
+						studies={pending}
+						snapshot={snapshot}
+						actions={study}
+						decideStudies={actions.decideStudies}
+						tr={translator}
+					/>
 				)}
 			</div>
 			<div>
@@ -302,7 +298,6 @@ function TopicPane({
 	const pending = items.filter((study) => study.pendingRevision !== undefined);
 	const accepted = items.filter((study) => study.pendingRevision === undefined && study.status === "accepted");
 	const study = actions.study;
-	const theme = snapshot.config.theme === "dark" ? "dark" : "light";
 
 	return (
 		<aside className="tom-chat-pane" data-name="Proposal details" data-tom-topic-pane={topicId}>
@@ -310,18 +305,15 @@ function TopicPane({
 				<span>{t("topicDetailsTitle")}</span>
 			</div>
 			{pending.length === 0 ? <p className="tom-chat-hint">{t("topicDetailsEmpty")}</p> : null}
-			{study !== undefined
-				? pending.map((item) => (
-						<StudyProposalCard
-							key={item.id}
-							study={item}
-							revisionId={item.pendingRevision ?? ""}
-							actions={study}
-							i18n={snapshot.config.i18n}
-							theme={theme}
-						/>
-					))
-				: null}
+			{study !== undefined && pending.length > 0 ? (
+				<ProposalList
+					studies={pending}
+					snapshot={snapshot}
+					actions={study}
+					decideStudies={actions.decideStudies}
+					tr={translator}
+				/>
+			) : null}
 			{accepted.length > 0 ? (
 				<div data-tom-topic-accepted="true">
 					<div className="tom-chat-pane-head">

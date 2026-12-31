@@ -29,6 +29,7 @@ export {
 	type MusicTransportHeaderProps,
 	SessionMusicTransportHeader,
 } from "./MusicTransportHeader.tsx";
+export { type DecideStudies, ProposalList } from "./ProposalList.tsx";
 export {
 	LearnerUpdateCard,
 	type LearnerUpdateCardProps,
@@ -38,4 +39,6 @@ export {
 	type StudyCardActions,
 	StudyProposalCard,
 	type StudyProposalCardProps,
+	TopicContinuationCard,
+	type TopicContinuationCardProps,
 } from "./StudyCards.tsx";

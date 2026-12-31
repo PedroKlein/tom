@@ -51,3 +51,10 @@ export interface PracticeOpenEntryData extends Record<string, JsonValue> {
 export const StudyProposalEntry = tomPlugin.entry<StudyProposalEntryData>("study-proposal");
 export const LearnerUpdateEntry = tomPlugin.entry<LearnerUpdateEntryData>("learner-update");
 export const PracticeOpenEntry = tomPlugin.entry<PracticeOpenEntryData>("practice-open");
+
+export interface TopicContinuationData extends Record<string, JsonValue> {
+	readonly topicId: string;
+	readonly title: string;
+	readonly sessionId: string;
+}
+export const TopicContinuationEntry = tomPlugin.entry<TopicContinuationData>("topic-continuation");

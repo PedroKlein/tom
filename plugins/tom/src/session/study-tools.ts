@@ -71,7 +71,7 @@ export const studyTools: readonly HarnessTool[] = [
 		name: STUDY_TOOL_NAMES.createTopic,
 		direct: true,
 		description:
-			"Makes an empty topic for a request the person wants to keep studying (for example “Partido alto on nylon guitar”): a title, their request in their words and the instrument ids from the context. Answers the topic; its id goes to the proposal tools. " +
+			"Makes an empty topic for a request the person wants to keep studying (for example “Partido alto on nylon guitar”): a title, their request in their words and the instrument ids from the context. From a home request, starts the topic session and leaves a link here: when continued is true, end this home turn immediately; the topic agent handles the request. Otherwise its id goes to the proposal tools. " +
 			HUMAN_ONLY,
 		parameters: AgentCreateTopicInputSchema,
 		structuredOutputSchema: TopicSchema,
@@ -106,7 +106,7 @@ export const studyTools: readonly HarnessTool[] = [
 		name: STUDY_TOOL_NAMES.proposeLearnerUpdate,
 		direct: true,
 		description:
-			"Proposes a change to the person's profile (the whole new profile) or goals (only the goals to add or change, by id; set a finished goal's status to done instead of leaving it out), with the revision you read from the context and the reason. Nothing changes until the person accepts it; never invent evidence.",
+			"Proposes a change to the person's profile (the whole new profile), instrument (name, family, optional tuning, expectedRevision 0) or goals (only the goals to add or change, by id; set a finished goal's status to done instead of leaving it out), with the revision you read from the context and the reason. Nothing changes until the person accepts it; never invent evidence.",
 		parameters: AgentLearnerUpdateInputSchema,
 		structuredOutputSchema: AgentLearnerUpdateResultSchema,
 		execute: async (args, _api, context) =>
