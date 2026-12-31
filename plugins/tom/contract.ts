@@ -545,6 +545,190 @@ export const SubmitLevelProbeInputSchema = obj({
 	instrumentId: opt(str({ max: 120 })),
 });
 
+export const CollabRoleSchema = oneOf("owner", "editor", "teacher", "bandmate", "viewer");
+export const CollabItemKindSchema = oneOf("song", "composition");
+export const TabEditStatusSchema = oneOf("pending", "accepted", "kept-mine");
+export const AssignedPracticeKindSchema = oneOf("focus-clip", "drill");
+export const AssignedPracticeStatusSchema = oneOf("assigned", "added-to-plan", "completed");
+export const SharedBundleKindSchema = oneOf("transposed-chart", "mix-report");
+
+export const CollabMemberSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	name: str({ min: 1, max: 160 }),
+	role: CollabRoleSchema,
+	instrumentLabel: opt(str({ max: 160 })),
+});
+
+export const PinnedCommentReplySchema = obj({
+	id: str({ min: 1, max: 120 }),
+	authorName: str({ min: 1, max: 160 }),
+	authorRole: CollabRoleSchema,
+	text: str({ min: 1, max: 2000 }),
+	createdAt: str({ min: 1, max: 64 }),
+	authorship: opt(CompositionAuthorshipSchema),
+});
+
+export const PinnedCommentSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	itemId: str({ min: 1, max: 120 }),
+	itemKind: CollabItemKindSchema,
+	takeId: opt(str({ max: 120 })),
+	barNumber: opt(int({ min: 1, max: 2000 })),
+	timestampSec: opt(num({ min: 0, max: 86400 })),
+	authorName: str({ min: 1, max: 160 }),
+	authorRole: CollabRoleSchema,
+	text: str({ min: 1, max: 2000 }),
+	replies: arr(PinnedCommentReplySchema, { max: 100 }),
+	resolved: bool(),
+	createdAt: str({ min: 1, max: 64 }),
+	authorship: opt(CompositionAuthorshipSchema),
+});
+
+export const TabEditProposalSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	itemId: str({ min: 1, max: 120 }),
+	itemKind: CollabItemKindSchema,
+	barNumber: int({ min: 1, max: 2000 }),
+	chordLabel: opt(str({ max: 120 })),
+	originalAlphaTex: str({ max: 4000 }),
+	proposedAlphaTex: str({ min: 1, max: 4000 }),
+	note: str({ max: 1000 }),
+	proposedBy: str({ min: 1, max: 160 }),
+	proposedByRole: CollabRoleSchema,
+	status: TabEditStatusSchema,
+	resolvedBy: opt(str({ max: 160 })),
+	resolvedAt: opt(str({ max: 64 })),
+	createdAt: str({ min: 1, max: 64 }),
+	authorship: opt(CompositionAuthorshipSchema),
+});
+
+export const AssignedPracticeItemSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	itemId: str({ min: 1, max: 120 }),
+	kind: AssignedPracticeKindSchema,
+	title: str({ min: 1, max: 200 }),
+	detail: str({ max: 600 }),
+	startBar: opt(int({ min: 1, max: 2000 })),
+	endBar: opt(int({ min: 1, max: 2000 })),
+	targetBpm: opt(num({ min: 1, max: 400 })),
+	assignedBy: str({ min: 1, max: 160 }),
+	assignedByRole: CollabRoleSchema,
+	status: AssignedPracticeStatusSchema,
+	createdAt: str({ min: 1, max: 64 }),
+});
+
+export const TeacherSkillVerificationSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	skillId: str({ min: 1, max: 120 }),
+	skillTitle: str({ min: 1, max: 200 }),
+	domain: SkillDomainSchema,
+	verifiedBy: str({ min: 1, max: 160 }),
+	verifiedByRole: lit("teacher"),
+	summary: str({ min: 1, max: 500 }),
+	takeId: opt(str({ max: 120 })),
+	barRangeLabel: opt(str({ max: 120 })),
+	verifiedAt: str({ min: 1, max: 64 }),
+});
+
+export const SharedBandBundleSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	itemId: str({ min: 1, max: 120 }),
+	kind: SharedBundleKindSchema,
+	title: str({ min: 1, max: 200 }),
+	targetKey: opt(str({ max: 32 })),
+	bpm: opt(num({ min: 1, max: 400 })),
+	stemsSummary: opt(str({ max: 500 })),
+	mixReportId: opt(str({ max: 120 })),
+	notes: opt(str({ max: 1000 })),
+	sharedBy: str({ min: 1, max: 160 }),
+	sharedByRole: CollabRoleSchema,
+	createdAt: str({ min: 1, max: 64 }),
+});
+
+export const CollabThreadSchema = obj({
+	mode: lit("async"),
+	itemId: str({ min: 1, max: 120 }),
+	itemKind: CollabItemKindSchema,
+	itemTitle: str({ min: 1, max: 200 }),
+	takeLabel: opt(str({ max: 200 })),
+	durationSec: opt(num({ min: 0, max: 86400 })),
+	bpm: opt(num({ min: 1, max: 400 })),
+	key: opt(str({ max: 32 })),
+	members: arr(CollabMemberSchema, { max: 50 }),
+	comments: arr(PinnedCommentSchema, { max: 200 }),
+	tabEdits: arr(TabEditProposalSchema, { max: 100 }),
+	assignments: arr(AssignedPracticeItemSchema, { max: 100 }),
+	skillVerifications: arr(TeacherSkillVerificationSchema, { max: 100 }),
+	bandBundles: arr(SharedBandBundleSchema, { max: 100 }),
+	updatedAt: str({ min: 1, max: 64 }),
+});
+
+export const AddPinnedCommentInputSchema = obj({
+	itemId: str({ min: 1, max: 120 }),
+	takeId: opt(str({ max: 120 })),
+	barNumber: opt(int({ min: 1, max: 2000 })),
+	timestampSec: opt(num({ min: 0, max: 86400 })),
+	authorName: str({ min: 1, max: 160 }),
+	authorRole: CollabRoleSchema,
+	text: str({ min: 1, max: 2000 }),
+	authorship: opt(CompositionAuthorshipSchema),
+});
+
+export const ProposeTabEditInputSchema = obj({
+	itemId: str({ min: 1, max: 120 }),
+	barNumber: int({ min: 1, max: 2000 }),
+	chordLabel: opt(str({ max: 120 })),
+	originalAlphaTex: str({ max: 4000 }),
+	proposedAlphaTex: str({ min: 1, max: 4000 }),
+	note: str({ max: 1000 }),
+	proposedBy: str({ min: 1, max: 160 }),
+	proposedByRole: CollabRoleSchema,
+	authorship: opt(CompositionAuthorshipSchema),
+});
+
+export const ResolveTabEditInputSchema = obj({
+	itemId: str({ min: 1, max: 120 }),
+	proposalId: str({ min: 1, max: 120 }),
+	decision: oneOf("accepted", "kept-mine"),
+	actorName: str({ min: 1, max: 160 }),
+	actorRole: CollabRoleSchema,
+});
+
+export const AssignPracticeItemInputSchema = obj({
+	itemId: str({ min: 1, max: 120 }),
+	kind: AssignedPracticeKindSchema,
+	title: str({ min: 1, max: 200 }),
+	detail: str({ max: 600 }),
+	startBar: opt(int({ min: 1, max: 2000 })),
+	endBar: opt(int({ min: 1, max: 2000 })),
+	targetBpm: opt(num({ min: 1, max: 400 })),
+	assignedBy: str({ min: 1, max: 160 }),
+	assignedByRole: CollabRoleSchema,
+});
+
+export const VerifySkillAsTeacherInputSchema = obj({
+	itemId: str({ min: 1, max: 120 }),
+	skillId: str({ min: 1, max: 120 }),
+	verifiedBy: str({ min: 1, max: 160 }),
+	verifiedByRole: CollabRoleSchema,
+	summary: str({ min: 1, max: 500 }),
+	takeId: opt(str({ max: 120 })),
+	barRangeLabel: opt(str({ max: 120 })),
+});
+
+export const ShareBandBundleInputSchema = obj({
+	itemId: str({ min: 1, max: 120 }),
+	kind: SharedBundleKindSchema,
+	title: str({ min: 1, max: 200 }),
+	targetKey: opt(str({ max: 32 })),
+	bpm: opt(num({ min: 1, max: 400 })),
+	stemsSummary: opt(str({ max: 500 })),
+	mixReportId: opt(str({ max: 120 })),
+	notes: opt(str({ max: 1000 })),
+	sharedBy: str({ min: 1, max: 160 }),
+	sharedByRole: CollabRoleSchema,
+});
+
 export const StudioSnapshotSchema = obj({
 	config: TomConfigSchema,
 	onboardingCompleted: bool(),
@@ -558,6 +742,7 @@ export const StudioSnapshotSchema = obj({
 	genres: arr(GenreSchema, { max: 100 }),
 	practiceLogs: arr(PracticeLogEntrySchema, { max: 1000 }),
 	mixReports: arr(MixReportSchema, { max: 200 }),
+	collabThreads: arr(CollabThreadSchema, { max: 100 }),
 	toolHealth: ToolHealthReportSchema,
 });
 
@@ -686,6 +871,12 @@ export const TomStudio = tomPlugin.remote("studio", {
 		recordPracticeLog: method(RecordPracticeLogInputSchema, StudioSnapshotSchema),
 		updateSkillStatus: method(UpdateSkillStatusInputSchema, StudioSnapshotSchema),
 		submitLevelProbe: method(SubmitLevelProbeInputSchema, StudioSnapshotSchema),
+		addPinnedComment: method(AddPinnedCommentInputSchema, StudioSnapshotSchema),
+		proposeTabEdit: method(ProposeTabEditInputSchema, StudioSnapshotSchema),
+		resolveTabEdit: method(ResolveTabEditInputSchema, StudioSnapshotSchema),
+		assignPracticeItem: method(AssignPracticeItemInputSchema, StudioSnapshotSchema),
+		verifySkillAsTeacher: method(VerifySkillAsTeacherInputSchema, StudioSnapshotSchema),
+		shareBandBundle: method(ShareBandBundleInputSchema, StudioSnapshotSchema),
 		scanObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianPreviewSchema),
 		importObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianImportSummarySchema),
 		runHealthCheck: method(obj({}), ToolHealthReportSchema),

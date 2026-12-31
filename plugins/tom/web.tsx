@@ -49,6 +49,26 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 				),
 			analyzeMixBounce: async (input) => plain.analyzeMixBounce(input, BACKGROUND_CONTEXT),
 			linkMixStudy: async (input) => plain.linkMixStudy(input, BACKGROUND_CONTEXT),
+			recordPracticeLog: async (input) =>
+				plain.recordPracticeLog({ ...input, blocks: [...input.blocks] }, BACKGROUND_CONTEXT),
+			updateSkillStatus: async (input) => plain.updateSkillStatus(input, BACKGROUND_CONTEXT),
+			submitLevelProbe: async (input) =>
+				plain.submitLevelProbe(
+					{
+						...input,
+						responses: input.responses.map(({ selectedNotes, ...rest }) => ({
+							...rest,
+							...(selectedNotes !== undefined ? { selectedNotes: [...selectedNotes] } : {}),
+						})),
+					},
+					BACKGROUND_CONTEXT,
+				),
+			addPinnedComment: async (input) => plain.addPinnedComment(input, BACKGROUND_CONTEXT),
+			proposeTabEdit: async (input) => plain.proposeTabEdit(input, BACKGROUND_CONTEXT),
+			resolveTabEdit: async (input) => plain.resolveTabEdit(input, BACKGROUND_CONTEXT),
+			assignPracticeItem: async (input) => plain.assignPracticeItem(input, BACKGROUND_CONTEXT),
+			verifySkillAsTeacher: async (input) => plain.verifySkillAsTeacher(input, BACKGROUND_CONTEXT),
+			shareBandBundle: async (input) => plain.shareBandBundle(input, BACKGROUND_CONTEXT),
 			scanObsidian: async (vaultDir) => plain.scanObsidian({ vaultDir }, BACKGROUND_CONTEXT),
 			importObsidian: async (vaultDir) => plain.importObsidian({ vaultDir }, BACKGROUND_CONTEXT),
 			runHealthCheck: async () => plain.runHealthCheck({}, BACKGROUND_CONTEXT),

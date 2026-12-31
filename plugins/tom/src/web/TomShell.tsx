@@ -2,13 +2,15 @@ import { type JSX, useMemo, useState } from "react";
 import type { StudioSnapshot } from "../../contract.ts";
 import type { ThemePreference } from "../config/index.ts";
 import type { StageKind } from "../stages/index.ts";
-import { createTomTranslator } from "./i18n.ts";
+import { createTomTranslator, resolveBilingualMode } from "./i18n.ts";
 import { useMetronome } from "./metronome.ts";
 import type { TomViewId } from "./route.ts";
 import { StageView } from "./stage/index.ts";
 import { TomLogo } from "./theme/TomLogo.tsx";
 import type { StudioActions } from "./types.ts";
+import { AsyncCollabView } from "./views/AsyncCollabView.tsx";
 import { CompositionView } from "./views/CompositionView.tsx";
+import { DrillsEarLabView } from "./views/DrillsEarLabView.tsx";
 import { GenreLensView } from "./views/GenreLensView.tsx";
 import { LevelProbeView } from "./views/LevelProbeView.tsx";
 import { MixLabView } from "./views/MixLabView.tsx";
@@ -74,6 +76,17 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 
 	const effectiveTheme = snapshot.config.theme;
 	const modules = snapshot.config.modules;
+	const hasDrillsModule = modules.drills || modules.earTraining || modules.motifs;
+	const collabCount = snapshot.collabThreads.reduce((sum, thread) => sum + thread.comments.length, 0);
+
+	const drillsI18n = useMemo(
+		() => ({
+			noteNaming: snapshot.config.i18n.noteConvention,
+			chordStyle: snapshot.config.i18n.chordConvention,
+			bilingualMode: resolveBilingualMode(snapshot.config.i18n),
+		}),
+		[snapshot.config.i18n],
+	);
 
 	if (activeView === "onboarding") {
 		return (
@@ -95,6 +108,47 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 	};
 
 	const quickConventionLabel = `${translator.locale === "pt-BR" ? "PT-BR" : "EN"} · ${translator.chord("Cmaj7")} / ${translator.chord("Cm7(b5)")}`;
+
+	let sidebarFooterCard: JSX.Element;
+
+	if (activeView === "mix-lab") {
+		sidebarFooterCard = (
+			<div className="tom-week" data-name="Digital Ear engine status">
+				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
+					<strong>{t("mixEngineCardTitle")}</strong>
+					<span className="tom-status good">{t("mixTagMeasured")}</span>
+				</div>
+				<span className="tom-muted">{t("mixEngineCardNote")}</span>
+			</div>
+		);
+	} else if (activeView === "collab") {
+		sidebarFooterCard = (
+			<div className="tom-week" data-name="Async collaboration note">
+				<strong>{t("collabSideCardTitle")}</strong>
+				<span className="tom-muted">{t("collabSideCardNote")}</span>
+			</div>
+		);
+	} else {
+		sidebarFooterCard = (
+			<div className="tom-week" data-name="Weekly key focus card">
+				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
+					<strong>{t("weeklyKeyLabel", translator.keyLabel(snapshot.weeklyKey))}</strong>
+					<span className="tom-status good">{String(snapshot.practiceLogs.length)}d</span>
+				</div>
+				<div className="tom-week-bar">
+					<div
+						className="tom-week-fill"
+						style={{
+							width: `${String(Math.min(100, Math.max(15, snapshot.practiceLogs.length * 20)))}%`,
+						}}
+					/>
+				</div>
+				<span className="tom-muted tom-mono" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+					{snapshot.config.storage.libraryDir} · {t("syncGit")}
+				</span>
+			</div>
+		);
+	}
 
 	return (
 		<div className="tom-root" data-tom-theme={effectiveTheme}>
@@ -161,8 +215,22 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 								</button>
 							) : null}
 
-							{modules.rhythm || modules.skills || modules.genres || modules.mixReports ? (
+							{hasDrillsModule || modules.rhythm || modules.skills || modules.genres || modules.mixReports ? (
 								<div className="tom-nav-label">{t("mixLabStudiesSection")}</div>
+							) : null}
+
+							{hasDrillsModule ? (
+								<button
+									type="button"
+									className="tom-nav-item"
+									data-tom-nav="drills"
+									aria-current={activeView === "drills" ? "page" : undefined}
+									onClick={() => {
+										actions.navigate("drills");
+									}}
+								>
+									<span className="tom-nav-left">{t("drillsLab")}</span>
+								</button>
 							) : null}
 
 							{modules.rhythm ? (
@@ -240,7 +308,20 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 								</button>
 							) : null}
 
-							<div className="tom-nav-label">{t("settings")}</div>
+							<div className="tom-nav-label">{t("collabNavSection")}</div>
+
+							<button
+								type="button"
+								className="tom-nav-item"
+								data-tom-nav="collab"
+								aria-current={activeView === "collab" ? "page" : undefined}
+								onClick={() => {
+									actions.navigate("collab");
+								}}
+							>
+								<span className="tom-nav-left">{t("collabNavLabel")}</span>
+								{collabCount > 0 ? <span className="tom-nav-count">{String(collabCount)}</span> : null}
+							</button>
 
 							<button
 								type="button"
@@ -267,37 +348,7 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 						</nav>
 					</div>
 
-					{activeView === "mix-lab" ? (
-						<div className="tom-week" data-name="Digital Ear engine status">
-							<div
-								style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}
-							>
-								<strong>{t("mixEngineCardTitle")}</strong>
-								<span className="tom-status good">{t("mixTagMeasured")}</span>
-							</div>
-							<span className="tom-muted">{t("mixEngineCardNote")}</span>
-						</div>
-					) : (
-						<div className="tom-week" data-name="Weekly key focus card">
-							<div
-								style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}
-							>
-								<strong>{t("weeklyKeyLabel", translator.keyLabel(snapshot.weeklyKey))}</strong>
-								<span className="tom-status good">{String(snapshot.practiceLogs.length)}d</span>
-							</div>
-							<div className="tom-week-bar">
-								<div
-									className="tom-week-fill"
-									style={{
-										width: `${String(Math.min(100, Math.max(15, snapshot.practiceLogs.length * 20)))}%`,
-									}}
-								/>
-							</div>
-							<span className="tom-muted tom-mono" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-								{snapshot.config.storage.libraryDir} · {t("syncGit")}
-							</span>
-						</div>
-					)}
+					{sidebarFooterCard}
 				</aside>
 
 				<div className="tom-main">
@@ -408,6 +459,16 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 						{activeView === "compositions" ? (
 							<CompositionView snapshot={snapshot} actions={shellActions} translator={translator} />
 						) : null}
+						{activeView === "drills" && hasDrillsModule ? (
+							<div data-tom-view="drills">
+								<DrillsEarLabView
+									i18n={drillsI18n}
+									onOpenSkillsMap={() => {
+										actions.navigate("skills");
+									}}
+								/>
+							</div>
+						) : null}
 						{activeView === "rhythm" && modules.rhythm ? (
 							<div data-tom-view="rhythm">
 								<RhythmLabView
@@ -434,6 +495,9 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 						) : null}
 						{activeView === "mix-lab" ? (
 							<MixLabView snapshot={snapshot} actions={shellActions} translator={translator} />
+						) : null}
+						{activeView === "collab" ? (
+							<AsyncCollabView snapshot={snapshot} actions={shellActions} translator={translator} />
 						) : null}
 						{activeView === "settings" ? (
 							<SettingsView snapshot={snapshot} actions={shellActions} translator={translator} />
