@@ -152,6 +152,13 @@ export const messages = tomPlugin.messages({
 		vocalFull: "Full Vocals",
 		vocalFormantSafe: "Formant-Safe Shift",
 		vocalPitchContour: "Pitch Contour",
+		stageShowChat: "Show Coach",
+		stageHideChat: "Hide Coach",
+		stageCoachNotes: "Tom Session Coach & Notes",
+		stageSendNote: "Send",
+		stageChatPlaceholderGuitar: "Ask Tom about fingering, capo, or tempo…",
+		stageChatPlaceholderPiano: "Ask Tom about hand independence or harmony…",
+		stageChatPlaceholderVocal: "Ask Tom about key, guide vocal, or breath…",
 
 		// Rhythm Lab
 		rhythmLabTitle: "Rhythm Lab",
@@ -491,6 +498,13 @@ export const messages = tomPlugin.messages({
 		vocalFull: "Voz Completa",
 		vocalFormantSafe: "Transposição com Formantes",
 		vocalPitchContour: "Contorno de Afinação",
+		stageShowChat: "Mostrar Coach",
+		stageHideChat: "Ocultar Coach",
+		stageCoachNotes: "Coach e Notas da Sessão",
+		stageSendNote: "Enviar",
+		stageChatPlaceholderGuitar: "Pergunte ao Tom sobre dedilhado, capo ou andamento…",
+		stageChatPlaceholderPiano: "Pergunte ao Tom sobre mãos ou harmonia…",
+		stageChatPlaceholderVocal: "Pergunte ao Tom sobre tom, guia vocal ou respiração…",
 
 		// Rhythm Lab
 		rhythmLabTitle: "Laboratório de Ritmo",

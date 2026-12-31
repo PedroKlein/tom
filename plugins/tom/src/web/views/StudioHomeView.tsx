@@ -117,8 +117,13 @@ export function StudioHomeView({ snapshot, actions, translator }: StudioHomeView
 								<button
 									type="button"
 									className="tom-btn main small"
+									data-tom-home-open-stage="true"
 									onClick={() => {
-										actions.navigate("repertoire");
+										if (actions.openStage !== undefined) {
+											actions.openStage("guitar", leadSong.id);
+										} else {
+											actions.navigate("stage");
+										}
 									}}
 								>
 									{t("openStage")}
