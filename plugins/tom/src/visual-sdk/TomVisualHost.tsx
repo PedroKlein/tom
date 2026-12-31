@@ -69,7 +69,7 @@ export function TomVisualHost(props: TomVisualHostProps): JSX.Element {
 		title,
 		html,
 		visualId,
-		entityKind = "skill",
+		entityKind = "song",
 		entityId = "default",
 		theme = "light",
 		height = 520,

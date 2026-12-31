@@ -65,21 +65,7 @@ export function GenreLensView({ snapshot, actions, translator, initialGenreId }:
 	const [addedGenres, setAddedGenres] = useState<readonly Genre[]>([]);
 	const [showAddPicker, setShowAddPicker] = useState<boolean>(false);
 
-	const genres = useMemo<readonly Genre[]>(() => {
-		const byId = new Map<string, Genre>();
-
-		for (const g of snapshot.genres as readonly Genre[]) {
-			byId.set(g.id, g);
-		}
-
-		for (const g of addedGenres) {
-			if (!byId.has(g.id)) {
-				byId.set(g.id, g);
-			}
-		}
-
-		return [...byId.values()];
-	}, [snapshot.genres, addedGenres]);
+	const genres = addedGenres;
 
 	const availableTemplates = useMemo<readonly Genre[]>(() => {
 		const existingIds = new Set(genres.map((g) => g.id));
@@ -93,14 +79,10 @@ export function GenreLensView({ snapshot, actions, translator, initialGenreId }:
 	const [activeChordIdx, setActiveChordIdx] = useState<number>(-1);
 	const stopAudioRef = useRef<(() => void) | null>(null);
 
-	const handleAddGenreTemplate = async (template: Genre): Promise<void> => {
+	const handleAddGenreTemplate = (template: Genre): void => {
 		setAddedGenres((prev) => (prev.some((item) => item.id === template.id) ? prev : [...prev, template]));
 		setUserSelectedGenreId(template.id);
 		setShowAddPicker(false);
-
-		if (actions.saveGenre !== undefined) {
-			await actions.saveGenre(template);
-		}
 	};
 
 	useEffect(
@@ -197,7 +179,7 @@ export function GenreLensView({ snapshot, actions, translator, initialGenreId }:
 										className="tom-btn small"
 										data-tom-genre-add-template={tpl.id}
 										onClick={() => {
-											void handleAddGenreTemplate(tpl);
+											handleAddGenreTemplate(tpl);
 										}}
 									>
 										{`+ ${tpl.name}`}
@@ -270,7 +252,7 @@ export function GenreLensView({ snapshot, actions, translator, initialGenreId }:
 										className="tom-btn small"
 										data-tom-genre-add-template={tpl.id}
 										onClick={() => {
-											void handleAddGenreTemplate(tpl);
+											handleAddGenreTemplate(tpl);
 										}}
 									>
 										{`+ ${tpl.name}`}

@@ -1,15 +1,16 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { expandHomePath } from "../config/config.ts";
-import type {
-	Composition,
-	CompositionVersion,
-	Genre,
-	Reference,
-	RhythmLane,
-	RhythmPattern,
-	Song,
+import {
+	type Composition,
+	type CompositionVersion,
+	parseRhythmPattern,
+	type Reference,
+	type RhythmLane,
+	type RhythmPattern,
+	type Song,
 } from "../domain/index.ts";
+import { StudyStore } from "../library/index.ts";
 import { sanitizeSlug, type TomLibraryStore } from "../store/index.ts";
 import {
 	buildRhythmLaneFromChordGrid,
@@ -598,6 +599,9 @@ function buildRhythmPatternCandidate(
 	};
 }
 
+const OBSIDIAN_IMPORT_ACTOR = "obsidian-import";
+const RHYTHM_FILE = "rhythm-pattern.json";
+
 function emptyStats(): { created: number; updated: number; unchanged: number } {
 	return { created: 0, updated: 0, unchanged: 0 };
 }
@@ -610,31 +614,12 @@ export async function importObsidianVault(
 	const preview = await scanObsidianVault(vaultDir, options);
 	const now = (options?.now ?? (() => new Date().toISOString()))();
 
-	const genreStats = emptyStats();
 	const songStats = emptyStats();
 	const compositionStats = emptyStats();
 	const referenceStats = emptyStats();
 	const rhythmPatternStats = emptyStats();
 
-	const genreSongLinks = new Map<string, string[]>();
-	const genreReferenceLinks = new Map<string, string[]>();
-	const genreRhythmLinks = new Map<string, string[]>();
-
-	const recordLink = (map: Map<string, string[]>, genreId: string, itemId: string): void => {
-		const list = map.get(genreId);
-
-		if (list !== undefined) {
-			list.push(itemId);
-		} else {
-			map.set(genreId, [itemId]);
-		}
-	};
-
 	for (const item of preview.songs) {
-		for (const genreId of item.genreIds) {
-			recordLink(genreSongLinks, genreId, item.id);
-		}
-
 		const existing = await store.getSong(item.id);
 		const candidate = buildSongCandidate(item, existing, now);
 
@@ -671,10 +656,6 @@ export async function importObsidianVault(
 	}
 
 	for (const item of preview.references) {
-		for (const genreId of item.genreIds) {
-			recordLink(genreReferenceLinks, genreId, item.id);
-		}
-
 		const existing = await store.getReference(item.id);
 		const candidate = buildReferenceCandidate(item, existing, now);
 
@@ -692,12 +673,23 @@ export async function importObsidianVault(
 		}
 	}
 
+	const studies = new StudyStore(store.rootDir);
+
 	for (const item of preview.rhythmPatterns) {
-		for (const genreId of item.genreIds) {
-			recordLink(genreRhythmLinks, genreId, item.id);
+		const existingItem = await studies.getStudy(item.id);
+
+		if (existingItem !== undefined && (existingItem.kind !== "rhythm" || existingItem.status === "dropped")) {
+			rhythmPatternStats.unchanged += 1;
+			continue;
 		}
 
-		const existing = await store.getRhythmPattern(item.id);
+		const currentRevision = existingItem?.acceptedRevision ?? existingItem?.pendingRevision;
+		const current = currentRevision !== undefined ? await studies.readRevision(item.id, currentRevision) : undefined;
+		const currentFile = current?.files.find((file) => file.name === RHYTHM_FILE);
+
+		const existing =
+			currentFile !== undefined ? parseRhythmPattern(JSON.parse(currentFile.content) as unknown) : undefined;
+
 		const candidate = buildRhythmPatternCandidate(item, existing, now);
 
 		if (existing !== undefined && sameJsonWithoutUpdatedAt(existing, candidate)) {
@@ -705,51 +697,41 @@ export async function importObsidianVault(
 			continue;
 		}
 
-		await store.saveRhythmPattern(candidate);
+		const rhythmFile = { name: RHYTHM_FILE, content: `${JSON.stringify(candidate, null, 2)}\n` };
+		const keptBlocks = current?.revision.blocks ?? [];
 
-		if (existing === undefined) {
+		const content = {
+			files: [rhythmFile, ...(current?.files.filter((file) => file.name !== RHYTHM_FILE) ?? [])],
+			blocks: keptBlocks.some((block) => block.file === RHYTHM_FILE)
+				? keptBlocks
+				: [{ type: "rhythm-grid" as const, file: RHYTHM_FILE }, ...keptBlocks],
+			reason: `Imported from ${item.relativePath}`,
+		};
+
+		if (existingItem === undefined || currentRevision === undefined) {
+			await studies.createHumanStudy({
+				...content,
+				id: item.id,
+				kind: "rhythm",
+				title: item.title,
+				origin: { request: `Obsidian import: ${item.relativePath}` },
+				by: OBSIDIAN_IMPORT_ACTOR,
+			});
+
 			rhythmPatternStats.created += 1;
 		} else {
+			await studies.editStudy({
+				...content,
+				id: item.id,
+				expectedRevision: currentRevision,
+				actor: { kind: "person", person: OBSIDIAN_IMPORT_ACTOR },
+			});
+
 			rhythmPatternStats.updated += 1;
 		}
 	}
 
-	for (const scannedGenre of preview.genres) {
-		const existing = await store.getGenre(scannedGenre.id);
-
-		const candidate: Genre = {
-			id: scannedGenre.id,
-			name: existing?.name ?? scannedGenre.name,
-			rhythmPatternIds: mergeSortedUnique(
-				existing?.rhythmPatternIds ?? [],
-				genreRhythmLinks.get(scannedGenre.id) ?? [],
-			),
-			harmonyTemplates: existing?.harmonyTemplates ?? [],
-			songIds: mergeSortedUnique(existing?.songIds ?? [], genreSongLinks.get(scannedGenre.id) ?? []),
-			referenceIds: mergeSortedUnique(existing?.referenceIds ?? [], genreReferenceLinks.get(scannedGenre.id) ?? []),
-			interpretationTraits: existing?.interpretationTraits ?? [],
-			productionTraits: existing?.productionTraits ?? [],
-			...(existing?.notes !== undefined ? { notes: existing.notes } : {}),
-			createdAt: existing?.createdAt ?? now,
-			updatedAt: now,
-		};
-
-		if (existing !== undefined && sameJsonWithoutUpdatedAt(existing, candidate)) {
-			genreStats.unchanged += 1;
-			continue;
-		}
-
-		await store.saveGenre(candidate);
-
-		if (existing === undefined) {
-			genreStats.created += 1;
-		} else {
-			genreStats.updated += 1;
-		}
-	}
-
 	const statsList: readonly ObsidianCollectionImportStats[] = [
-		genreStats,
 		songStats,
 		compositionStats,
 		referenceStats,
@@ -758,7 +740,6 @@ export async function importObsidianVault(
 
 	return {
 		preview,
-		genres: genreStats,
 		songs: songStats,
 		compositions: compositionStats,
 		references: referenceStats,

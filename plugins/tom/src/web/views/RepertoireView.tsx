@@ -54,7 +54,16 @@ export function RepertoireView({ snapshot, actions, translator }: RepertoireView
 	const [newSongBpmCurrent, setNewSongBpmCurrent] = useState<string>("90");
 	const [newSongBpmTarget, setNewSongBpmTarget] = useState<string>("120");
 	const [newSongInstrument, setNewSongInstrument] = useState<string>(snapshot.instruments[0]?.id ?? "");
-	const [newSongGenre, setNewSongGenre] = useState<string>(snapshot.genres[0]?.id ?? "");
+
+	const genres = useMemo(
+		() =>
+			[...new Set(snapshot.songs.flatMap((song) => song.genreIds))]
+				.sort((a, b) => a.localeCompare(b))
+				.map((id) => ({ id, name: id.replace(/-/g, " ") })),
+		[snapshot.songs],
+	);
+
+	const [newSongGenre, setNewSongGenre] = useState<string>(genres[0]?.id ?? "");
 
 	const [showAddRef, setShowAddRef] = useState<boolean>(false);
 	const [newRefTitle, setNewRefTitle] = useState<string>("");
@@ -69,7 +78,7 @@ export function RepertoireView({ snapshot, actions, translator }: RepertoireView
 		[snapshot.instruments],
 	);
 
-	const genreMap = useMemo(() => new Map(snapshot.genres.map((genre) => [genre.id, genre.name])), [snapshot.genres]);
+	const genreMap = useMemo(() => new Map(genres.map((genre) => [genre.id, genre.name])), [genres]);
 
 	const uniqueKeys = useMemo(() => {
 		const keys = new Set(snapshot.songs.map((song) => song.key));
@@ -317,7 +326,7 @@ export function RepertoireView({ snapshot, actions, translator }: RepertoireView
 									))}
 								</select>
 							) : null}
-							{snapshot.genres.length > 0 ? (
+							{genres.length > 0 ? (
 								<select
 									className="tom-select"
 									aria-label={t("genres")}
@@ -327,7 +336,7 @@ export function RepertoireView({ snapshot, actions, translator }: RepertoireView
 									}}
 								>
 									<option value="">{t("filterAllGenres")}</option>
-									{snapshot.genres.map((genre) => (
+									{genres.map((genre) => (
 										<option key={genre.id} value={genre.id}>
 											{genre.name}
 										</option>
@@ -460,7 +469,7 @@ export function RepertoireView({ snapshot, actions, translator }: RepertoireView
 								}}
 							>
 								<option value="all">{t("filterAllGenres")}</option>
-								{snapshot.genres.map((genre) => (
+								{genres.map((genre) => (
 									<option key={genre.id} value={genre.id}>
 										{genre.name}
 									</option>

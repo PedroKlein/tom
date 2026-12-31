@@ -49,7 +49,6 @@ describe("Tom clean empty first-run (no pre-populated mock data)", () => {
 			assert.deepEqual(snapshot.compositions, []);
 			assert.deepEqual(snapshot.references, []);
 			assert.deepEqual(snapshot.skills, []);
-			assert.deepEqual(snapshot.genres, []);
 			assert.deepEqual(snapshot.practiceLogs, []);
 			assert.deepEqual(snapshot.mixReports, []);
 			assert.deepEqual(snapshot.collabThreads, []);

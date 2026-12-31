@@ -16,20 +16,14 @@ import {
 	assertHumanCompositionAuthorship,
 	type Composition,
 	DomainValidationError,
-	type Drill,
-	type EarDrill,
 	type FormHarmonicAnalysis,
-	type Genre,
 	HumanAuthorshipError,
 	type Instrument,
 	type MixReport,
-	type Motif,
 	type PracticeLogEntry,
 	parseComposition,
 	parseMixReport,
 	type Reference,
-	type RhythmPattern,
-	type Skill,
 	type Song,
 } from "../src/domain/index.ts";
 import { createTomLibraryStore, PathSafetyError, sanitizeSlug, type TomLibraryStore } from "../src/store/index.ts";
@@ -328,54 +322,6 @@ describe("TomLibraryStore and all 13 domain schemas", () => {
 		assert.equal(await readFile(path.join(compDir, "lyrics-v2.md"), "utf8"), composition.versions[0]?.lyrics);
 		assert.equal(await readFile(path.join(compDir, "lyrics-v3.md"), "utf8"), composition.versions[1]?.lyrics);
 
-		const drill: Drill = {
-			id: "giuliani-120-arpeggios",
-			title: "Giuliani 120 Right-Hand Studies",
-			category: "arpeggio",
-			instrumentIds: [instrument.id],
-			cycle12Keys: false,
-			completedKeys: ["C major"],
-			tempoLadder: { startBpm: 60, targetBpm: 108, stepBpm: 4, repsPerStep: 3 },
-			repHistory: [{ date: "2026-04-10", key: "C major", bpm: 76, reps: 4, clean: true }],
-			createdAt: NOW,
-			updatedAt: NOW,
-		};
-
-		await store.saveDrill(drill);
-		assert.deepEqual(await store.getDrill(drill.id), drill);
-		assert.equal((await store.listDrills({ category: "arpeggio" })).length, 1);
-
-		const earDrill: EarDrill = {
-			id: "eq-midrange-cuts",
-			title: "Midrange EQ Frequency Recognition",
-			kind: "eq-frequency",
-			targetFrequenciesHz: [250, 500, 1000, 2000],
-			history: [{ date: "2026-04-10", score: 8, total: 10 }],
-			createdAt: NOW,
-			updatedAt: NOW,
-		};
-
-		await store.saveEarDrill(earDrill);
-		assert.deepEqual(await store.getEarDrill(earDrill.id), earDrill);
-		assert.equal((await store.listEarDrills({ kind: "eq-frequency" })).length, 1);
-
-		const motif: Motif = {
-			id: "choro-baixaria-c",
-			title: "Descending 7-string Choro Baixaria",
-			instrumentIds: [instrument.id],
-			genreIds: ["choro"],
-			originalKey: "C major",
-			harmonicContext: "ii-V-I turnaround",
-			practicedKeys: ["C major", "G major", "F major"],
-			notation: "G3 F3 E3 D3 C3",
-			createdAt: NOW,
-			updatedAt: NOW,
-		};
-
-		await store.saveMotif(motif);
-		assert.deepEqual(await store.getMotif(motif.id), motif);
-		assert.equal((await store.listMotifs()).length, 1);
-
 		const reference: Reference = {
 			id: "getz-gilberto-1964",
 			title: "Desafinado",
@@ -391,80 +337,6 @@ describe("TomLibraryStore and all 13 domain schemas", () => {
 		await store.saveReference(reference);
 		assert.deepEqual(await store.getReference(reference.id), reference);
 		assert.equal((await store.listReferences({ purpose: "mix-reference" })).length, 1);
-
-		const skill: Skill = {
-			id: "tritone-substitution",
-			title: "Tritone Substitution",
-			domain: "theory",
-			status: "held",
-			prerequisites: ["dominant-seventh-chords"],
-			evidence: [
-				{
-					id: "ev-1",
-					date: "2026-04-10",
-					kind: "check",
-					summary: "Voiced II7 -> bII7 -> Imaj7 in 4 keys cleanly",
-				},
-			],
-			terms: {
-				en: "Tritone substitution",
-				"pt-BR": "SubV7 / Substituto de tritono",
-			},
-			createdAt: NOW,
-			updatedAt: NOW,
-		};
-
-		await store.saveSkill(skill);
-		assert.deepEqual(await store.getSkill(skill.id), skill);
-		assert.equal((await store.listSkills({ domain: "theory", status: "held" })).length, 1);
-
-		const genre: Genre = {
-			id: "bossa-nova",
-			name: "Bossa Nova",
-			rhythmPatternIds: ["batida-joao-gilberto"],
-			harmonyTemplates: [
-				{
-					id: "bossa-turnaround",
-					name: "Chromatic Turnaround",
-					romanNumerals: ["Imaj7", "VI7", "ii7", "bII7"],
-				},
-			],
-			songIds: [song.id],
-			referenceIds: [reference.id],
-			interpretationTraits: ["Understated vocal dynamics", "Crisp syncopated thumb-chord independence"],
-			productionTraits: ["Warm room ambience", "Uncompressed acoustic transient detail"],
-			createdAt: NOW,
-			updatedAt: NOW,
-		};
-
-		await store.saveGenre(genre);
-		assert.deepEqual(await store.getGenre(genre.id), genre);
-		assert.equal((await store.listGenres()).length, 1);
-
-		const rhythmPattern: RhythmPattern = {
-			id: "batida-joao-gilberto",
-			name: "Batida Classica de Bossa Nova",
-			meter: "2/4",
-			subdivision: "sixteenth",
-			bars: 2,
-			bpmRange: { min: 96, max: 138 },
-			lanes: [
-				{ id: "thumb", label: "Thumb (p)", role: "bass", steps: [2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0] },
-				{
-					id: "chords",
-					label: "Chords (i-m-a)",
-					role: "comping",
-					steps: [2, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0],
-				},
-			],
-			genreIds: [genre.id],
-			createdAt: NOW,
-			updatedAt: NOW,
-		};
-
-		await store.saveRhythmPattern(rhythmPattern);
-		assert.deepEqual(await store.getRhythmPattern(rhythmPattern.id), rhythmPattern);
-		assert.equal((await store.listRhythmPatterns()).length, 1);
 
 		const logMarch: PracticeLogEntry = {
 			id: "log-2026-03-31",
@@ -483,7 +355,13 @@ describe("TomLibraryStore and all 13 domain schemas", () => {
 			instrumentId: instrument.id,
 			weeklyKey: "F major",
 			blocks: [
-				{ kind: "drill", itemId: drill.id, label: "Giuliani arpeggios", durationMin: 15, bpmAchieved: 76 },
+				{
+					kind: "drill",
+					itemId: "giuliani-120-arpeggios",
+					label: "Giuliani arpeggios",
+					durationMin: 15,
+					bpmAchieved: 76,
+				},
 				{ kind: "song", itemId: song.id, label: "Garota de Ipanema", durationMin: 25, bpmAchieved: 108 },
 			],
 			endedOnEnjoyablePiece: true,
@@ -495,7 +373,13 @@ describe("TomLibraryStore and all 13 domain schemas", () => {
 			durationMin: 20,
 			instrumentId: "piano-61",
 			blocks: [
-				{ kind: "ear-drill", itemId: earDrill.id, label: "EQ ear check", durationMin: 20, checkPassed: true },
+				{
+					kind: "ear-drill",
+					itemId: "eq-midrange-cuts",
+					label: "EQ ear check",
+					durationMin: 20,
+					checkPassed: true,
+				},
 			],
 			endedOnEnjoyablePiece: true,
 		};

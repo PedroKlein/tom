@@ -5,36 +5,20 @@ import {
 	assertOriginalVersionImmutable,
 	type Composition,
 	type CompositionVersion,
-	type Drill,
-	type DrillCategory,
-	type EarDrill,
-	type EarDrillKind,
-	type Genre,
 	HumanAuthorshipError,
 	type Instrument,
 	type InstrumentFamily,
 	type MixReport,
-	type Motif,
 	type PracticeLogEntry,
 	parseComposition,
-	parseDrill,
-	parseEarDrill,
-	parseGenre,
 	parseInstrument,
 	parseMixReport,
-	parseMotif,
 	parsePracticeLogEntry,
 	parseReference,
-	parseRhythmPattern,
-	parseSkill,
 	parseSong,
 	type Reference,
 	type ReferencePurpose,
-	type RhythmPattern,
 	type ScoreFormat,
-	type Skill,
-	type SkillDomain,
-	type SkillStatus,
 	type Song,
 	type SongState,
 } from "../domain/index.ts";
@@ -49,19 +33,7 @@ import {
 	writeJsonAtomic,
 } from "./fs-utils.ts";
 
-export const LIBRARY_COLLECTIONS = [
-	"songs",
-	"compositions",
-	"instruments",
-	"drills",
-	"ear-drills",
-	"motifs",
-	"references",
-	"skills",
-	"genres",
-	"rhythm-patterns",
-	"mix-reports",
-] as const;
+export const LIBRARY_COLLECTIONS = ["songs", "compositions", "instruments", "references", "mix-reports"] as const;
 
 export type LibraryCollection = (typeof LIBRARY_COLLECTIONS)[number];
 
@@ -69,20 +41,6 @@ export interface SongFilter {
 	readonly state?: SongState;
 	readonly genreId?: string;
 	readonly instrumentId?: string;
-}
-
-export interface SkillFilter {
-	readonly domain?: SkillDomain;
-	readonly status?: SkillStatus;
-}
-
-export interface DrillFilter {
-	readonly category?: DrillCategory;
-	readonly instrumentId?: string;
-}
-
-export interface EarDrillFilter {
-	readonly kind?: EarDrillKind;
 }
 
 export interface ReferenceFilter {
@@ -383,72 +341,6 @@ export class TomLibraryStore {
 		await this.deleteEntity("compositions", id);
 	}
 
-	async saveDrill(drill: Drill): Promise<Drill> {
-		return this.saveJsonEntity("drills", "drill.json", drill, parseDrill);
-	}
-
-	async getDrill(id: string): Promise<Drill | undefined> {
-		return this.getJsonEntity("drills", "drill.json", id, parseDrill);
-	}
-
-	async listDrills(filter?: DrillFilter): Promise<Drill[]> {
-		const items = await this.listJsonEntities("drills", "drill.json", parseDrill);
-
-		return items.filter((drill) => {
-			if (filter?.category !== undefined && drill.category !== filter.category) {
-				return false;
-			}
-
-			if (filter?.instrumentId !== undefined && !drill.instrumentIds.includes(filter.instrumentId)) {
-				return false;
-			}
-
-			return true;
-		});
-	}
-
-	async deleteDrill(id: string): Promise<void> {
-		await this.deleteEntity("drills", id);
-	}
-
-	async saveEarDrill(earDrill: EarDrill): Promise<EarDrill> {
-		return this.saveJsonEntity("ear-drills", "ear-drill.json", earDrill, parseEarDrill);
-	}
-
-	async getEarDrill(id: string): Promise<EarDrill | undefined> {
-		return this.getJsonEntity("ear-drills", "ear-drill.json", id, parseEarDrill);
-	}
-
-	async listEarDrills(filter?: EarDrillFilter): Promise<EarDrill[]> {
-		const items = await this.listJsonEntities("ear-drills", "ear-drill.json", parseEarDrill);
-
-		if (filter?.kind === undefined) {
-			return items;
-		}
-
-		return items.filter((item) => item.kind === filter.kind);
-	}
-
-	async deleteEarDrill(id: string): Promise<void> {
-		await this.deleteEntity("ear-drills", id);
-	}
-
-	async saveMotif(motif: Motif): Promise<Motif> {
-		return this.saveJsonEntity("motifs", "motif.json", motif, parseMotif);
-	}
-
-	async getMotif(id: string): Promise<Motif | undefined> {
-		return this.getJsonEntity("motifs", "motif.json", id, parseMotif);
-	}
-
-	async listMotifs(): Promise<Motif[]> {
-		return this.listJsonEntities("motifs", "motif.json", parseMotif);
-	}
-
-	async deleteMotif(id: string): Promise<void> {
-		await this.deleteEntity("motifs", id);
-	}
-
 	async saveReference(reference: Reference): Promise<Reference> {
 		return this.saveJsonEntity("references", "reference.json", reference, parseReference);
 	}
@@ -475,66 +367,6 @@ export class TomLibraryStore {
 
 	async deleteReference(id: string): Promise<void> {
 		await this.deleteEntity("references", id);
-	}
-
-	async saveSkill(skill: Skill): Promise<Skill> {
-		return this.saveJsonEntity("skills", "skill.json", skill, parseSkill);
-	}
-
-	async getSkill(id: string): Promise<Skill | undefined> {
-		return this.getJsonEntity("skills", "skill.json", id, parseSkill);
-	}
-
-	async listSkills(filter?: SkillFilter): Promise<Skill[]> {
-		const items = await this.listJsonEntities("skills", "skill.json", parseSkill);
-
-		return items.filter((skill) => {
-			if (filter?.domain !== undefined && skill.domain !== filter.domain) {
-				return false;
-			}
-
-			if (filter?.status !== undefined && skill.status !== filter.status) {
-				return false;
-			}
-
-			return true;
-		});
-	}
-
-	async deleteSkill(id: string): Promise<void> {
-		await this.deleteEntity("skills", id);
-	}
-
-	async saveGenre(genre: Genre): Promise<Genre> {
-		return this.saveJsonEntity("genres", "genre.json", genre, parseGenre);
-	}
-
-	async getGenre(id: string): Promise<Genre | undefined> {
-		return this.getJsonEntity("genres", "genre.json", id, parseGenre);
-	}
-
-	async listGenres(): Promise<Genre[]> {
-		return this.listJsonEntities("genres", "genre.json", parseGenre);
-	}
-
-	async deleteGenre(id: string): Promise<void> {
-		await this.deleteEntity("genres", id);
-	}
-
-	async saveRhythmPattern(pattern: RhythmPattern): Promise<RhythmPattern> {
-		return this.saveJsonEntity("rhythm-patterns", "rhythm-pattern.json", pattern, parseRhythmPattern);
-	}
-
-	async getRhythmPattern(id: string): Promise<RhythmPattern | undefined> {
-		return this.getJsonEntity("rhythm-patterns", "rhythm-pattern.json", id, parseRhythmPattern);
-	}
-
-	async listRhythmPatterns(): Promise<RhythmPattern[]> {
-		return this.listJsonEntities("rhythm-patterns", "rhythm-pattern.json", parseRhythmPattern);
-	}
-
-	async deleteRhythmPattern(id: string): Promise<void> {
-		await this.deleteEntity("rhythm-patterns", id);
 	}
 
 	async appendPracticeLog(entry: PracticeLogEntry): Promise<PracticeLogEntry> {

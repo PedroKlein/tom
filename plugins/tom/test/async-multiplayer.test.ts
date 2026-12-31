@@ -24,7 +24,7 @@ import {
 import { createDefaultTomConfig, saveTomConfig } from "../src/config/index.ts";
 import { HumanAuthorshipError } from "../src/domain/index.ts";
 import { createStarterSkills } from "../src/learnharness/index.ts";
-import { TomLibraryStore } from "../src/store/index.ts";
+import { LearnerStore } from "../src/library/index.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PREV_LIBRARY_DIR = process.env["TOM_LIBRARY_DIR"];
@@ -296,12 +296,9 @@ describe("tom.app ~collab (AsyncCollabView) and ~drills (DrillsEarLabView) in Ch
 
 		await saveTomConfig(config);
 
-		const store = new TomLibraryStore(libraryDir);
 		const collabStore = new CollabStore(libraryDir);
 
-		for (const skill of createStarterSkills()) {
-			await store.saveSkill(skill);
-		}
+		await new LearnerStore(libraryDir).saveSkills(createStarterSkills(), 0);
 
 		for (const thread of createDefaultCollabThreads()) {
 			await collabStore.saveThread(thread);

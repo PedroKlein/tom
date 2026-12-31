@@ -316,28 +316,6 @@ export const ReferenceSchema = obj({
 	updatedAt: str({ min: 1, max: 64 }),
 });
 
-export const GenreSchema = obj({
-	id: str({ min: 1, max: 120 }),
-	name: str({ min: 1, max: 160 }),
-	rhythmPatternIds: arr(str({ max: 120 }), { max: 50 }),
-	harmonyTemplates: arr(
-		obj({
-			id: str({ min: 1, max: 120 }),
-			name: str({ min: 1, max: 160 }),
-			romanNumerals: arr(str({ max: 64 }), { max: 64 }),
-			notes: opt(str({ max: 1000 })),
-		}),
-		{ max: 50 },
-	),
-	songIds: arr(str({ max: 120 }), { max: 200 }),
-	referenceIds: arr(str({ max: 120 }), { max: 200 }),
-	interpretationTraits: arr(str({ max: 300 }), { max: 50 }),
-	productionTraits: arr(str({ max: 300 }), { max: 50 }),
-	notes: opt(str({ max: 4000 })),
-	createdAt: str({ min: 1, max: 64 }),
-	updatedAt: str({ min: 1, max: 64 }),
-});
-
 export const PracticeLogEntrySchema = obj({
 	id: str({ min: 1, max: 120 }),
 	date: str({ min: 1, max: 64 }),
@@ -783,7 +761,6 @@ export const StudioSnapshotSchema = obj({
 	compositions: arr(CompositionSchema, { max: 200 }),
 	references: arr(ReferenceSchema, { max: 500 }),
 	skills: arr(SkillSchema, { max: 200 }),
-	genres: arr(GenreSchema, { max: 100 }),
 	practiceLogs: arr(PracticeLogEntrySchema, { max: 1000 }),
 	mixReports: arr(MixReportSchema, { max: 200 }),
 	collabThreads: arr(CollabThreadSchema, { max: 100 }),
@@ -904,7 +881,6 @@ export const TomStudio = tomPlugin.remote("studio", {
 		),
 		createSong: method(CreateSongInputSchema, StudioSnapshotSchema),
 		createReference: method(CreateReferenceInputSchema, StudioSnapshotSchema),
-		saveGenre: method(GenreSchema, StudioSnapshotSchema),
 		createComposition: method(CreateCompositionInputSchema, StudioSnapshotSchema),
 		saveCompositionVersion: method(SaveCompositionVersionInputSchema, StudioSnapshotSchema),
 		addCompositionTake: method(AddCompositionTakeInputSchema, StudioSnapshotSchema),

@@ -4,7 +4,9 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "n
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { parseRhythmPattern } from "../src/domain/index.ts";
 import { importObsidianVault, parseChordGrid, scanObsidianVault } from "../src/importer/index.ts";
+import { StudyStore } from "../src/library/index.ts";
 import { createTomLibraryStore } from "../src/store/index.ts";
 
 interface FileSnapshot {
@@ -378,7 +380,7 @@ describe("Obsidian vault scanner & idempotent importer", () => {
 
 			const first = await importObsidianVault(vaultDir, store, { now: () => t1 });
 
-			assert.equal(first.totalCreated, 10);
+			assert.equal(first.totalCreated, 6);
 			assert.equal(first.totalUpdated, 0);
 			assert.equal(first.totalUnchanged, 0);
 
@@ -410,13 +412,6 @@ describe("Obsidian vault scanner & idempotent importer", () => {
 			assert.equal(mustAt(sectionA.romanNumerals, 0), "i6");
 			assert.equal(sectionA.notes?.includes("|:"), true);
 
-			const bossaGenre = await store.getGenre("bossa-nova");
-			assert.ok(bossaGenre !== undefined);
-			assert.equal(bossaGenre.name, "Bossa Nova");
-			assert.deepEqual(bossaGenre.songIds, ["chega-de-saudade"]);
-			assert.deepEqual(bossaGenre.referenceIds, ["getz-gilberto"]);
-			assert.deepEqual(bossaGenre.rhythmPatternIds, ["levada-de-bossa"]);
-
 			const comp = await store.getComposition("brisa-da-tarde");
 			assert.ok(comp !== undefined);
 
@@ -430,8 +425,15 @@ describe("Obsidian vault scanner & idempotent importer", () => {
 			assert.ok(comp.originalVersion.lyrics.includes("Sol descendo devagar"));
 			assert.equal(comp.versions.length, 0);
 
-			const rhythm = await store.getRhythmPattern("levada-de-bossa");
-			assert.ok(rhythm !== undefined);
+			const studies = new StudyStore(libraryDir);
+			const rhythmItem = await studies.getStudy("levada-de-bossa");
+			assert.ok(rhythmItem !== undefined);
+			assert.equal(rhythmItem.kind, "rhythm");
+			assert.equal(rhythmItem.status, "accepted");
+			assert.deepEqual(rhythmItem.creator, { kind: "human", ref: "obsidian-import" });
+			const rhythmFiles = await studies.readRevision("levada-de-bossa", rhythmItem.acceptedRevision ?? "");
+			const rhythm = parseRhythmPattern(JSON.parse(rhythmFiles.files[0]?.content ?? "null") as unknown);
+			assert.deepEqual(rhythm.genreIds, ["bossa-nova"]);
 			assert.equal(rhythm.meter, "2/4");
 			assert.equal(rhythm.bars, 2);
 			assert.equal(rhythm.lanes[0]?.id, "chords");
@@ -440,9 +442,9 @@ describe("Obsidian vault scanner & idempotent importer", () => {
 
 			assert.equal(second.totalCreated, 0);
 			assert.equal(second.totalUpdated, 0);
-			assert.equal(second.totalUnchanged, 10);
+			assert.equal(second.totalUnchanged, 6);
 			assert.equal((await store.listSongs()).length, 3);
-			assert.equal((await store.listGenres()).length, 4);
+			assert.equal((await studies.getStudy("levada-de-bossa"))?.revisions.length, 1);
 
 			await store.saveSong({
 				...chega,
@@ -528,7 +530,7 @@ E um violão chamando a noite
 
 			assert.deepEqual(after, before);
 			assert.equal(preview.counts.songs, 3);
-			assert.equal(result.totalCreated, 10);
+			assert.equal(result.totalCreated, 6);
 		} finally {
 			await setTreeReadOnly(vaultDir, false).catch(() => undefined);
 			await rm(vaultDir, { recursive: true, force: true });
