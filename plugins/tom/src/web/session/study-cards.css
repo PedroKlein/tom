@@ -8,7 +8,7 @@
 	padding: 3px 9px;
 	border-radius: 99px;
 	font-size: 12px;
-	font-weight: 600;
+	font-weight: 500;
 	background: var(--tom-sunken-2);
 	color: var(--tom-ink-2);
 	white-space: nowrap;
@@ -250,6 +250,10 @@
 	display: inline-flex;
 	gap: 6px;
 	margin-left: auto;
+}
+
+.tom-sc-foot .tom-s-btn {
+	font-size: 13px;
 }
 
 .tom-s-btn:focus-visible,
