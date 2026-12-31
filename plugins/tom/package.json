@@ -19,5 +19,9 @@
 	},
 	"devDependencies": {
 		"@earendil-works/pi-roam": "1.12.0"
+	},
+	"dependencies": {
+		"@coderline/alphatab": "^1.10.0",
+		"signalsmith-stretch": "^1.3.2"
 	}
 }
