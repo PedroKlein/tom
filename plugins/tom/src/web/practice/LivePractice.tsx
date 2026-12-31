@@ -269,6 +269,17 @@ export function RhythmPage({
 				onAskTom={() => {
 					actions.navigate("home");
 				}}
+				onLogTake={async (id, revision, take) => {
+					await actions.logPracticeRun({
+						runId: `${id}-take-${String(Date.now())}`,
+						studyId: id,
+						revision,
+						startedAt: new Date(Date.now() - take.durationMin * 60_000).toISOString(),
+						durationMin: take.durationMin,
+						bpm: take.bpm,
+						take: { meanOffsetMs: take.meanOffsetMs, pocketPercent: take.pocketPercent, hits: take.hits },
+					});
+				}}
 				onSavePattern={async (id, revision, pattern) => {
 					await actions.savePracticePattern({ studyId: id, revision, pattern: JSON.stringify(pattern) });
 				}}

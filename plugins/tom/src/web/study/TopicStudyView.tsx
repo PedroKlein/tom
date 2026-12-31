@@ -168,6 +168,24 @@ export function TopicStudyView({ snapshot, actions, translator, music, topicId }
 						},
 					}
 				: {})}
+			{...(item.kind === "technique" && item.accepted !== undefined
+				? {
+						onLogRun: async ({ bpm, clean, durationMin, reps }) => {
+							const result = await actions.logPracticeRun({
+								runId: `${item.id}-${String(Date.now())}`,
+								studyId: item.id,
+								revision: item.accepted?.id ?? "",
+								startedAt: new Date(Date.now() - durationMin * 60_000).toISOString(),
+								durationMin,
+								bpm,
+								clean,
+								reps,
+							});
+
+							return { proposed: result.proposed !== undefined };
+						},
+					}
+				: {})}
 			onAnswer={async (answer) => {
 				const result = await actions.answerStudyCheck({
 					studyId: item.id,

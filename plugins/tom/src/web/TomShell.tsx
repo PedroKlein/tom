@@ -5,6 +5,7 @@ import type { TomTopicRef } from "./chat/useTomSession.ts";
 import { createTomTranslator, resolveBilingualMode } from "./i18n.ts";
 import { useMetronome } from "./metronome.ts";
 import { RhythmPage, StagePage } from "./practice/LivePractice.tsx";
+import { PracticeLogView } from "./practice/PracticeLogView.tsx";
 import type { TomViewId } from "./route.ts";
 import { LibraryView } from "./study/LibraryView.tsx";
 import { TopicStudyView } from "./study/TopicStudyView.tsx";
@@ -102,6 +103,19 @@ export function TomShell({
 								}}
 							>
 								<span className="tom-nav-left">{t("askTom")}</span>
+							</button>
+
+							<button
+								type="button"
+								className="tom-nav-item"
+								data-tom-nav="practice"
+								data-name="Practice log nav"
+								aria-current={activeView === "practice" ? "page" : undefined}
+								onClick={() => {
+									actions.navigate("practice");
+								}}
+							>
+								<span className="tom-nav-left">{t("practiceLogNav")}</span>
 							</button>
 
 							<div className="tom-nav-label">{t("yourTopics")}</div>
@@ -444,6 +458,9 @@ export function TomShell({
 								music={music}
 								topicId={topic.id}
 							/>
+						) : null}
+						{activeView === "practice" ? (
+							<PracticeLogView snapshot={snapshot} actions={actions} translator={translator} />
 						) : null}
 						{activeView === "library" ? (
 							<LibraryView snapshot={snapshot} actions={actions} translator={translator} />

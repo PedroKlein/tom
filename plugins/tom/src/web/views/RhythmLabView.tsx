@@ -50,6 +50,17 @@ export interface RhythmLabViewProps {
 	readonly onOpenTopic?: (topicId: string) => void;
 	readonly onAskTom?: () => void;
 	readonly onSavePattern?: (studyId: string, revision: string, pattern: RhythmPattern) => Promise<void>;
+	readonly onLogTake?: (
+		studyId: string,
+		revision: string,
+		take: {
+			readonly bpm: number;
+			readonly meanOffsetMs: number;
+			readonly pocketPercent: number;
+			readonly hits: number;
+			readonly durationMin: number;
+		},
+	) => Promise<void>;
 	readonly translator?: { readonly t: (key: string, ...args: readonly unknown[]) => string };
 	readonly initialMode?: MetronomeMode;
 	readonly nowMs?: () => number;
@@ -471,6 +482,33 @@ function RhythmPractice(props: RhythmLabViewProps & { readonly source: LibraryPa
 		[calibration, cycleDurationMs, getNowMs, targets],
 	);
 
+	const [takeNote, setTakeNote] = useState<string>();
+
+	const logTake = (take: TakeOffsetPoint | null): void => {
+		const started = startTimeRef.current;
+
+		if (take === null || started === null || props.onLogTake === undefined) {
+			return;
+		}
+
+		props
+			.onLogTake(props.source.studyId, props.source.revision, {
+				bpm,
+				meanOffsetMs: take.meanSignedOffsetMs,
+				pocketPercent: take.pocketPercent,
+				hits: take.hitCount,
+				durationMin: Math.max(0.1, (getNowMs() - started) / 60_000),
+			})
+			.then(
+				() => {
+					setTakeNote(t("rhythmLabTakeLogged", "Take logged to your practice log."));
+				},
+				(error: unknown) => {
+					setTakeNote(error instanceof Error ? error.message : String(error));
+				},
+			);
+	};
+
 	const handleTogglePlay = () => {
 		if (playing) {
 			playerRef.current?.stop();
@@ -478,7 +516,7 @@ function RhythmPractice(props: RhythmLabViewProps & { readonly source: LibraryPa
 			setSilentBar(false);
 
 			if (trackerRef.current.getStats().hitCount > 0) {
-				trackerRef.current.commitTake();
+				logTake(trackerRef.current.commitTake());
 				setStats(trackerRef.current.getStats());
 			}
 
@@ -509,14 +547,15 @@ function RhythmPractice(props: RhythmLabViewProps & { readonly source: LibraryPa
 		setPlaying(true);
 	};
 
-	const handleFinishTake = useCallback(() => {
+	const handleFinishTake = (): void => {
 		const committed = trackerRef.current.commitTake();
 
 		if (committed !== null) {
+			logTake(committed);
 			trackerRef.current.resetCurrentTake();
 			setStats(trackerRef.current.getStats());
 		}
-	}, []);
+	};
 
 	const handleResetTiming = useCallback(() => {
 		trackerRef.current.resetCurrentTake();
@@ -1392,6 +1431,11 @@ function RhythmPractice(props: RhythmLabViewProps & { readonly source: LibraryPa
 								>
 									{t("rhythmLabSaveTake", "Save take")}
 								</button>
+								{takeNote !== undefined ? (
+									<output className="tom-muted" data-tom-take-note="true">
+										{takeNote}
+									</output>
+								) : null}
 								<button
 									type="button"
 									className="tom-btn quiet small"

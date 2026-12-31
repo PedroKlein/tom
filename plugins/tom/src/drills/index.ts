@@ -27,6 +27,7 @@ export {
 } from "./ear-training.ts";
 
 export {
+	adaptTempoLadder,
 	createTempoLadderState,
 	evaluateKeyCycle,
 	formatKeyLabel,
@@ -39,6 +40,7 @@ export {
 	type KeyCycleStatus,
 	type KeyCycleStatusEntry,
 	type KeyCycleSummary,
+	type LadderEvidence,
 	nextUncompletedKey,
 	type RecordDrillRepInput,
 	type RecordDrillRepResult,

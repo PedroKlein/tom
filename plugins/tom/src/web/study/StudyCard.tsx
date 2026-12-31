@@ -77,6 +77,7 @@ export interface StudyCardProps {
 	readonly onAnswer: BlockContext["onAnswer"];
 	readonly onOpenLink: BlockContext["onOpenLink"];
 	readonly onPractise?: () => void;
+	readonly onLogRun?: BlockContext["onLogRun"];
 }
 
 function filesOf(item: StudySpaceItem): ReadonlyMap<string, string> {
@@ -380,6 +381,7 @@ export function StudyCard(props: StudyCardProps): JSX.Element {
 		checkPassed: props.check?.passed,
 		onAnswer: props.onAnswer,
 		onOpenLink: props.onOpenLink,
+		...(props.onLogRun !== undefined ? { onLogRun: props.onLogRun } : {}),
 	};
 
 	const genre =

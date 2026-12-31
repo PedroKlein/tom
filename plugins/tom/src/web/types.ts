@@ -29,6 +29,19 @@ import type { TomViewId } from "./route.ts";
 import type { DecideStudies } from "./session/ProposalList.tsx";
 import type { StudyCardActions } from "./session/StudyCards.tsx";
 
+export interface PracticeRunInput {
+	readonly runId: string;
+	readonly studyId: string;
+	readonly revision: string;
+	readonly startedAt: string;
+	readonly durationMin: number;
+	readonly bpm: number;
+	readonly clean?: boolean;
+	readonly reps?: number;
+	readonly take?: { readonly meanOffsetMs: number; readonly pocketPercent: number; readonly hits: number };
+	readonly notes?: string;
+}
+
 export interface StudioActions {
 	readonly navigate: (view: TomViewId) => void;
 	readonly openTopic: (topicId: string) => void;
@@ -43,6 +56,14 @@ export interface StudioActions {
 		readonly stage: StageKind;
 	}) => Promise<string>;
 	readonly readRhythmLibrary: () => Promise<string>;
+	readonly logPracticeRun: (input: PracticeRunInput) => Promise<{
+		readonly entryId: string;
+		readonly duplicate: boolean;
+		readonly proposed?: { readonly studyId: string; readonly revision: string };
+	}>;
+	readonly proposeWeeklyPlan: () => Promise<{ readonly studyId?: string; readonly revision?: string }>;
+	readonly readRoutines: () => Promise<{ readonly weeklyPlan: boolean }>;
+	readonly setRoutines: (weeklyPlan: boolean) => Promise<{ readonly weeklyPlan: boolean }>;
 	readonly savePracticePattern: (input: {
 		readonly studyId: string;
 		readonly revision: string;

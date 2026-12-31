@@ -1015,6 +1015,7 @@ export interface PracticeLogBlock {
 	readonly cleanBpms?: readonly number[];
 	readonly failedBpms?: readonly number[];
 	readonly reps?: number;
+	readonly meanOffsetMs?: number;
 	readonly checkPassed?: boolean;
 	readonly notes?: string;
 }
@@ -1059,6 +1060,11 @@ export function parsePracticeLogEntry(value: unknown, field = "practiceLogEntry"
 			const failedBpms = parseOptionalBpmList(block["failedBpms"], `${itemField}.failedBpms`);
 			const reps = expectOptionalNumber(block["reps"], `${itemField}.reps`, { integer: true, min: 0 });
 
+			const meanOffsetMs = expectOptionalNumber(block["meanOffsetMs"], `${itemField}.meanOffsetMs`, {
+				min: -2000,
+				max: 2000,
+			});
+
 			const bpmAchieved = expectOptionalNumber(block["bpmAchieved"], `${itemField}.bpmAchieved`, {
 				min: 1,
 				max: 400,
@@ -1077,6 +1083,7 @@ export function parsePracticeLogEntry(value: unknown, field = "practiceLogEntry"
 				...(cleanBpms !== undefined ? { cleanBpms } : {}),
 				...(failedBpms !== undefined ? { failedBpms } : {}),
 				...(reps !== undefined ? { reps } : {}),
+				...(meanOffsetMs !== undefined ? { meanOffsetMs } : {}),
 				...(checkPassed !== undefined ? { checkPassed } : {}),
 				...(blockNotes !== undefined ? { notes: blockNotes } : {}),
 			};

@@ -88,6 +88,7 @@ import {
 import { LearnerStore, type LearnerUpdate, type StudyItem, StudyStore, TopicStore } from "./src/library/index.ts";
 import { initialLibraryDir, serveActiveLibrary, TomActiveLibrary } from "./src/server/active-library.ts";
 import { livePracticeRpc } from "./src/server/live-practice.ts";
+import { adaptationRpc, runScheduledRoutines } from "./src/server/adaptation.ts";
 import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
 import { studyRpc } from "./src/server/study-rpc.ts";
 import { studySpaceRpc } from "./src/server/study-space.ts";
@@ -184,6 +185,8 @@ async function loadStudioSnapshot(
 			? Promise.resolve(cachedHealth)
 			: checkTomAudioToolHealth(),
 	]);
+
+	await runScheduledRoutines(config, new Date());
 
 	const store = new TomLibraryStore(config.storage.libraryDir);
 	const learnerStore = new LearnerStore(config.storage.libraryDir);
@@ -911,6 +914,10 @@ export default defineFacet((host) => {
 				...study,
 				...studySpaceRpc(() => local.snapshot.value.config.storage.libraryDir),
 				...livePracticeRpc(
+					() => local.snapshot.value.config,
+					async (ctx) => local.refresh({}, ctx),
+				),
+				...adaptationRpc(
 					() => local.snapshot.value.config,
 					async (ctx) => local.refresh({}, ctx),
 				),
