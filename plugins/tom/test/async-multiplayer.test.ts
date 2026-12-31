@@ -22,12 +22,27 @@ import {
 	verifySkillAsTeacherInThread,
 } from "../src/collab/index.ts";
 import { createDefaultTomConfig, saveTomConfig } from "../src/config/index.ts";
-import { HumanAuthorshipError } from "../src/domain/index.ts";
-import { createStarterSkills } from "../src/learnharness/index.ts";
+import { HumanAuthorshipError, parseSkill, type Skill } from "../src/domain/index.ts";
 import { LearnerStore } from "../src/library/index.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PREV_LIBRARY_DIR = process.env["TOM_LIBRARY_DIR"];
+
+function skillFixture(now = "2026-04-12T00:00:00.000Z"): Skill[] {
+	return [
+		parseSkill({
+			id: "thumb-bass-independence",
+			title: "Thumb-Bass Independence",
+			domain: "guitar",
+			status: "ready",
+			prerequisites: [],
+			evidence: [],
+			terms: { "pt-BR": "Independência do Polegar (Baixo)" },
+			createdAt: now,
+			updatedAt: now,
+		}),
+	];
+}
 
 const shows = (text: string): string => `document.body.innerText.includes(${JSON.stringify(text)})`;
 
@@ -68,7 +83,7 @@ describe("Async collaboration domain, permissions, guardrail & persistence", () 
 
 		const thread = createDefaultCollabThreads()[0];
 		assert.ok(thread !== undefined);
-		const skills = createStarterSkills("2026-04-12T00:00:00.000Z");
+		const skills = skillFixture();
 
 		// Viewer cannot post a comment
 		assert.throws(
@@ -298,7 +313,7 @@ describe("tom.app ~collab (AsyncCollabView) and ~drills (DrillsEarLabView) in Ch
 
 		const collabStore = new CollabStore(libraryDir);
 
-		await new LearnerStore(libraryDir).saveSkills(createStarterSkills(), 0);
+		await new LearnerStore(libraryDir).saveSkills(skillFixture(), 0);
 
 		for (const thread of createDefaultCollabThreads()) {
 			await collabStore.saveThread(thread);
@@ -392,22 +407,16 @@ describe("tom.app ~collab (AsyncCollabView) and ~drills (DrillsEarLabView) in Ch
 		assert.deepEqual(page.server.errors, []);
 	});
 
-	it("routes ~drills (DrillsEarLabView) inside TomShell and renders both ~collab and ~drills cleanly in light (Papel Pólen) and dark (Jacarandá Night) themes", async () => {
-		// Navigate to ~drills via TomShell sidebar
-		await page.browser.click('[data-tom-nav="drills"]');
-		await page.browser.wait(`document.querySelector('[data-tom-view="drills"]') !== null`);
-		await page.browser.wait(`document.querySelector('[data-tom-view="drills-ear-lab"]') !== null`);
-		await page.browser.wait(shows("12-Key Cycle"));
-		await page.browser.wait(shows("Ear Training"));
+	it("renders ~collab cleanly in light (Papel Pólen) and dark (Jacarandá Night) themes", async () => {
+		await page.browser.click('[data-tom-nav="collab"]');
+		await page.browser.wait(`document.querySelector('[data-tom-view="collab"]') !== null`);
 
-		// Verify Light theme background (Papel Pólen #f8f4ec)
 		const lightBg = await page.browser.evaluate<string>(
 			`getComputedStyle(document.querySelector('.tom-root')).backgroundColor`,
 		);
 
 		assert.equal(lightBg, "rgb(248, 244, 236)");
 
-		// Switch to Dark theme (Jacarandá Night #141210)
 		await page.browser.click('[data-tom-theme-toggle="true"]');
 		await page.browser.wait(`document.querySelector('.tom-root')?.getAttribute("data-tom-theme") === "dark"`);
 
@@ -416,15 +425,7 @@ describe("tom.app ~collab (AsyncCollabView) and ~drills (DrillsEarLabView) in Ch
 		);
 
 		assert.equal(darkBg, "rgb(20, 18, 16)");
-
-		// Verify ~collab renders cleanly in dark mode
-		await page.browser.click('[data-tom-nav="collab"]');
-		await page.browser.wait(`document.querySelector('[data-tom-view="collab"]') !== null`);
 		await page.browser.wait(`document.querySelector('[data-tom-badge="async-only"]') !== null`);
-
-		// Switch back to ~drills in dark mode
-		await page.browser.click('[data-tom-nav="drills"]');
-		await page.browser.wait(`document.querySelector('[data-tom-view="drills"]') !== null`);
 
 		assert.deepEqual(page.browser.errors, []);
 		assert.deepEqual(page.server.errors, []);

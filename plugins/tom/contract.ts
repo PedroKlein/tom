@@ -47,6 +47,14 @@ import {
 	StudyRevisionContentSchema,
 	TopicSchema,
 } from "./src/agent/schemas.ts";
+import {
+	BLOCK_TYPES,
+	INSTRUMENT_VIEWS,
+	LINKABLE_COLLECTIONS,
+	PRACTICE_CONTROLS,
+	STUDY_KINDS,
+	STUDY_STATUSES,
+} from "./src/library/types.ts";
 
 export const TomApp = tomPlugin.app("app");
 
@@ -602,19 +610,6 @@ export const UpdateSkillStatusInputSchema = obj({
 	),
 });
 
-export const LevelProbeResponseSchema = obj({
-	probeId: str({ min: 1, max: 120 }),
-	selectedChoiceId: opt(str({ max: 120 })),
-	selectedNotes: opt(arr(str({ max: 16 }), { max: 24 })),
-	thinkOutLoud: opt(str({ max: 2000 })),
-	markedAsGap: opt(bool()),
-});
-
-export const SubmitLevelProbeInputSchema = obj({
-	responses: arr(LevelProbeResponseSchema, { max: 30 }),
-	instrumentId: opt(str({ max: 120 })),
-});
-
 export const CollabRoleSchema = oneOf("owner", "editor", "teacher", "bandmate", "viewer");
 export const CollabItemKindSchema = oneOf("song", "composition");
 export const TabEditStatusSchema = oneOf("pending", "accepted", "kept-mine");
@@ -919,6 +914,107 @@ export const ToggleStudyQuestionInputSchema = obj({
 	questionId: str({ min: 1, max: 120 }),
 });
 
+const StudyKindSchema = oneOf(...STUDY_KINDS);
+const StudyStatusSchema = oneOf(...STUDY_STATUSES);
+const CreatorKindSchema = oneOf("agent", "human");
+
+export const StudyFileSchema = obj({ name: str({ min: 1, max: 80 }), content: str({ max: 600_000 }) });
+
+export const RenderBlockSchema = obj({
+	type: oneOf(...BLOCK_TYPES),
+	title: opt(str({ max: 200 })),
+	file: opt(str({ max: 80 })),
+	entity: opt(obj({ collection: oneOf(...LINKABLE_COLLECTIONS), id: str({ min: 1, max: 120 }) })),
+	view: opt(oneOf(...INSTRUMENT_VIEWS)),
+	controls: opt(arr(oneOf(...PRACTICE_CONTROLS), { max: 4 })),
+});
+
+export const StudySpaceItemSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	kind: StudyKindSchema,
+	title: str({ min: 1, max: 300 }),
+	status: StudyStatusSchema,
+	creator: CreatorKindSchema,
+	editedByPerson: bool(),
+	revisionCount: int({ min: 1 }),
+	updatedAt: str({ max: 64 }),
+	accepted: opt(
+		obj({
+			id: str({ max: 32 }),
+			creator: CreatorKindSchema,
+			createdAt: str({ max: 64 }),
+			files: arr(StudyFileSchema, { max: 24 }),
+			blocks: arr(RenderBlockSchema, { max: 64 }),
+			changedFiles: arr(str({ max: 80 }), { max: 24 }),
+			reason: opt(str({ max: 4000 })),
+			uncertainty: opt(str({ max: 4000 })),
+		}),
+	),
+	pending: opt(obj({ id: str({ max: 32 }), creator: CreatorKindSchema, reason: opt(str({ max: 4000 })) })),
+	pinnedVisuals: arr(obj({ id: str({ min: 1, max: 120 }), html: str({ max: 600_000 }) }), { max: 20 }),
+});
+
+export const TopicSpaceSchema = obj({
+	topic: obj({
+		id: str({ min: 1, max: 120 }),
+		title: str({ min: 1, max: 300 }),
+		request: str({ max: 8000 }),
+		createdAt: str({ max: 64 }),
+		instrumentIds: arr(str({ max: 120 }), { max: 20 }),
+	}),
+	sources: arr(
+		obj({ id: str({ max: 120 }), url: str({ max: 2000 }), note: str({ max: 2000 }), accessedAt: str({ max: 64 }) }),
+		{ max: 200 },
+	),
+	items: arr(StudySpaceItemSchema, { max: 500 }),
+	missing: arr(obj({ id: str({ max: 120 }), message: str({ max: 2000 }) }), { max: 500 }),
+	heldSkillIds: arr(str({ max: 120 }), { max: 1000 }),
+	checks: arr(
+		obj({ studyId: str({ max: 120 }), revisionId: str({ max: 32 }), date: str({ max: 64 }), passed: opt(bool()) }),
+		{ max: 500 },
+	),
+});
+
+export type TopicSpace = Static<typeof TopicSpaceSchema>;
+export type StudySpaceItem = Static<typeof StudySpaceItemSchema>;
+export type RenderBlockData = Static<typeof RenderBlockSchema>;
+
+export const LibraryIndexSchema = obj({
+	studies: arr(
+		obj({
+			id: str({ min: 1, max: 120 }),
+			kind: StudyKindSchema,
+			title: str({ min: 1, max: 300 }),
+			status: StudyStatusSchema,
+			creator: CreatorKindSchema,
+			editedByPerson: bool(),
+			revisionCount: int({ min: 1 }),
+			acceptedRevision: opt(str({ max: 32 })),
+			pendingRevision: opt(str({ max: 32 })),
+			decidedBy: opt(str({ max: 200 })),
+			decidedAt: opt(str({ max: 64 })),
+			files: arr(str({ max: 120 }), { max: 24 }),
+			topicIds: arr(str({ max: 120 }), { max: 100 }),
+			itemJson: str({ max: 400_000 }),
+		}),
+		{ max: 2000 },
+	),
+	invalid: arr(obj({ id: str({ max: 120 }), message: str({ max: 2000 }) }), { max: 2000 }),
+	learnerFiles: arr(str({ max: 120 }), { max: 50 }),
+});
+
+export type LibraryIndex = Static<typeof LibraryIndexSchema>;
+
+export const AnswerStudyCheckInputSchema = obj({
+	studyId: str({ min: 1, max: 120 }),
+	revision: str({ min: 1, max: 32 }),
+	response: str({ max: 2000 }),
+	choiceIndex: opt(int({ min: 0, max: 50 })),
+	passed: opt(bool()),
+});
+
+export const AnswerStudyCheckResultSchema = obj({ passed: opt(bool()), answerIndex: opt(int({ min: 0 })) });
+
 export const TomStudio = tomPlugin.remote("studio", {
 	version: 1,
 	params: {},
@@ -950,7 +1046,6 @@ export const TomStudio = tomPlugin.remote("studio", {
 		linkMixStudy: method(LinkMixStudyInputSchema, StudioSnapshotSchema),
 		recordPracticeLog: method(RecordPracticeLogInputSchema, StudioSnapshotSchema),
 		updateSkillStatus: method(UpdateSkillStatusInputSchema, StudioSnapshotSchema),
-		submitLevelProbe: method(SubmitLevelProbeInputSchema, StudioSnapshotSchema),
 		addPinnedComment: method(AddPinnedCommentInputSchema, StudioSnapshotSchema),
 		proposeTabEdit: method(ProposeTabEditInputSchema, StudioSnapshotSchema),
 		resolveTabEdit: method(ResolveTabEditInputSchema, StudioSnapshotSchema),
@@ -973,5 +1068,8 @@ export const TomStudio = tomPlugin.remote("studio", {
 		agentProposeLearnerUpdate: method(AgentLearnerUpdateInputSchema, AgentLearnerUpdateResultSchema),
 		agentRecordPractice: method(AgentRecordPracticeInputSchema, AgentRecordPracticeResultSchema),
 		agentOpenPractice: method(AgentOpenPracticeInputSchema, AgentOpenPracticeResultSchema),
+		readTopicSpace: method(obj({ topic: TopicIdSchema }), TopicSpaceSchema),
+		readLibraryIndex: method(obj({}), LibraryIndexSchema),
+		answerStudyCheck: method(AnswerStudyCheckInputSchema, AnswerStudyCheckResultSchema),
 	},
 });

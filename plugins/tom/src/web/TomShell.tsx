@@ -7,20 +7,18 @@ import { createTomTranslator, resolveBilingualMode } from "./i18n.ts";
 import { useMetronome } from "./metronome.ts";
 import type { TomViewId } from "./route.ts";
 import { StageView } from "./stage/index.ts";
+import { LibraryView } from "./study/LibraryView.tsx";
+import { TopicStudyView } from "./study/TopicStudyView.tsx";
 import { TomLogo } from "./theme/TomLogo.tsx";
 import type { StudioActions } from "./types.ts";
 import { AskTomView } from "./views/AskTomView.tsx";
 import { AsyncCollabView } from "./views/AsyncCollabView.tsx";
 import { CompositionView } from "./views/CompositionView.tsx";
-import { DrillsEarLabView } from "./views/DrillsEarLabView.tsx";
-import { GenreLensView } from "./views/GenreLensView.tsx";
-import { LevelProbeView } from "./views/LevelProbeView.tsx";
 import { MixLabView } from "./views/MixLabView.tsx";
 import { OnboardingView } from "./views/OnboardingView.tsx";
 import { RepertoireView } from "./views/RepertoireView.tsx";
 import { RhythmLabView } from "./views/RhythmLabView.tsx";
 import { SettingsView } from "./views/SettingsView.tsx";
-import { SkillsMapView } from "./views/SkillsMapView.tsx";
 import "./theme/tokens.css";
 
 export interface TomShellProps {
@@ -28,13 +26,14 @@ export interface TomShellProps {
 	readonly activeView: TomViewId;
 	readonly actions: StudioActions;
 	readonly topic?: TomTopicRef | undefined;
+	readonly topicMode?: "study" | "chat";
 }
 
 function nextThemePreference(current: ThemePreference): ThemePreference {
 	return current === "dark" ? "light" : "dark";
 }
 
-export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps): JSX.Element {
+export function TomShell({ snapshot, activeView, actions, topic, topicMode = "study" }: TomShellProps): JSX.Element {
 	const translator = useMemo(() => createTomTranslator(snapshot.config.i18n), [snapshot.config.i18n]);
 	const { t } = translator;
 	const metronome = useMetronome(92);
@@ -42,7 +41,6 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 	const [stageKind, setStageKind] = useState<StageKind>("guitar");
 	const [stageSongId, setStageSongId] = useState<string | null>(null);
 	const [rhythmGrooveId, setRhythmGrooveId] = useState<string>("bossa-nova-batida");
-	const [selectedGenreId, setSelectedGenreId] = useState<string | null>(null);
 
 	const shellActions = useMemo<StudioActions>(
 		() => ({
@@ -65,23 +63,15 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 
 				actions.navigate("rhythm");
 			},
-			openGenreLens: (genreId) => {
-				if (genreId !== undefined) {
-					setSelectedGenreId(genreId);
-				}
-
-				actions.navigate("genres");
-			},
 		}),
 		[actions],
 	);
 
 	const effectiveTheme = snapshot.config.theme;
 	const modules = snapshot.config.modules;
-	const hasDrillsModule = modules.drills || modules.earTraining || modules.motifs;
 	const collabCount = snapshot.collabThreads.reduce((sum, thread) => sum + thread.comments.length, 0);
 
-	const drillsI18n = useMemo(
+	const music = useMemo(
 		() => ({
 			noteNaming: snapshot.config.i18n.noteConvention,
 			chordStyle: snapshot.config.i18n.chordConvention,
@@ -98,7 +88,8 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 		);
 	}
 
-	const chatView = activeView === "home" || activeView === "topic";
+	const studyView = activeView === "topic" && topic !== undefined && topicMode === "study";
+	const chatView = activeView === "home" || (activeView === "topic" && !studyView);
 	const repertoireTotal = snapshot.songs.length + (modules.references ? snapshot.references.length : 0);
 
 	const handleToggleTheme = (): void => {
@@ -112,51 +103,10 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 
 	const quickConventionLabel = `${translator.locale === "pt-BR" ? "PT-BR" : "EN"} · ${translator.chord("Cmaj7")} / ${translator.chord("Cm7(b5)")}`;
 
-	let sidebarFooterCard: JSX.Element;
-
-	if (activeView === "mix-lab") {
-		sidebarFooterCard = (
-			<div className="tom-week" data-name="Digital Ear engine status">
-				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
-					<strong>{t("mixEngineCardTitle")}</strong>
-					<span className="tom-status good">{t("mixTagMeasured")}</span>
-				</div>
-				<span className="tom-muted">{t("mixEngineCardNote")}</span>
-			</div>
-		);
-	} else if (activeView === "collab") {
-		sidebarFooterCard = (
-			<div className="tom-week" data-name="Async collaboration note">
-				<strong>{t("collabSideCardTitle")}</strong>
-				<span className="tom-muted">{t("collabSideCardNote")}</span>
-			</div>
-		);
-	} else {
-		sidebarFooterCard = (
-			<div className="tom-week" data-name="Weekly key focus card">
-				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
-					<strong>{t("weeklyKeyLabel", translator.keyLabel(snapshot.weeklyKey))}</strong>
-					<span className="tom-status good">{String(snapshot.practiceLogs.length)}d</span>
-				</div>
-				<div className="tom-week-bar">
-					<div
-						className="tom-week-fill"
-						style={{
-							width: `${String(Math.min(100, Math.max(15, snapshot.practiceLogs.length * 20)))}%`,
-						}}
-					/>
-				</div>
-				<span className="tom-muted tom-mono" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-					{snapshot.config.storage.libraryDir} · {t("syncGit")}
-				</span>
-			</div>
-		);
-	}
-
 	return (
 		<div className="tom-root" data-tom-theme={effectiveTheme}>
 			<div className="tom-app">
-				<aside className="tom-side" data-name="Tom App sidebar">
+				<aside className="tom-side" data-name="Tom sidebar">
 					<div>
 						<div className="tom-brand">
 							<TomLogo variant="lockup" label={t("app")} />
@@ -168,6 +118,7 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 								type="button"
 								className="tom-nav-item"
 								data-tom-nav="home"
+								data-name="Ask Tom nav"
 								aria-current={activeView === "home" ? "page" : undefined}
 								onClick={() => {
 									actions.navigate("home");
@@ -187,6 +138,7 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 									type="button"
 									className="tom-nav-item"
 									data-tom-nav-topic={item.id}
+									data-name={`${item.title} nav`}
 									key={item.id}
 									aria-current={activeView === "topic" && topic?.id === item.id ? "page" : undefined}
 									onClick={() => {
@@ -207,6 +159,7 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 									type="button"
 									className="tom-nav-item"
 									data-tom-nav="repertoire"
+									data-name="Repertoire nav"
 									aria-current={activeView === "repertoire" ? "page" : undefined}
 									onClick={() => {
 										actions.navigate("repertoire");
@@ -214,6 +167,22 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 								>
 									<span className="tom-nav-left">{t("repertoire")}</span>
 									<span className="tom-nav-count">{String(repertoireTotal)}</span>
+								</button>
+							) : null}
+
+							{modules.compositions ? (
+								<button
+									type="button"
+									className="tom-nav-item"
+									data-tom-nav="compositions"
+									data-name="Compositions nav"
+									aria-current={activeView === "compositions" ? "page" : undefined}
+									onClick={() => {
+										actions.navigate("compositions");
+									}}
+								>
+									<span className="tom-nav-left">{t("compositions")}</span>
+									<span className="tom-nav-count">{String(snapshot.compositions.length)}</span>
 								</button>
 							) : null}
 
@@ -229,93 +198,18 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 								<span className="tom-nav-left">{t("stageTitle")}</span>
 							</button>
 
-							{modules.compositions ? (
-								<button
-									type="button"
-									className="tom-nav-item"
-									data-tom-nav="compositions"
-									aria-current={activeView === "compositions" ? "page" : undefined}
-									onClick={() => {
-										actions.navigate("compositions");
-									}}
-								>
-									<span className="tom-nav-left">{t("compositions")}</span>
-									<span className="tom-nav-count">{String(snapshot.compositions.length)}</span>
-								</button>
-							) : null}
-
-							{hasDrillsModule || modules.rhythm || modules.skills || modules.genres || modules.mixReports ? (
-								<div className="tom-nav-label">{t("mixLabStudiesSection")}</div>
-							) : null}
-
-							{hasDrillsModule ? (
-								<button
-									type="button"
-									className="tom-nav-item"
-									data-tom-nav="drills"
-									aria-current={activeView === "drills" ? "page" : undefined}
-									onClick={() => {
-										actions.navigate("drills");
-									}}
-								>
-									<span className="tom-nav-left">{t("drillsLab")}</span>
-								</button>
-							) : null}
-
 							{modules.rhythm ? (
 								<button
 									type="button"
 									className="tom-nav-item"
 									data-tom-nav="rhythm"
+									data-name="Rhythm Lab nav"
 									aria-current={activeView === "rhythm" ? "page" : undefined}
 									onClick={() => {
 										actions.navigate("rhythm");
 									}}
 								>
 									<span className="tom-nav-left">{t("rhythmLab")}</span>
-								</button>
-							) : null}
-
-							{modules.skills ? (
-								<>
-									<button
-										type="button"
-										className="tom-nav-item"
-										data-tom-nav="skills"
-										aria-current={activeView === "skills" ? "page" : undefined}
-										onClick={() => {
-											actions.navigate("skills");
-										}}
-									>
-										<span className="tom-nav-left">{t("skillsMap")}</span>
-										<span className="tom-nav-count">{String(snapshot.skills.length)}</span>
-									</button>
-
-									<button
-										type="button"
-										className="tom-nav-item"
-										data-tom-nav="probe"
-										aria-current={activeView === "probe" ? "page" : undefined}
-										onClick={() => {
-											actions.navigate("probe");
-										}}
-									>
-										<span className="tom-nav-left">{t("skillLevelProbe")}</span>
-									</button>
-								</>
-							) : null}
-
-							{modules.genres ? (
-								<button
-									type="button"
-									className="tom-nav-item"
-									data-tom-nav="genres"
-									aria-current={activeView === "genres" ? "page" : undefined}
-									onClick={() => {
-										actions.navigate("genres");
-									}}
-								>
-									<span className="tom-nav-left">{t("genres")}</span>
 								</button>
 							) : null}
 
@@ -336,8 +230,6 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 								</button>
 							) : null}
 
-							<div className="tom-nav-label">{t("collabNavSection")}</div>
-
 							<button
 								type="button"
 								className="tom-nav-item"
@@ -351,21 +243,26 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 								{collabCount > 0 ? <span className="tom-nav-count">{String(collabCount)}</span> : null}
 							</button>
 
+							<div className="tom-nav-gap" />
+
 							<button
 								type="button"
 								className="tom-nav-item"
-								data-tom-nav="onboarding"
+								data-tom-nav="library"
+								data-name="Library files nav"
+								aria-current={activeView === "library" ? "page" : undefined}
 								onClick={() => {
-									actions.navigate("onboarding");
+									actions.navigate("library");
 								}}
 							>
-								<span className="tom-nav-left">{t("onboarding")}</span>
+								<span className="tom-nav-left">{t("libraryNav")}</span>
 							</button>
 
 							<button
 								type="button"
 								className="tom-nav-item"
 								data-tom-nav="settings"
+								data-name="Settings nav"
 								aria-current={activeView === "settings" ? "page" : undefined}
 								onClick={() => {
 									actions.navigate("settings");
@@ -376,79 +273,99 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 						</nav>
 					</div>
 
-					{sidebarFooterCard}
+					<div className="tom-week" data-name="Library location">
+						<span className="tom-mono" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+							{snapshot.config.storage.libraryDir}
+						</span>
+						<span className="tom-muted">{t("libraryLocationNote")}</span>
+					</div>
 				</aside>
 
 				<div className="tom-main">
-					<header className="tom-top" data-name="Tom App global transport bar">
+					<header className="tom-top" data-name="Top bar">
 						{chatView ? (
 							<div className="tom-crumb" data-tom-chat-header="true">
 								<b>{topic === undefined ? t("askTom") : topic.title}</b>
 								<span>· {topic === undefined ? t("chatHomeCrumb") : t("chatTopicCrumb")}</span>
 							</div>
 						) : null}
-						<div className="tom-tools">
-							<div className="tom-pill" data-tom-metronome="true">
-								<span
-									className="tom-beat-dot"
-									data-active={metronome.playing && metronome.beat === 1 ? "true" : "false"}
-								/>
+						{studyView ? (
+							<div className="tom-crumb" data-tom-study-header="true">
+								<span>{t("studyCrumbTopics")}</span>
+								<span aria-hidden="true">›</span>
+								<b>{topic.title}</b>
+							</div>
+						) : null}
+						{activeView === "library" ? (
+							<div className="tom-crumb">
+								<b>{t("libraryNav")}</b>
+								<span className="tom-mono">{snapshot.config.storage.libraryDir}</span>
+							</div>
+						) : null}
+						{studyView || activeView === "library" ? null : (
+							<div className="tom-tools">
+								<div className="tom-pill" data-tom-metronome="true">
+									<span
+										className="tom-beat-dot"
+										data-active={metronome.playing && metronome.beat === 1 ? "true" : "false"}
+									/>
+									<button
+										type="button"
+										className="tom-pill-btn"
+										data-tom-metronome-toggle="true"
+										aria-label={metronome.playing ? t("transportStop") : t("transportPlay")}
+										onClick={metronome.toggle}
+									>
+										{metronome.playing ? t("transportStop") : t("transportPlay")}
+									</button>
+									<button
+										type="button"
+										className="tom-pill-btn"
+										aria-label="-BPM"
+										onClick={() => {
+											metronome.setBpm(metronome.bpm - 2);
+										}}
+									>
+										−
+									</button>
+									<span data-tom-metronome-bpm="true">{t("transportBpm", metronome.bpm)}</span>
+									<button
+										type="button"
+										className="tom-pill-btn"
+										aria-label="+BPM"
+										onClick={() => {
+											metronome.setBpm(metronome.bpm + 2);
+										}}
+									>
+										+
+									</button>
+									<button
+										type="button"
+										className="tom-pill-btn"
+										data-tom-metronome-tap="true"
+										onClick={metronome.tap}
+									>
+										· {t("transportTapTempo")}
+									</button>
+								</div>
+
 								<button
 									type="button"
-									className="tom-pill-btn"
-									data-tom-metronome-toggle="true"
-									aria-label={metronome.playing ? t("transportStop") : t("transportPlay")}
-									onClick={metronome.toggle}
-								>
-									{metronome.playing ? t("transportStop") : t("transportPlay")}
-								</button>
-								<button
-									type="button"
-									className="tom-pill-btn"
-									aria-label="-BPM"
+									className="tom-pill"
+									style={{ cursor: "pointer" }}
+									data-tom-tuner-pill="true"
+									aria-pressed={tunerActive}
 									onClick={() => {
-										metronome.setBpm(metronome.bpm - 2);
+										setTunerActive((prev) => !prev);
 									}}
 								>
-									−
-								</button>
-								<span data-tom-metronome-bpm="true">{t("transportBpm", metronome.bpm)}</span>
-								<button
-									type="button"
-									className="tom-pill-btn"
-									aria-label="+BPM"
-									onClick={() => {
-										metronome.setBpm(metronome.bpm + 2);
-									}}
-								>
-									+
-								</button>
-								<button
-									type="button"
-									className="tom-pill-btn"
-									data-tom-metronome-tap="true"
-									onClick={metronome.tap}
-								>
-									· {t("transportTapTempo")}
+									<span>
+										{t("transportTuner")}:{" "}
+										{tunerActive ? `E2 (${t("transportTunerCents", 0)})` : t("transportTunerInTune")}
+									</span>
 								</button>
 							</div>
-
-							<button
-								type="button"
-								className="tom-pill"
-								style={{ cursor: "pointer" }}
-								data-tom-tuner-pill="true"
-								aria-pressed={tunerActive}
-								onClick={() => {
-									setTunerActive((prev) => !prev);
-								}}
-							>
-								<span>
-									{t("transportTuner")}:{" "}
-									{tunerActive ? `E2 (${t("transportTunerCents", 0)})` : t("transportTunerInTune")}
-								</span>
-							</button>
-						</div>
+						)}
 
 						<div className="tom-tools">
 							{chatView ? (
@@ -463,7 +380,31 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 									{t("openStage")}
 								</button>
 							) : null}
-							{chatView ? null : (
+							{studyView ? (
+								<button
+									type="button"
+									className="tom-btn small"
+									data-name="Ask Tom about this topic button"
+									data-tom-ask-topic={topic.id}
+									onClick={() => {
+										actions.openTopicChat(topic.id);
+									}}
+								>
+									{t("studyAskAboutTopic")}
+								</button>
+							) : null}
+							{activeView === "library" ? (
+								<button
+									type="button"
+									className="tom-btn small"
+									onClick={() => {
+										actions.navigate("settings");
+									}}
+								>
+									{t("libraryStorageSettings")}
+								</button>
+							) : null}
+							{chatView || studyView || activeView === "library" ? null : (
 								<button
 									type="button"
 									className="tom-tag tom-mono"
@@ -515,39 +456,23 @@ export function TomShell({ snapshot, activeView, actions, topic }: TomShellProps
 						{activeView === "compositions" ? (
 							<CompositionView snapshot={snapshot} actions={shellActions} translator={translator} />
 						) : null}
-						{activeView === "drills" && hasDrillsModule ? (
-							<div data-tom-view="drills">
-								<DrillsEarLabView
-									i18n={drillsI18n}
-									onOpenSkillsMap={() => {
-										actions.navigate("skills");
-									}}
-								/>
-							</div>
-						) : null}
 						{activeView === "rhythm" && modules.rhythm ? (
 							<div data-tom-view="rhythm">
-								<RhythmLabView
-									initialGrooveId={rhythmGrooveId}
-									onOpenGenreLens={(genreId) => {
-										shellActions.openGenreLens?.(genreId);
-									}}
-								/>
+								<RhythmLabView initialGrooveId={rhythmGrooveId} />
 							</div>
 						) : null}
-						{activeView === "probe" && modules.skills ? (
-							<LevelProbeView snapshot={snapshot} actions={shellActions} translator={translator} />
-						) : null}
-						{activeView === "skills" && modules.skills ? (
-							<SkillsMapView snapshot={snapshot} actions={shellActions} translator={translator} />
-						) : null}
-						{activeView === "genres" && modules.genres ? (
-							<GenreLensView
+						{studyView ? (
+							<TopicStudyView
+								key={topic.id}
 								snapshot={snapshot}
 								actions={shellActions}
 								translator={translator}
-								initialGenreId={selectedGenreId}
+								music={music}
+								topicId={topic.id}
 							/>
+						) : null}
+						{activeView === "library" ? (
+							<LibraryView snapshot={snapshot} actions={shellActions} translator={translator} />
 						) : null}
 						{activeView === "mix-lab" ? (
 							<MixLabView snapshot={snapshot} actions={shellActions} translator={translator} />

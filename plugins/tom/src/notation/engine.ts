@@ -13,6 +13,8 @@ import type {
 	RenderedScore,
 	RenderedScoreChunk,
 	RenderScoreOptions,
+	ScoreNoteEvent,
+	ScoreNoteEvents,
 	ScoreTheme,
 } from "./types.ts";
 import { mergeNotationLayers } from "./types.ts";
@@ -427,4 +429,35 @@ export function hitTestBarBeat(
 	}
 
 	return null;
+}
+
+const TICKS_PER_QUARTER = 960;
+
+export function scoreNoteEvents(source: string, format: ScoreFormat): ScoreNoteEvents {
+	const score = loadAlphaTabScore(source, format);
+	const tempo = score.tempo > 0 ? score.tempo : 120;
+	const secPerTick = 60 / tempo / TICKS_PER_QUARTER;
+	const events: ScoreNoteEvent[] = [];
+	const staff = score.tracks[0]?.staves[0];
+
+	for (const bar of staff?.bars ?? []) {
+		const barStart = bar.masterBar.start;
+
+		for (const beat of bar.voices[0]?.beats ?? []) {
+			if (beat.isRest || beat.notes.length === 0) {
+				continue;
+			}
+
+			events.push({
+				timeSec: (barStart + beat.playbackStart) * secPerTick,
+				durationSec: Math.max(0.05, beat.playbackDuration * secPerTick),
+				notes: beat.notes.map((note) => ({
+					midi: note.realValue,
+					...(note.isStringed ? { string: note.string, fret: note.fret } : {}),
+				})),
+			});
+		}
+	}
+
+	return { tempo, stringCount: staff?.tuning.length ?? 0, events };
 }

@@ -1,8 +1,10 @@
 import type {
+	LibraryIndex,
 	ObsidianImportSummary,
 	ObsidianPreviewSummary,
 	StudioSnapshot,
 	ToolHealthReport,
+	TopicSpace,
 } from "../../contract.ts";
 import type {
 	AddPinnedCommentInput,
@@ -22,7 +24,6 @@ import type {
 	SkillStatus,
 	SongState,
 } from "../domain/index.ts";
-import type { LevelProbeResponse } from "../learnharness/index.ts";
 import type { StageKind } from "../stages/index.ts";
 import type { TomViewId } from "./route.ts";
 import type { StudyCardActions } from "./session/StudyCards.tsx";
@@ -30,9 +31,18 @@ import type { StudyCardActions } from "./session/StudyCards.tsx";
 export interface StudioActions {
 	readonly navigate: (view: TomViewId) => void;
 	readonly openTopic: (topicId: string) => void;
+	readonly openTopicChat: (topicId: string) => void;
+	readonly readTopicSpace: (topicId: string) => Promise<TopicSpace>;
+	readonly readLibraryIndex: () => Promise<LibraryIndex>;
+	readonly answerStudyCheck: (input: {
+		readonly studyId: string;
+		readonly revision: string;
+		readonly response: string;
+		readonly choiceIndex?: number;
+		readonly passed?: boolean;
+	}) => Promise<{ readonly passed?: boolean; readonly answerIndex?: number }>;
 	readonly openStage?: (stage?: StageKind, songId?: string | null) => void;
 	readonly openRhythmLab?: (grooveId?: string) => void;
-	readonly openGenreLens?: (genreId?: string) => void;
 	readonly saveConfig: (config: TomConfig) => Promise<StudioSnapshot>;
 	readonly saveInstrument: (input: {
 		readonly id?: string;
@@ -116,10 +126,6 @@ export interface StudioActions {
 			readonly verifiedBy?: string;
 			readonly date?: string;
 		};
-	}) => Promise<StudioSnapshot>;
-	readonly submitLevelProbe?: (input: {
-		readonly responses: readonly LevelProbeResponse[];
-		readonly instrumentId?: string;
 	}) => Promise<StudioSnapshot>;
 	readonly addPinnedComment?: (input: AddPinnedCommentInput) => Promise<StudioSnapshot>;
 	readonly proposeTabEdit?: (input: ProposeTabEditInput) => Promise<StudioSnapshot>;

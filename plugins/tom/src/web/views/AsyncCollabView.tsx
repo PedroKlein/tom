@@ -803,29 +803,11 @@ export function AsyncCollabView({ snapshot, actions, translator }: AsyncCollabVi
 										>
 											{t("reviewVerifySkill")}
 										</button>
-										<button
-											type="button"
-											className="tom-btn quiet small"
-											onClick={() => {
-												actions.navigate("skills");
-											}}
-										>
-											{t("reviewViewOnSkillsMap")}
-										</button>
 									</div>
 								</div>
 							) : (
 								<div className="tom-tools" style={{ justifyContent: "space-between" }}>
 									<span className="tom-muted">{t("reviewTeacherOnlyVerifyHint")}</span>
-									<button
-										type="button"
-										className="tom-btn quiet small"
-										onClick={() => {
-											actions.navigate("skills");
-										}}
-									>
-										{t("reviewViewOnSkillsMap")}
-									</button>
 								</div>
 							)}
 						</div>
@@ -880,7 +862,7 @@ export function AsyncCollabView({ snapshot, actions, translator }: AsyncCollabVi
 										type="button"
 										className="tom-btn small"
 										onClick={() => {
-											actions.navigate("drills");
+											actions.navigate("home");
 										}}
 									>
 										{t("reviewAddToPlan")}

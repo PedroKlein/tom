@@ -5,11 +5,11 @@ import type { NotationMode, ScoreTheme } from "../notation/index.ts";
 
 export const TOM_VISUAL_SDK_CHANNEL = "tom.visual.sdk.v1";
 
-export const VISUAL_PIN_ENTITY_KINDS = ["song", "composition"] as const;
+export const VISUAL_PIN_ENTITY_KINDS = ["song", "composition", "study"] as const;
 
 export type VisualPinEntityKind = (typeof VISUAL_PIN_ENTITY_KINDS)[number];
 
-export type VisualPinCollection = "songs" | "compositions";
+export type VisualPinCollection = "songs" | "compositions" | "studies";
 
 export const VISUAL_SDK_METHODS = [
 	"playNote",
@@ -207,6 +207,8 @@ export function entityKindToCollection(kind: VisualPinEntityKind): VisualPinColl
 			return "songs";
 		case "composition":
 			return "compositions";
+		case "study":
+			return "studies";
 	}
 }
 

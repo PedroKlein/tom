@@ -128,7 +128,7 @@ describe("Tom clean empty states across all views in Chromium", { skip: BROWSER_
 		}
 	});
 
-	it("renders calm empty states in Home, Stage, Skills, Genres, Collab, Rhythm Lab, and Drills with zero fake data", async () => {
+	it("renders calm empty states in Home, Stage, Collab, Rhythm Lab and Library files, with no catalog rooms", async () => {
 		// Studio Home empty state
 		await page.browser.wait(`document.querySelector('[data-tom-home-empty="true"]') !== null`);
 		await page.browser.wait(shows("Your library is empty"));
@@ -139,10 +139,12 @@ describe("Tom clean empty states across all views in Chromium", { skip: BROWSER_
 		await page.browser.wait(`document.querySelector('[data-tom-stage-empty="true"]') !== null`);
 		await page.browser.wait(shows("Open Practice Sandbox"));
 
-		// Skills Map empty state (zero overwhelming 20-node graph)
-		await page.browser.click('[data-tom-nav="skills"]');
-		await page.browser.wait(`document.querySelector('[data-tom-skills-empty="true"]') !== null`);
-		await page.browser.wait(shows("No skills tracked yet"));
+		// No catalog rooms: genres, skills, drills and the level probe are study items, not rooms
+		const catalogNav = await page.browser.evaluate<number>(
+			`document.querySelectorAll('[data-tom-nav="skills"], [data-tom-nav="genres"], [data-tom-nav="drills"], [data-tom-nav="probe"]').length`,
+		);
+
+		assert.equal(catalogNav, 0);
 
 		// Async Review empty state (zero fake Sem Perdão / Garota de Ipanema threads)
 		await page.browser.click('[data-tom-nav="collab"]');
@@ -159,18 +161,10 @@ describe("Tom clean empty states across all views in Chromium", { skip: BROWSER_
 
 		assert.equal(rhythmCurvePoints, 0);
 
-		// Drills & Ear Lab starts with 0 fake rep bars, 0 fake motifs, 0 fake snippets
-		await page.browser.click('[data-tom-nav="drills"]');
-		await page.browser.wait(`document.querySelector('[data-tom-rep-chart-empty="true"]') !== null`);
-		await page.browser.wait(`document.querySelector('[data-tom-motifs-empty="true"]') !== null`);
-		await page.browser.wait(`document.querySelector('[data-tom-snippets-empty="true"]') !== null`);
-
-		// Genre Lenses starts empty and lets user explicitly add a built-in genre on demand
-		await page.browser.click('[data-tom-nav="genres"]');
-		await page.browser.wait(`document.querySelector('[data-tom-genres-empty="true"]') !== null`);
-		await page.browser.click('[data-tom-genre-add-toggle="true"]');
-		await page.browser.click('[data-tom-genre-add-template="bossa-nova"]');
-		await page.browser.wait(`document.querySelector('[data-tom-genre-active="bossa-nova"]') !== null`);
+		// Library files starts with no study items
+		await page.browser.click('[data-tom-nav="library"]');
+		await page.browser.wait(`document.querySelector('[data-tom-view="library"]') !== null`);
+		await page.browser.wait(shows("No study items here yet."));
 
 		assert.deepEqual(page.browser.errors, []);
 		assert.deepEqual(page.server.errors, []);
