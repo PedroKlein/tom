@@ -712,3 +712,26 @@ button.tom-library-node {
 .tom-library-table .tom-study-prov {
 	color: var(--tom-ink-2);
 }
+
+.tom-study-log {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 10px;
+	border: 1px dashed var(--tom-line-2);
+	border-radius: 8px;
+}
+
+.tom-study-log legend {
+	font-size: var(--tom-text-xs);
+	font-weight: 600;
+	color: var(--tom-ink-2);
+	padding: 0 4px;
+}
+
+.tom-study-minutes {
+	width: 64px;
+	height: 28px;
+	display: inline-block;
+}

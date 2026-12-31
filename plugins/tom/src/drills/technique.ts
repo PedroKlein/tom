@@ -422,3 +422,25 @@ export function getTempoLadderSteps(state: TempoLadderState): readonly TempoLadd
 
 	return steps;
 }
+
+export interface LadderEvidence {
+	readonly cleanBpms: readonly number[];
+	readonly failedBpms: readonly number[];
+}
+
+export function adaptTempoLadder(ladder: TempoLadderConfig, evidence: LadderEvidence): TempoLadderConfig | undefined {
+	if (evidence.cleanBpms.length === 0) {
+		return undefined;
+	}
+
+	const bestClean = Math.max(...evidence.cleanBpms);
+	const startBpm = Math.min(Math.max(ladder.startBpm, bestClean), ladder.targetBpm);
+	const edgeFailed = evidence.failedBpms.some((bpm) => bpm > bestClean && bpm <= bestClean + ladder.stepBpm * 2);
+	const stepBpm = edgeFailed ? Math.max(1, Math.ceil(ladder.stepBpm / 2)) : ladder.stepBpm;
+
+	if (startBpm === ladder.startBpm && stepBpm === ladder.stepBpm) {
+		return undefined;
+	}
+
+	return { ...ladder, startBpm, stepBpm };
+}

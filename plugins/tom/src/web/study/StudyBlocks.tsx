@@ -63,6 +63,12 @@ export interface BlockContext {
 		readonly passed?: boolean;
 	}) => Promise<{ readonly passed?: boolean; readonly answerIndex?: number }>;
 	readonly onOpenLink: (entity: NonNullable<RenderBlockData["entity"]>) => void;
+	readonly onLogRun?: (input: {
+		readonly bpm: number;
+		readonly clean: boolean;
+		readonly durationMin: number;
+		readonly reps: number;
+	}) => Promise<{ readonly proposed: boolean }>;
 }
 
 export class BlockError extends Error {}
@@ -721,7 +727,94 @@ function TempoLadder({ ctx, drill }: { readonly ctx: BlockContext; readonly dril
 				))}
 			</fieldset>
 			<p className="tom-study-prov">{t("studyLadderNote", drill.tempoLadder.repsPerStep)}</p>
+			{ctx.onLogRun !== undefined && active !== undefined ? (
+				<LadderLog ctx={ctx} bpm={active} reps={drill.tempoLadder.repsPerStep} />
+			) : null}
 		</div>
+	);
+}
+
+function LadderLog({
+	ctx,
+	bpm,
+	reps,
+}: {
+	readonly ctx: BlockContext;
+	readonly bpm: number;
+	readonly reps: number;
+}): JSX.Element {
+	const { t } = ctx.translator;
+	const [minutes, setMinutes] = useState<string>("2");
+	const [busy, setBusy] = useState<boolean>(false);
+	const [note, setNote] = useState<string>();
+
+	const log = (clean: boolean): void => {
+		const durationMin = Number(minutes);
+
+		if (ctx.onLogRun === undefined || !Number.isFinite(durationMin) || durationMin <= 0) {
+			setNote(t("studyLogMinutesNeeded"));
+
+			return;
+		}
+
+		setBusy(true);
+
+		ctx.onLogRun({ bpm, clean, durationMin, reps }).then(
+			({ proposed }) => {
+				setBusy(false);
+				setNote(proposed ? t("studyLogProposed") : t("studyLogged"));
+			},
+			(error: unknown) => {
+				setBusy(false);
+				setNote(error instanceof Error ? error.message : String(error));
+			},
+		);
+	};
+
+	return (
+		<fieldset className="tom-study-log tom-study-fieldset" data-tom-ladder-log={bpm}>
+			<legend>{t("studyLogTitle", bpm, reps)}</legend>
+			<label className="tom-study-prov">
+				{t("studyLogMinutes")}{" "}
+				<input
+					type="number"
+					min={0.1}
+					step={0.5}
+					className="tom-input tom-study-minutes"
+					value={minutes}
+					onChange={(event) => {
+						setMinutes(event.target.value);
+					}}
+				/>
+			</label>
+			<button
+				type="button"
+				className="tom-btn small"
+				disabled={busy}
+				data-tom-log-clean="true"
+				onClick={() => {
+					log(true);
+				}}
+			>
+				{t("studyLogClean")}
+			</button>
+			<button
+				type="button"
+				className="tom-btn small quiet"
+				disabled={busy}
+				data-tom-log-missed="true"
+				onClick={() => {
+					log(false);
+				}}
+			>
+				{t("studyLogMissed")}
+			</button>
+			{note !== undefined ? (
+				<output className="tom-study-prov" data-tom-log-note="true">
+					{note}
+				</output>
+			) : null}
+		</fieldset>
 	);
 }
 
