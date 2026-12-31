@@ -4,6 +4,7 @@ export const messages = tomPlugin.messages({
 	en: {
 		// App & Navigation
 		app: "Tom",
+		openTom: "Open Tom",
 		studioHome: "Studio Home",
 		repertoire: "Repertoire",
 		compositions: "Compositions",
@@ -485,6 +486,7 @@ export const messages = tomPlugin.messages({
 	"pt-BR": {
 		// App & Navigation
 		app: "Tom",
+		openTom: "Abrir Tom",
 		studioHome: "Estúdio",
 		repertoire: "Repertório",
 		compositions: "Composições",

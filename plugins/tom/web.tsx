@@ -1,10 +1,25 @@
 import { BACKGROUND_CONTEXT, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { type AppProps, appView, MenuBookIcon, thingPage, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	type AppProps,
+	appView,
+	type Command,
+	command,
+	homePath,
+	MenuBookIcon,
+	navigate,
+	pageHold,
+	thingPage,
+	useCommand,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { homePart } from "@earendil-works/pi-roam/v1/web/home";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type JSX, useMemo } from "react";
 import { MusicSessionKind, TomApp, TomStudio } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tomPlugin } from "./plugin.ts";
+import { TomTile } from "./src/web/HomeTile.tsx";
 import { type TomViewId, tomRoute } from "./src/web/route.ts";
 import {
 	registerCoverPipelineToolCard,
@@ -99,6 +114,20 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 	return <TomShell snapshot={snapshot} activeView={activeView} actions={actions} />;
 }
 
+const OpenTom: Command = {
+	id: tomPlugin.id("open"),
+	title: messages.message("openTom"),
+	icon: MenuBookIcon,
+};
+
+function OpenTomCommand(): null {
+	useCommand(OpenTom, () => {
+		navigate(homePath([], TomApp));
+	});
+
+	return null;
+}
+
 export default defineFacet((_host, self) => {
 	appView(self, {
 		id: TomApp,
@@ -107,6 +136,10 @@ export default defineFacet((_host, self) => {
 		component: TomAppView,
 		route: tomRoute,
 	});
+
+	command(self, OpenTom);
+	pageHold(self, OpenTomCommand);
+	homePart(self, { slot: "tile", part: tomPlugin.id("tile"), component: TomTile });
 
 	thingPage(self, MusicSessionKind, {
 		title: messages.message("musicSessionThing"),
