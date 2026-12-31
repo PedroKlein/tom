@@ -8,6 +8,9 @@
 		"pi-roam-plugin"
 	],
 	"type": "module",
+	"exports": {
+		"./contract.ts": "./contract.ts"
+	},
 	"engines": {
 		"node": ">=26.15.1"
 	},

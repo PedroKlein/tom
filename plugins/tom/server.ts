@@ -1,5 +1,535 @@
-import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { access } from "node:fs/promises";
+import { allow, constant, defineFacet, deny, invalid, method, obj, str } from "@earendil-works/pi-roam/v1";
+import {
+	AddCompositionTakeInputSchema,
+	AddStudyQuestionInputSchema,
+	CreateCompositionInputSchema,
+	CreateReferenceInputSchema,
+	CreateSongInputSchema,
+	InstrumentFamilySchema,
+	ObsidianImportSummarySchema,
+	ObsidianPreviewSchema,
+	SaveCompositionVersionInputSchema,
+	type StudioSnapshot,
+	StudioSnapshotSchema,
+	ToggleStudyQuestionInputSchema,
+	TomConfigSchema,
+	TomStudio,
+	type ToolHealthReport,
+	ToolHealthReportSchema,
+} from "./contract.ts";
+import { tomPlugin } from "./plugin.ts";
+import {
+	CONFIG_FILE_NAME,
+	createDefaultTomConfig,
+	expandHomePath,
+	loadTomConfig,
+	saveTomConfig,
+	type TomConfig,
+} from "./src/config/index.ts";
+import type { Composition, Instrument, Reference, Song } from "./src/domain/index.ts";
+import { importObsidianVault, scanObsidianVault } from "./src/importer/index.ts";
+import { checkTomAudioToolHealth } from "./src/server/tool-health.ts";
+import { resolveInsideDir, sanitizeSlug, TomLibraryStore } from "./src/store/index.ts";
 
-export default defineFacet(() => {
-	// Phase 1: portable library store & Tom workspace kinds.
+const DEFAULT_WEEKLY_KEY = "D / Bm";
+
+function getInitialLibraryDir(): string {
+	const envDir = process.env["TOM_LIBRARY_DIR"];
+
+	if (envDir !== undefined && envDir.trim().length > 0) {
+		return envDir.trim();
+	}
+
+	return "~/Tom/library";
+}
+
+async function hasSavedConfigFile(libraryDir: string): Promise<boolean> {
+	try {
+		const resolved = expandHomePath(libraryDir);
+		const configPath = resolveInsideDir(resolved, CONFIG_FILE_NAME);
+
+		await access(configPath);
+
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function emptyHealthReport(): ToolHealthReport {
+	return {
+		checkedAt: new Date(0).toISOString(),
+		readyCount: 0,
+		totalCount: 6,
+		recommendedCommand: "curl -LsSf https://astral.sh/uv/install.sh | sh",
+		items: [],
+	};
+}
+
+function createInitialSnapshot(libraryDir: string): StudioSnapshot {
+	return {
+		config: createDefaultTomConfig({ storage: { libraryDir } }),
+		onboardingCompleted: false,
+		weeklyKey: DEFAULT_WEEKLY_KEY,
+		instruments: [],
+		songs: [],
+		compositions: [],
+		references: [],
+		genres: [],
+		practiceLogs: [],
+		toolHealth: emptyHealthReport(),
+	};
+}
+
+function defaultLayersForFamily(family: Instrument["family"]): Instrument["defaultStageLayers"] {
+	if (family === "guitar") {
+		return ["standard", "tab", "chords", "fingerings"];
+	}
+
+	if (family === "piano") {
+		return ["standard", "chords"];
+	}
+
+	return ["standard", "chords", "lyrics"];
+}
+
+function toMutableSnapshot(value: {
+	readonly config: TomConfig;
+	readonly onboardingCompleted: boolean;
+	readonly weeklyKey: string;
+	readonly instruments: readonly Instrument[];
+	readonly songs: readonly Song[];
+	readonly compositions: readonly Composition[];
+	readonly references: readonly Reference[];
+	readonly genres: readonly unknown[];
+	readonly practiceLogs: readonly unknown[];
+	readonly toolHealth: ToolHealthReport;
+}): StudioSnapshot {
+	return structuredClone(value) as StudioSnapshot;
+}
+
+async function loadStudioSnapshot(
+	libraryDir: string,
+	cachedHealth: ToolHealthReport | undefined,
+): Promise<StudioSnapshot> {
+	const [config, onboardingCompleted, toolHealth] = await Promise.all([
+		loadTomConfig(libraryDir),
+		hasSavedConfigFile(libraryDir),
+		cachedHealth !== undefined && cachedHealth.items.length > 0
+			? Promise.resolve(cachedHealth)
+			: checkTomAudioToolHealth(),
+	]);
+
+	const store = new TomLibraryStore(config.storage.libraryDir);
+
+	const [instruments, songs, compositions, references, genres, practiceLogs] = await Promise.all([
+		store.listInstruments(),
+		store.listSongs(),
+		store.listCompositions(),
+		store.listReferences(),
+		store.listGenres(),
+		store.listPracticeLogs(),
+	]);
+
+	const latestWeeklyKey = [...practiceLogs]
+		.reverse()
+		.find((entry) => entry.weeklyKey !== undefined && entry.weeklyKey.trim().length > 0)?.weeklyKey;
+
+	return toMutableSnapshot({
+		config,
+		onboardingCompleted,
+		weeklyKey: latestWeeklyKey ?? DEFAULT_WEEKLY_KEY,
+		instruments,
+		songs,
+		compositions,
+		references,
+		genres,
+		practiceLogs,
+		toolHealth,
+	});
+}
+
+const StudioLocal = tomPlugin.local("studio-local", {
+	version: 1,
+	params: {},
+	members: {
+		snapshot: StudioSnapshotSchema,
+		saveConfig: method(TomConfigSchema, StudioSnapshotSchema),
+		saveInstrument: method(
+			obj({
+				id: str({ min: 0, max: 120 }),
+				name: str({ min: 1, max: 160 }),
+				family: InstrumentFamilySchema,
+				tuning: str({ max: 120 }),
+			}),
+			StudioSnapshotSchema,
+		),
+		createSong: method(CreateSongInputSchema, StudioSnapshotSchema),
+		createReference: method(CreateReferenceInputSchema, StudioSnapshotSchema),
+		createComposition: method(CreateCompositionInputSchema, StudioSnapshotSchema),
+		saveCompositionVersion: method(SaveCompositionVersionInputSchema, StudioSnapshotSchema),
+		addCompositionTake: method(AddCompositionTakeInputSchema, StudioSnapshotSchema),
+		addStudyQuestion: method(AddStudyQuestionInputSchema, StudioSnapshotSchema),
+		toggleStudyQuestion: method(ToggleStudyQuestionInputSchema, StudioSnapshotSchema),
+		scanObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianPreviewSchema),
+		importObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianImportSummarySchema),
+		runHealthCheck: method(obj({}), ToolHealthReportSchema),
+		refresh: method(obj({}), StudioSnapshotSchema),
+	},
+});
+
+export default defineFacet((host) => {
+	host.serve(StudioLocal, (_params, self) => {
+		let activeLibraryDir = getInitialLibraryDir();
+		let cachedHealth: ToolHealthReport | undefined;
+		const snapshot = self.writable<StudioSnapshot>(createInitialSnapshot(activeLibraryDir));
+
+		const reload = async (): Promise<StudioSnapshot> => {
+			const next = await loadStudioSnapshot(activeLibraryDir, cachedHealth);
+			cachedHealth = next.toolHealth;
+			snapshot.set(next);
+
+			return next;
+		};
+
+		const getStore = (): TomLibraryStore => new TomLibraryStore(snapshot.value.config.storage.libraryDir);
+
+		self.onLive(async () => {
+			await reload();
+		});
+
+		return {
+			snapshot: self.derive([snapshot], ([current]) => current),
+			saveConfig: async (nextConfig: TomConfig) => {
+				const saved = await saveTomConfig(nextConfig);
+				activeLibraryDir = saved.storage.libraryDir;
+
+				return reload();
+			},
+			saveInstrument: async ({ id, name, family, tuning }) => {
+				const store = getStore();
+				const now = new Date().toISOString();
+				const slug = id.trim().length > 0 ? sanitizeSlug(id) : sanitizeSlug(name);
+				const existing = await store.getInstrument(slug);
+				const defaultLayers = defaultLayersForFamily(family);
+
+				const instrument: Instrument = {
+					id: slug,
+					name: name.trim(),
+					family,
+					...(tuning.trim().length > 0 ? { tuning: tuning.trim() } : {}),
+					bindings: existing?.bindings ?? {},
+					defaultStageLayers: existing?.defaultStageLayers ?? defaultLayers,
+					createdAt: existing?.createdAt ?? now,
+					updatedAt: now,
+				};
+
+				await store.saveInstrument(instrument);
+
+				return reload();
+			},
+			createSong: async (input) => {
+				const store = getStore();
+				const now = new Date().toISOString();
+				const id = sanitizeSlug(`${input.title}-${input.artist}`);
+
+				const song: Song = {
+					id,
+					title: input.title.trim(),
+					artist: input.artist.trim(),
+					instrumentIds:
+						input.instrumentId !== undefined && input.instrumentId.length > 0 ? [input.instrumentId] : [],
+					genreIds: input.genreId !== undefined && input.genreId.length > 0 ? [input.genreId] : [],
+					state: input.state,
+					key: input.key.trim(),
+					...(input.bpmCurrent !== undefined ? { bpmCurrent: input.bpmCurrent } : {}),
+					...(input.bpmTarget !== undefined ? { bpmTarget: input.bpmTarget } : {}),
+					bpmHistory: input.bpmCurrent !== undefined ? [{ date: now, bpm: input.bpmCurrent }] : [],
+					...(input.sourceUrl !== undefined && input.sourceUrl.trim().length > 0
+						? { sourceUrl: input.sourceUrl.trim() }
+						: {}),
+					sections: [],
+					focusClips: [],
+					verifiedBars: [],
+					...(input.notes !== undefined && input.notes.trim().length > 0 ? { notes: input.notes.trim() } : {}),
+					lastPracticedAt: now,
+					createdAt: now,
+					updatedAt: now,
+				};
+
+				await store.saveSong(song);
+
+				return reload();
+			},
+			createReference: async (input) => {
+				const store = getStore();
+				const now = new Date().toISOString();
+				const id = sanitizeSlug(`${input.title}-${input.artist}`);
+
+				const reference: Reference = {
+					id,
+					title: input.title.trim(),
+					artist: input.artist.trim(),
+					purpose: input.purpose,
+					genreIds: input.genreId !== undefined && input.genreId.length > 0 ? [input.genreId] : [],
+					...(input.sourceUrl !== undefined && input.sourceUrl.trim().length > 0
+						? { sourceUrl: input.sourceUrl.trim() }
+						: {}),
+					...(input.notes !== undefined && input.notes.trim().length > 0 ? { notes: input.notes.trim() } : {}),
+					createdAt: now,
+					updatedAt: now,
+				};
+
+				await store.saveReference(reference);
+
+				return reload();
+			},
+			createComposition: async (input) => {
+				const store = getStore();
+				const now = new Date().toISOString();
+				const id = sanitizeSlug(input.title);
+
+				const composition: Composition = {
+					id,
+					title: input.title.trim(),
+					intention: input.intention.trim(),
+					instrumentIds: [...input.instrumentIds],
+					key: input.key.trim(),
+					meter: input.meter.trim(),
+					bpm: input.bpm,
+					originalVersion: {
+						version: 1,
+						createdAt: now,
+						authorship: { author: "human", source: "human-written" },
+						lyrics: input.lyrics,
+						lyricsFile: "lyrics-v1.md",
+						...(input.chordNotes !== undefined ? { chordNotes: input.chordNotes } : {}),
+					},
+					versions: [],
+					takes: [],
+					mixBounces: [],
+					studyQuestions: [],
+					createdAt: now,
+					updatedAt: now,
+				};
+
+				await store.saveComposition(composition);
+
+				return reload();
+			},
+			saveCompositionVersion: async (input) => {
+				const store = getStore();
+				const existing = await store.getComposition(input.compositionId);
+
+				if (existing === undefined) {
+					throw invalid("args", `Composition "${input.compositionId}" not found.`);
+				}
+
+				const now = new Date().toISOString();
+				const maxVersion = existing.versions.reduce((max, item) => Math.max(max, item.version), 1);
+				const nextVersion = maxVersion + 1;
+
+				const updated: Composition = {
+					...existing,
+					versions: [
+						...existing.versions,
+						{
+							version: nextVersion,
+							createdAt: now,
+							authorship: { author: "human", source: "human-written" },
+							lyrics: input.lyrics,
+							lyricsFile: `lyrics-v${String(nextVersion)}.md`,
+							...(input.chordNotes !== undefined ? { chordNotes: input.chordNotes } : {}),
+							...(input.melodyNotes !== undefined ? { melodyNotes: input.melodyNotes } : {}),
+							...(input.notes !== undefined ? { notes: input.notes } : {}),
+						},
+					],
+					updatedAt: now,
+				};
+
+				await store.saveComposition(updated);
+
+				return reload();
+			},
+			addCompositionTake: async (input) => {
+				const store = getStore();
+				const existing = await store.getComposition(input.compositionId);
+
+				if (existing === undefined) {
+					throw invalid("args", `Composition "${input.compositionId}" not found.`);
+				}
+
+				const now = new Date().toISOString();
+				const takeNum = existing.takes.length + 1;
+				const recordingsDir = snapshot.value.config.storage.recordingsDir;
+				const cleanFile = input.fileName.trim().replace(/^[/\\]+/u, "");
+
+				const updated: Composition = {
+					...existing,
+					takes: [
+						...existing.takes,
+						{
+							id: `take-${String(takeNum).padStart(2, "0")}-${String(Date.now())}`,
+							recordedAt: now,
+							recordingPath: `${recordingsDir}/${existing.id}/${cleanFile}`,
+							...(input.durationSec !== undefined ? { durationSec: input.durationSec } : {}),
+							...(input.notes !== undefined && input.notes.trim().length > 0
+								? { notes: input.notes.trim() }
+								: {}),
+						},
+					],
+					updatedAt: now,
+				};
+
+				await store.saveComposition(updated);
+
+				return reload();
+			},
+			addStudyQuestion: async (input) => {
+				const store = getStore();
+				const existing = await store.getComposition(input.compositionId);
+
+				if (existing === undefined) {
+					throw invalid("args", `Composition "${input.compositionId}" not found.`);
+				}
+
+				const now = new Date().toISOString();
+
+				const updated: Composition = {
+					...existing,
+					studyQuestions: [
+						...existing.studyQuestions,
+						{
+							id: `sq-${String(Date.now())}`,
+							question: input.question.trim(),
+							resolved: false,
+							createdAt: now,
+						},
+					],
+					updatedAt: now,
+				};
+
+				await store.saveComposition(updated);
+
+				return reload();
+			},
+			toggleStudyQuestion: async (input) => {
+				const store = getStore();
+				const existing = await store.getComposition(input.compositionId);
+
+				if (existing === undefined) {
+					throw invalid("args", `Composition "${input.compositionId}" not found.`);
+				}
+
+				const now = new Date().toISOString();
+
+				const updated: Composition = {
+					...existing,
+					studyQuestions: existing.studyQuestions.map((sq) =>
+						sq.id === input.questionId ? { ...sq, resolved: !sq.resolved } : sq,
+					),
+					updatedAt: now,
+				};
+
+				await store.saveComposition(updated);
+
+				return reload();
+			},
+			scanObsidian: async ({ vaultDir }) => {
+				const preview = await scanObsidianVault(vaultDir);
+
+				const chordGridBlocks = [
+					...preview.songs,
+					...preview.compositions,
+					...preview.references,
+					...preview.rhythmPatterns,
+				].reduce((sum, item) => sum + item.chordGrids.length, 0);
+
+				const totalFiles =
+					preview.counts.songs +
+					preview.counts.compositions +
+					preview.counts.references +
+					preview.counts.rhythmPatterns +
+					preview.counts.skippedFiles;
+
+				return {
+					vaultDir: preview.vaultDir,
+					counts: {
+						totalFiles,
+						songs: preview.counts.songs,
+						compositions: preview.counts.compositions,
+						references: preview.counts.references,
+						drills: 0,
+						motifs: 0,
+						skills: 0,
+						genres: preview.counts.genres,
+						rhythmPatterns: preview.counts.rhythmPatterns,
+						chordGridBlocks,
+					},
+					genreNames: preview.genres.map((genre) => genre.name),
+					warningsCount: preview.warnings.length,
+					warningSamples: preview.warnings
+						.slice(0, 10)
+						.map((warning) => `${warning.relativePath}: ${warning.message}`),
+				};
+			},
+			importObsidian: async ({ vaultDir }) => {
+				const store = getStore();
+				const result = await importObsidianVault(vaultDir, store);
+				const nextSnapshot = await reload();
+
+				return {
+					vaultDir: result.preview.vaultDir,
+					createdTotal: result.totalCreated,
+					updatedTotal: result.totalUpdated,
+					warningsCount: result.warnings.length,
+					snapshot: nextSnapshot,
+				};
+			},
+			runHealthCheck: async () => {
+				cachedHealth = await checkTomAudioToolHealth();
+				snapshot.set({ ...snapshot.value, toolHealth: cachedHealth });
+
+				return cachedHealth;
+			},
+			refresh: async () => reload(),
+		};
+	});
+
+	host.serve(
+		TomStudio,
+		(_params, _principal, _admitted, self) => {
+			const local = self.get(StudioLocal, {});
+
+			return {
+				snapshot: self.derive([local.snapshot], ([current]) => current),
+				saveConfig: async (config, ctx) => local.saveConfig(config, ctx),
+				saveInstrument: async ({ id, name, family, tuning }, ctx) =>
+					local.saveInstrument({ id: id ?? "", name, family, tuning: tuning ?? "" }, ctx),
+				createSong: async (input, ctx) => local.createSong(input, ctx),
+				createReference: async (input, ctx) => local.createReference(input, ctx),
+				createComposition: async (input, ctx) => local.createComposition(input, ctx),
+				saveCompositionVersion: async (input, ctx) => local.saveCompositionVersion(input, ctx),
+				addCompositionTake: async (input, ctx) => local.addCompositionTake(input, ctx),
+				addStudyQuestion: async (input, ctx) => local.addStudyQuestion(input, ctx),
+				toggleStudyQuestion: async (input, ctx) => local.toggleStudyQuestion(input, ctx),
+				scanObsidian: async (input, ctx) => local.scanObsidian(input, ctx),
+				importObsidian: async (input, ctx) => local.importObsidian(input, ctx),
+				runHealthCheck: async (input, ctx) => local.runHealthCheck(input, ctx),
+				refresh: async (input, ctx) => local.refresh(input, ctx),
+			};
+		},
+		{
+			admit: (_params, principal) => {
+				if (principal.kind === "person") {
+					return constant(allow({ person: principal.person }));
+				}
+
+				return constant(
+					principal.kind === "worker" ? allow({}) : deny("Tom Studio is for people and their agents."),
+				);
+			},
+		},
+	);
 });
