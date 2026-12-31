@@ -35,6 +35,7 @@ import {
 	VerifySkillAsTeacherInputSchema,
 } from "./contract.ts";
 import { tomPlugin } from "./plugin.ts";
+import { serveTomChat } from "./src/chat/server.ts";
 import {
 	addPinnedCommentToThread,
 	assignPracticeItemInThread,
@@ -76,7 +77,7 @@ import {
 	SkillTransitionError,
 	type WeeklyRoutineSummary,
 } from "./src/learnharness/index.ts";
-import { LearnerStore, StudyStore } from "./src/library/index.ts";
+import { LearnerStore, StudyStore, TopicStore } from "./src/library/index.ts";
 import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
 import { checkTomAudioToolHealth } from "./src/server/tool-health.ts";
 import { resolveInsideDir, sanitizeSlug, TomLibraryStore } from "./src/store/index.ts";
@@ -130,6 +131,7 @@ function createInitialSnapshot(libraryDir: string): StudioSnapshot {
 		practiceLogs: [],
 		mixReports: [],
 		collabThreads: [],
+		topics: [],
 		toolHealth: emptyHealthReport(),
 	};
 }
@@ -159,6 +161,7 @@ function toMutableSnapshot(value: {
 	readonly practiceLogs: readonly unknown[];
 	readonly mixReports: readonly MixReport[];
 	readonly collabThreads: readonly CollabThread[];
+	readonly topics: StudioSnapshot["topics"];
 	readonly toolHealth: ToolHealthReport;
 }): StudioSnapshot {
 	return structuredClone(value) as StudioSnapshot;
@@ -182,17 +185,27 @@ async function loadStudioSnapshot(
 
 	await new StudyStore(config.storage.libraryDir).reconcileExternalEdits();
 
-	const [instruments, songs, compositions, references, learnerSkills, practiceLogs, mixReports, storedCollabThreads] =
-		await Promise.all([
-			store.listInstruments(),
-			store.listSongs(),
-			store.listCompositions(),
-			store.listReferences(),
-			learnerStore.readSkills(),
-			store.listPracticeLogs(),
-			store.listMixReports(),
-			collabStore.listThreads(),
-		]);
+	const [
+		instruments,
+		songs,
+		compositions,
+		references,
+		learnerSkills,
+		practiceLogs,
+		mixReports,
+		storedCollabThreads,
+		topics,
+	] = await Promise.all([
+		store.listInstruments(),
+		store.listSongs(),
+		store.listCompositions(),
+		store.listReferences(),
+		learnerStore.readSkills(),
+		store.listPracticeLogs(),
+		store.listMixReports(),
+		collabStore.listThreads(),
+		new TopicStore(config.storage.libraryDir).listTopics(),
+	]);
 
 	const skills = recomputeSkillStatuses(learnerSkills.skills);
 	const collabThreads = storedCollabThreads;
@@ -211,6 +224,7 @@ async function loadStudioSnapshot(
 		practiceLogs,
 		mixReports,
 		collabThreads,
+		topics: topics.map(({ id, title, studyIds }) => ({ id, title, studyCount: studyIds.length })),
 		toolHealth,
 	});
 }
@@ -263,6 +277,8 @@ const StudioLocal = tomPlugin.local("studio-local", {
 });
 
 export default defineFacet((host) => {
+	serveTomChat(host, async () => (await loadTomConfig(getInitialLibraryDir())).storage.libraryDir);
+
 	thingServer(host, MusicSessionKind, {
 		values: [MusicSessionValue],
 		making: async ({ thing, input }, ctx) => {

@@ -80,7 +80,9 @@ describe("tom.app full-page shell & Phase 1 views", { skip: BROWSER_SKIP }, () =
 		}
 	});
 
-	it("runs 4-step Guided Onboarding with Papel Pólen light tokens, Roseta & Onda logo, and read-only Obsidian import", async () => {
+	it("opens on the empty Ask Tom home, then runs 4-step Guided Setup with Papel Pólen light tokens, Roseta & Onda logo, and read-only Obsidian import", async () => {
+		await page.browser.wait(`document.querySelector('[data-tom-home-empty="true"]') !== null`);
+		await page.browser.click('[data-tom-start="obsidian"]');
 		await page.browser.wait(`document.querySelector('[data-tom-view="onboarding"]') !== null`);
 
 		const logoPresent = await page.browser.evaluate<boolean>(

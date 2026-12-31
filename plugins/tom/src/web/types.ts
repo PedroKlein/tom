@@ -28,6 +28,7 @@ import type { TomViewId } from "./route.ts";
 
 export interface StudioActions {
 	readonly navigate: (view: TomViewId) => void;
+	readonly openTopic: (topicId: string) => void;
 	readonly openStage?: (stage?: StageKind, songId?: string | null) => void;
 	readonly openRhythmLab?: (grooveId?: string) => void;
 	readonly openGenreLens?: (genreId?: string) => void;

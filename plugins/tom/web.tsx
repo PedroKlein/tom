@@ -47,6 +47,9 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 			navigate: (view) => {
 				route.go(view);
 			},
+			openTopic: (topicId) => {
+				route.go("topic", [topicId]);
+			},
 			saveConfig: async (config) => plain.saveConfig(config, BACKGROUND_CONTEXT),
 			saveInstrument: async (input) => plain.saveInstrument(input, BACKGROUND_CONTEXT),
 			createSong: async (input) => plain.createSong(input, BACKGROUND_CONTEXT),
@@ -109,9 +112,11 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 	}
 
 	const snapshot = hold.held.data.snapshot;
-	const activeView: TomViewId = route.value ?? (snapshot.onboardingCompleted ? "home" : "onboarding");
+	const topicId = route.value === "topic" ? route.inner[0] : undefined;
+	const topic = snapshot.topics.find(({ id }) => id === topicId);
+	const activeView: TomViewId = route.value === "topic" && topic === undefined ? "home" : (route.value ?? "home");
 
-	return <TomShell snapshot={snapshot} activeView={activeView} actions={actions} />;
+	return <TomShell snapshot={snapshot} activeView={activeView} actions={actions} topic={topic} />;
 }
 
 const OpenTom: Command = {
