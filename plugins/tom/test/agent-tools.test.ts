@@ -513,6 +513,15 @@ describe("Tom agent tools in a Music Session", () => {
 		});
 
 		assert.equal(refused.isError, true);
-		assert.match(refused.text, /continued in its topic session/);
+		assert.match(refused.text, /continues in its own session/);
+
+		const another = await callTool(STUDY_TOOL_NAMES.createTopic, {
+			title: "Samba de roda on nylon guitar",
+			request: "And samba de roda next",
+			instrumentIds: ["nylon"],
+		});
+
+		assert.equal(another.isError, false, another.text);
+		assert.match(another.text, /"continued":true/);
 	});
 });
