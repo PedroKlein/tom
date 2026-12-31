@@ -1,4 +1,4 @@
-import type { EarDrill, EarDrillAttempt } from "../domain/index.ts";
+import type { EarDrillAttempt } from "../domain/index.ts";
 import {
 	formatChord,
 	formatNote,
@@ -78,23 +78,6 @@ export interface EarAnswerResult {
 export interface EarPlaybackResult {
 	readonly played: boolean;
 	readonly reason?: "audio-unavailable" | "playback-error";
-}
-
-export type ByEarSnippetStatus = "draft" | "verifying" | "held";
-
-export interface ByEarSnippet {
-	readonly id: string;
-	readonly title: string;
-	readonly instrumentLabel: string;
-	readonly key: string;
-	readonly snippetBars: number;
-	readonly barRangeLabel?: string;
-	readonly status: ByEarSnippetStatus;
-	readonly verifiedPercent: number;
-	readonly sourceUrl?: string;
-	readonly notes?: string;
-	readonly createdAt: string;
-	readonly updatedAt: string;
 }
 
 const LETTER_TO_SEMITONE: Readonly<Record<PitchLetter, number>> = {
@@ -656,86 +639,4 @@ export function playEarPromptAudio(prompt: EarPrompt, options?: { readonly eqFla
 	} catch {
 		return { played: false, reason: "playback-error" };
 	}
-}
-
-export function snippetToEarDrill(snippet: ByEarSnippet): EarDrill {
-	const score =
-		snippet.status === "held"
-			? snippet.snippetBars
-			: Math.round((snippet.verifiedPercent / 100) * snippet.snippetBars);
-
-	return {
-		id: snippet.id,
-		title: snippet.title,
-		kind: "by-ear-snippet",
-		key: snippet.key,
-		...(snippet.sourceUrl !== undefined ? { sourceUrl: snippet.sourceUrl } : {}),
-		snippetBars: snippet.snippetBars,
-		history: [
-			{
-				date: snippet.updatedAt,
-				score: Math.max(0, Math.min(snippet.snippetBars, score)),
-				total: snippet.snippetBars,
-				...(snippet.notes !== undefined ? { notes: snippet.notes } : {}),
-			},
-		],
-		...(snippet.notes !== undefined ? { notes: snippet.notes } : {}),
-		createdAt: snippet.createdAt,
-		updatedAt: snippet.updatedAt,
-	};
-}
-
-export function markSnippetHeld(snippet: ByEarSnippet, nowIso?: string): ByEarSnippet {
-	return {
-		...snippet,
-		status: "held",
-		verifiedPercent: 100,
-		updatedAt: nowIso ?? new Date().toISOString(),
-	};
-}
-
-export function createDefaultByEarSnippets(): readonly ByEarSnippet[] {
-	const now = "2026-06-01T10:00:00.000Z";
-
-	return [
-		{
-			id: "chega-de-saudade-bridge-4bar",
-			title: "Chega de Saudade — Bridge turnaround",
-			instrumentLabel: "Guitar",
-			key: "D",
-			snippetBars: 4,
-			barRangeLabel: "Bars 13–16",
-			status: "verifying",
-			verifiedPercent: 80,
-			notes: "Figured by ear · 80% verified",
-			createdAt: now,
-			updatedAt: now,
-		},
-		{
-			id: "waltz-for-debby-intro-4bar",
-			title: "Waltz for Debby — Intro 4 bars",
-			instrumentLabel: "Piano",
-			key: "F",
-			snippetBars: 4,
-			barRangeLabel: "Bars 1–4",
-			status: "draft",
-			verifiedPercent: 25,
-			notes: "F major descending bass · Draft",
-			createdAt: now,
-			updatedAt: now,
-		},
-		{
-			id: "aguas-de-marco-syncopation-4bar",
-			title: "Águas de Março — Vocal syncopation 0:38",
-			instrumentLabel: "Voice",
-			key: "Bb",
-			snippetBars: 4,
-			barRangeLabel: "0:38 (4 bars)",
-			status: "held",
-			verifiedPercent: 100,
-			notes: "Rhythmic dictation held",
-			createdAt: now,
-			updatedAt: now,
-		},
-	];
 }

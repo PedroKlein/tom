@@ -180,3 +180,21 @@ export function mergeNotationLayers(mode: NotationMode, overrides?: Partial<Nota
 		lyrics: overrides.lyrics ?? base.lyrics,
 	};
 }
+
+export interface ScoreNote {
+	readonly midi: number;
+	readonly string?: number;
+	readonly fret?: number;
+}
+
+export interface ScoreNoteEvent {
+	readonly timeSec: number;
+	readonly durationSec: number;
+	readonly notes: readonly ScoreNote[];
+}
+
+export interface ScoreNoteEvents {
+	readonly tempo: number;
+	readonly stringCount: number;
+	readonly events: readonly ScoreNoteEvent[];
+}

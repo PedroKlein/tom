@@ -40,6 +40,7 @@ export interface ScoreCanvasProps {
 	readonly theme?: ScoreTheme;
 	readonly width?: number;
 	readonly heading?: string;
+	readonly compact?: boolean;
 	readonly onBarJump?: (target: BarBeatTarget) => void;
 	readonly onLoopSelect?: (selection: BarLoopSelection) => void;
 }
@@ -118,6 +119,7 @@ export function ScoreCanvas({
 	theme = "light",
 	width = 760,
 	heading,
+	compact = false,
 	onBarJump,
 	onLoopSelect,
 }: ScoreCanvasProps): JSX.Element {
@@ -307,33 +309,36 @@ export function ScoreCanvas({
 			data-tom-score-canvas="true"
 			data-tom-score-format={format}
 			data-tom-score-mode={mode}
+			data-compact={compact ? "true" : undefined}
 			onPointerUp={() => {
 				finishInteraction();
 			}}
 		>
-			<div className="tom-score-head">
-				<div className="tom-score-title">
-					<strong>{heading ?? "Shared Sheet Music + Tab Engine"}</strong>
-					<span>Click any bar to jump · Drag across bars to loop</span>
-				</div>
+			{compact ? null : (
+				<div className="tom-score-head">
+					<div className="tom-score-title">
+						<strong>{heading ?? "Shared Sheet Music + Tab Engine"}</strong>
+						<span>Click any bar to jump · Drag across bars to loop</span>
+					</div>
 
-				<div className="tom-layer-bar" data-tom-layer-toolbar="true">
-					{LAYER_CONTROLS.map(([key, label]) => (
-						<button
-							key={key}
-							type="button"
-							className="tom-layer-btn"
-							data-tom-layer-toggle={key}
-							aria-pressed={activeLayers[key]}
-							onClick={() => {
-								handleToggleLayer(key);
-							}}
-						>
-							{label}: {activeLayers[key] ? "ON" : "OFF"}
-						</button>
-					))}
+					<div className="tom-layer-bar" data-tom-layer-toolbar="true">
+						{LAYER_CONTROLS.map(([key, label]) => (
+							<button
+								key={key}
+								type="button"
+								className="tom-layer-btn"
+								data-tom-layer-toggle={key}
+								aria-pressed={activeLayers[key]}
+								onClick={() => {
+									handleToggleLayer(key);
+								}}
+							>
+								{label}: {activeLayers[key] ? "ON" : "OFF"}
+							</button>
+						))}
+					</div>
 				</div>
-			</div>
+			)}
 
 			{activeFocusRange !== null ? (
 				<div className="tom-focus-bracket" data-tom-focus-bracket="true">

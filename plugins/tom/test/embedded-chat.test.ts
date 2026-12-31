@@ -225,6 +225,12 @@ describe("Tom's chat embedded in tom.app", { skip: BROWSER_SKIP }, () => {
 		await page.browser.screenshot("/tmp/pi-roam-shots/tom-chat-home.png");
 
 		await page.browser.click('[data-tom-nav-topic="partido-alto"]');
+
+		await page.browser.wait(
+			`document.querySelector('[data-tom-view="topic-study"][data-tom-topic="partido-alto"]') !== null`,
+		);
+
+		await page.browser.click('[data-tom-ask-topic="partido-alto"]');
 		await page.browser.wait(`document.querySelector('[data-tom-view="topic"] ${CHAT}') !== null`);
 		await page.browser.wait(`document.querySelector('${EDITOR}') !== null`);
 

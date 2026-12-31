@@ -20,7 +20,7 @@ import { MusicSessionKind, TomApp, TomStudio } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tomPlugin } from "./plugin.ts";
 import { TomTile } from "./src/web/HomeTile.tsx";
-import { type TomViewId, tomRoute } from "./src/web/route.ts";
+import { TOPIC_CHAT, type TomViewId, tomRoute } from "./src/web/route.ts";
 import {
 	registerCoverPipelineToolCard,
 	registerMusicComposerParts,
@@ -51,6 +51,12 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 			openTopic: (topicId) => {
 				route.go("topic", [topicId]);
 			},
+			openTopicChat: (topicId) => {
+				route.go("topic", [topicId, TOPIC_CHAT]);
+			},
+			readTopicSpace: async (topic) => plain.readTopicSpace({ topic }, BACKGROUND_CONTEXT),
+			readLibraryIndex: async () => plain.readLibraryIndex({}, BACKGROUND_CONTEXT),
+			answerStudyCheck: async (input) => plain.answerStudyCheck(input, BACKGROUND_CONTEXT),
 			saveConfig: async (config) => plain.saveConfig(config, BACKGROUND_CONTEXT),
 			saveInstrument: async (input) => plain.saveInstrument(input, BACKGROUND_CONTEXT),
 			createSong: async (input) => plain.createSong(input, BACKGROUND_CONTEXT),
@@ -71,17 +77,6 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 			recordPracticeLog: async (input) =>
 				plain.recordPracticeLog({ ...input, blocks: [...input.blocks] }, BACKGROUND_CONTEXT),
 			updateSkillStatus: async (input) => plain.updateSkillStatus(input, BACKGROUND_CONTEXT),
-			submitLevelProbe: async (input) =>
-				plain.submitLevelProbe(
-					{
-						...input,
-						responses: input.responses.map(({ selectedNotes, ...rest }) => ({
-							...rest,
-							...(selectedNotes !== undefined ? { selectedNotes: [...selectedNotes] } : {}),
-						})),
-					},
-					BACKGROUND_CONTEXT,
-				),
 			addPinnedComment: async (input) => plain.addPinnedComment(input, BACKGROUND_CONTEXT),
 			proposeTabEdit: async (input) => plain.proposeTabEdit(input, BACKGROUND_CONTEXT),
 			resolveTabEdit: async (input) => plain.resolveTabEdit(input, BACKGROUND_CONTEXT),
@@ -123,7 +118,15 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 	const topic = snapshot.topics.find(({ id }) => id === topicId);
 	const activeView: TomViewId = route.value === "topic" && topic === undefined ? "home" : (route.value ?? "home");
 
-	return <TomShell snapshot={snapshot} activeView={activeView} actions={actions} topic={topic} />;
+	return (
+		<TomShell
+			snapshot={snapshot}
+			activeView={activeView}
+			actions={actions}
+			topic={topic}
+			topicMode={route.inner[1] === TOPIC_CHAT ? "chat" : "study"}
+		/>
+	);
 }
 
 const OpenTom: Command = {

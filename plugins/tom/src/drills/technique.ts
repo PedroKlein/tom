@@ -1,4 +1,4 @@
-import type { Drill, DrillRepEntry, TempoLadderConfig } from "../domain/index.ts";
+import type { DrillRepEntry, TempoLadderConfig } from "../domain/index.ts";
 import { formatNote, type MusicI18nPreferences, parseNote } from "../i18n/index.ts";
 
 export const KEY_CYCLE_MODES = ["circle-of-fifths", "circle-of-fourths", "chromatic", "random"] as const;
@@ -421,36 +421,4 @@ export function getTempoLadderSteps(state: TempoLadderState): readonly TempoLadd
 	});
 
 	return steps;
-}
-
-export function createDefaultTechniqueDrill(): Drill {
-	const baseDate = "2026-06-01T10:00:00.000Z";
-	const historyBpms = [76, 80, 84, 84, 88, 92, 92];
-
-	const repHistory: DrillRepEntry[] = historyBpms.map((bpm, idx) => ({
-		date: `2026-05-${String(25 + idx).padStart(2, "0")}T10:00:00.000Z`,
-		key: idx < 4 ? "G" : "D",
-		bpm,
-		reps: 5,
-		clean: true,
-	}));
-
-	return {
-		id: "giuliani-op1-pima",
-		title: "Giuliani Op. 1 (p-i-m-a)",
-		category: "etude",
-		instrumentIds: ["nylon-guitar"],
-		cycle12Keys: true,
-		completedKeys: ["C", "G", "Bb", "F"],
-		tempoLadder: {
-			startBpm: 76,
-			targetBpm: 108,
-			stepBpm: 8,
-			repsPerStep: 5,
-		},
-		repHistory,
-		notes: "Keep right-hand thumb relaxed and plant i-m-a cleanly between arpeggio shifts.",
-		createdAt: baseDate,
-		updatedAt: baseDate,
-	};
 }

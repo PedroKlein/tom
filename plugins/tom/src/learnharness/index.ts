@@ -1,27 +1,4 @@
 export {
-	CURATED_GENRE_LENSES,
-	type CuratedGenreLens,
-	createStarterGenres,
-	type GenreBatidaBeat,
-	type GenreHarmonyChordStep,
-	type GenreHarmonyTemplateSpec,
-	type ResolvedGenreHarmonyStep,
-	type ResolvedGenreHarmonyTemplate,
-	type ResolvedGenreLens,
-	resolveGenreLens,
-} from "./genre-lens.ts";
-export {
-	applyProbeSubmission,
-	evaluateProbeResponse,
-	LEVEL_PROBE_ITEMS,
-	type LevelProbeAudioChord,
-	type LevelProbeChoice,
-	type LevelProbeEvaluation,
-	type LevelProbeItem,
-	type LevelProbeResponse,
-	type LevelProbeSubmissionOutcome,
-} from "./level-probe.ts";
-export {
 	type BuildPracticeLogInput,
 	buildDailyPracticePlan,
 	buildPracticeLogEntry,
@@ -42,7 +19,6 @@ export {
 export {
 	applySkillTransition,
 	computeMinimalDependencyTree,
-	createStarterSkills,
 	layoutSkillsGraph,
 	type MinimalDependencyTree,
 	recomputeSkillStatuses,

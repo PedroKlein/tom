@@ -38,7 +38,6 @@ export interface RhythmLabViewProps {
 	readonly initialGrooveId?: string;
 	readonly initialTakeCurve?: readonly TakeOffsetPoint[];
 	readonly initialMode?: MetronomeMode;
-	readonly onOpenGenreLens?: (genreId: string) => void;
 	readonly nowMs?: () => number;
 }
 
@@ -700,22 +699,6 @@ export function RhythmLabView(props: RhythmLabViewProps): JSX.Element {
 				</div>
 
 				<div className="tom-rl-toolbar-group">
-					{props.onOpenGenreLens !== undefined && grid.genreIds[0] !== undefined ? (
-						<button
-							type="button"
-							className="tom-btn small"
-							onClick={() => {
-								const primaryGenre = grid.genreIds[0];
-
-								if (primaryGenre !== undefined) {
-									props.onOpenGenreLens?.(primaryGenre);
-								}
-							}}
-						>
-							Genre lens
-						</button>
-					) : null}
-
 					<button
 						type="button"
 						className="tom-btn main small"

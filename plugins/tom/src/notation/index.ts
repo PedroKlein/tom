@@ -3,6 +3,7 @@ export {
 	hitTestBarBeat,
 	loadAlphaTabScore,
 	renderScoreSvg,
+	scoreNoteEvents,
 } from "./engine.ts";
 export {
 	barBeatToTimeSec,
@@ -27,5 +28,8 @@ export {
 	type RenderedScore,
 	type RenderedScoreChunk,
 	type RenderScoreOptions,
+	type ScoreNote,
+	type ScoreNoteEvent,
+	type ScoreNoteEvents,
 	type ScoreTheme,
 } from "./types.ts";

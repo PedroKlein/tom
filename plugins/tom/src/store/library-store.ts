@@ -37,6 +37,8 @@ export const LIBRARY_COLLECTIONS = ["songs", "compositions", "instruments", "ref
 
 export type LibraryCollection = (typeof LIBRARY_COLLECTIONS)[number];
 
+type VisualCollection = LibraryCollection | "studies";
+
 export interface SongFilter {
 	readonly state?: SongState;
 	readonly genreId?: string;
@@ -101,7 +103,7 @@ export class TomLibraryStore {
 		this.rootDir = expandHomePath(libraryDir, options?.homeDir);
 	}
 
-	private itemDir(collection: LibraryCollection, id: string): string {
+	private itemDir(collection: VisualCollection, id: string): string {
 		const safeId = assertSafeSegment(id, `${collection}.id`);
 
 		return resolveInsideDir(this.rootDir, collection, safeId);
@@ -474,7 +476,7 @@ export class TomLibraryStore {
 		await this.deleteEntity("mix-reports", id);
 	}
 
-	async saveVisual(collection: LibraryCollection, itemId: string, visualId: string, html: string): Promise<string> {
+	async saveVisual(collection: VisualCollection, itemId: string, visualId: string, html: string): Promise<string> {
 		const safeVisualId = assertSafeSegment(visualId, "visualId");
 		const filePath = resolveInsideDir(this.itemDir(collection, itemId), "visuals", `${safeVisualId}.html`);
 
@@ -483,14 +485,14 @@ export class TomLibraryStore {
 		return filePath;
 	}
 
-	async readVisual(collection: LibraryCollection, itemId: string, visualId: string): Promise<string | undefined> {
+	async readVisual(collection: VisualCollection, itemId: string, visualId: string): Promise<string | undefined> {
 		const safeVisualId = assertSafeSegment(visualId, "visualId");
 		const filePath = resolveInsideDir(this.itemDir(collection, itemId), "visuals", `${safeVisualId}.html`);
 
 		return readTextIfExists(filePath);
 	}
 
-	async listVisuals(collection: LibraryCollection, itemId: string): Promise<string[]> {
+	async listVisuals(collection: VisualCollection, itemId: string): Promise<string[]> {
 		const visualsDir = resolveInsideDir(this.itemDir(collection, itemId), "visuals");
 
 		try {
@@ -509,7 +511,7 @@ export class TomLibraryStore {
 		}
 	}
 
-	async deleteVisual(collection: LibraryCollection, itemId: string, visualId: string): Promise<void> {
+	async deleteVisual(collection: VisualCollection, itemId: string, visualId: string): Promise<void> {
 		const safeVisualId = assertSafeSegment(visualId, "visualId");
 		const filePath = resolveInsideDir(this.itemDir(collection, itemId), "visuals", `${safeVisualId}.html`);
 

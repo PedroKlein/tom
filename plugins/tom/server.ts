@@ -36,7 +36,6 @@ import {
 	ShareBandBundleInputSchema,
 	type StudioSnapshot,
 	StudioSnapshotSchema,
-	SubmitLevelProbeInputSchema,
 	ToggleStudyQuestionInputSchema,
 	TomConfigSchema,
 	TomStudio,
@@ -79,10 +78,8 @@ import {
 } from "./src/domain/index.ts";
 import { importObsidianVault, scanObsidianVault } from "./src/importer/index.ts";
 import {
-	applyProbeSubmission,
 	applySkillTransition,
 	buildWeeklyRoutineSummary,
-	createStarterSkills,
 	recomputeSkillStatuses,
 	recordPracticeSession,
 	SkillTransitionError,
@@ -92,6 +89,7 @@ import { LearnerStore, type LearnerUpdate, type StudyItem, StudyStore, TopicStor
 import { initialLibraryDir, serveActiveLibrary, TomActiveLibrary } from "./src/server/active-library.ts";
 import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
 import { studyRpc } from "./src/server/study-rpc.ts";
+import { studySpaceRpc } from "./src/server/study-space.ts";
 import { checkTomAudioToolHealth } from "./src/server/tool-health.ts";
 import { resolveInsideDir, sanitizeSlug, TomLibraryStore } from "./src/store/index.ts";
 
@@ -289,7 +287,6 @@ const StudioLocal = tomPlugin.local("studio-local", {
 		linkMixStudy: method(LinkMixStudyInputSchema, StudioSnapshotSchema),
 		recordPracticeLog: method(RecordPracticeLogInputSchema, StudioSnapshotSchema),
 		updateSkillStatus: method(UpdateSkillStatusInputSchema, StudioSnapshotSchema),
-		submitLevelProbe: method(SubmitLevelProbeInputSchema, StudioSnapshotSchema),
 		addPinnedComment: method(AddPinnedCommentInputSchema, StudioSnapshotSchema),
 		proposeTabEdit: method(ProposeTabEditInputSchema, StudioSnapshotSchema),
 		resolveTabEdit: method(ResolveTabEditInputSchema, StudioSnapshotSchema),
@@ -748,40 +745,6 @@ export default defineFacet((host) => {
 
 				return reload();
 			},
-			submitLevelProbe: async (input) => {
-				const store = getStore();
-				const learner = getLearnerStore();
-				const { skills: existing, revision } = await learner.readSkills();
-				const base = existing.length > 0 ? existing : createStarterSkills();
-				const now = new Date().toISOString();
-				const outcome = applyProbeSubmission(base, input.responses, now);
-
-				await learner.saveSkills(outcome.skills, revision);
-
-				const instrumentId =
-					input.instrumentId !== undefined && input.instrumentId.trim().length > 0
-						? input.instrumentId.trim()
-						: (snapshot.value.instruments[0]?.id ?? "studio-general");
-
-				if (outcome.evaluations.length > 0) {
-					await recordPracticeSession(store, {
-						date: now,
-						instrumentId,
-						durationMin: Math.max(2, outcome.evaluations.length * 2),
-						blocks: outcome.evaluations.map((ev) => ({
-							kind: "skill",
-							itemId: ev.skillId,
-							label: `Level Probe: ${ev.skillId}`,
-							durationMin: 2,
-							checkPassed: ev.passed,
-							notes: ev.feedback,
-						})),
-						endedOnEnjoyablePiece: true,
-					});
-				}
-
-				return reload();
-			},
 			addPinnedComment: async (input) =>
 				runSerialized(async () => {
 					const collabStore = getCollabStore();
@@ -945,6 +908,7 @@ export default defineFacet((host) => {
 
 			return {
 				...study,
+				...studySpaceRpc(() => local.snapshot.value.config.storage.libraryDir),
 				snapshot: self.derive([local.snapshot], ([current]) => current),
 				saveConfig: async (config, ctx) => local.saveConfig(config, ctx),
 				saveInstrument: async ({ id, name, family, tuning }, ctx) =>
@@ -962,7 +926,6 @@ export default defineFacet((host) => {
 				linkMixStudy: async (input, ctx) => local.linkMixStudy(input, ctx),
 				recordPracticeLog: async (input, ctx) => personOnly(ctx, async () => local.recordPracticeLog(input, ctx)),
 				updateSkillStatus: async (input, ctx) => personOnly(ctx, async () => local.updateSkillStatus(input, ctx)),
-				submitLevelProbe: async (input, ctx) => personOnly(ctx, async () => local.submitLevelProbe(input, ctx)),
 				addPinnedComment: async (input, ctx) => local.addPinnedComment(input, ctx),
 				proposeTabEdit: async (input, ctx) => local.proposeTabEdit(input, ctx),
 				resolveTabEdit: async (input, ctx) => local.resolveTabEdit(input, ctx),

@@ -1,11 +1,8 @@
 export {
-	type ByEarSnippet,
-	type ByEarSnippetStatus,
 	buildKeyCadenceMidi,
 	CANONICAL_EQ_BANDS_HZ,
 	type CanonicalEqBandHz,
 	createChordQualityPrompt,
-	createDefaultByEarSnippets,
 	createEqFrequencyPrompt,
 	createFunctionalDegreePrompt,
 	createInitialEarStats,
@@ -23,16 +20,13 @@ export {
 	formatEqFrequencyHz,
 	gradeEarAnswer,
 	keyToRootMidi,
-	markSnippetHeld,
 	midiToFrequencyHz,
 	noteToSemitone,
 	playEarPromptAudio,
-	snippetToEarDrill,
 	toEarDrillAttempt,
 } from "./ear-training.ts";
 
 export {
-	createDefaultTechniqueDrill,
 	createTempoLadderState,
 	evaluateKeyCycle,
 	formatKeyLabel,
@@ -63,7 +57,6 @@ export {
 	type BackingLoopState,
 	computeSemitoneDelta,
 	createBackingLoopState,
-	createDefaultVocabularyMotifs,
 	markMotifKeyPracticed,
 	setBackingLoopKey,
 	type TransposedMotifView,

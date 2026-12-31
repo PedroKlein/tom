@@ -51,7 +51,7 @@ const STATE_KEYS = {
 	missing: "cardStateMissing",
 } as const;
 
-const KIND_KEYS: Readonly<Record<StudyItemData["kind"], string>> = {
+export const STUDY_KIND_KEYS: Readonly<Record<StudyItemData["kind"], string>> = {
 	genre: "cardKindGenre",
 	rhythm: "cardKindRhythm",
 	technique: "cardKindTechnique",
@@ -293,7 +293,7 @@ export function StudyProposalCard({
 				<div>
 					<span>{study.title}</span>
 					<div className="tom-s-card-meta">
-						<span>{tr.t("cardStudyKind", tr.t(KIND_KEYS[study.kind]))}</span>
+						<span>{tr.t("cardStudyKind", tr.t(STUDY_KIND_KEYS[study.kind]))}</span>
 						<span data-tom-study-creator={revision?.creator.kind ?? study.creator.kind}>
 							{tr.t(
 								(revision?.creator.kind ?? study.creator.kind) === "agent"

@@ -28,6 +28,7 @@ export interface TomVisualHostProps {
 	readonly pinStorage?: VisualPinStorage;
 	readonly onPin?: (input: PinVisualInput) => Promise<PinnedVisualSummary> | PinnedVisualSummary;
 	readonly onSdkCall?: (method: VisualSdkMethod, params: unknown) => void;
+	readonly bare?: boolean;
 }
 
 type PinState = "idle" | "saving" | "pinned" | "error";
@@ -81,6 +82,7 @@ export function TomVisualHost(props: TomVisualHostProps): JSX.Element {
 		pinStorage,
 		onPin,
 		onSdkCall,
+		bare = false,
 	} = props;
 
 	const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -169,6 +171,27 @@ export function TomVisualHost(props: TomVisualHostProps): JSX.Element {
 
 	const pinButtonLabel = pinLabelForState(pinState);
 
+	const frame = (
+		<iframe
+			ref={iframeRef}
+			title={title}
+			sandbox="allow-scripts"
+			srcDoc={srcDoc}
+			data-tom-visual-iframe="true"
+			style={{
+				width: "100%",
+				height: typeof height === "number" ? `${String(height)}px` : height,
+				border: "none",
+				display: "block",
+				background: "var(--tom-canvas)",
+			}}
+		/>
+	);
+
+	if (bare) {
+		return frame;
+	}
+
 	return (
 		<section className="tom-box" data-tom-visual-host="true" data-tom-visual-id={resolvedVisualId}>
 			<header className="tom-box-head">
@@ -202,20 +225,7 @@ export function TomVisualHost(props: TomVisualHostProps): JSX.Element {
 				) : null}
 			</header>
 
-			<iframe
-				ref={iframeRef}
-				title={title}
-				sandbox="allow-scripts"
-				srcDoc={srcDoc}
-				data-tom-visual-iframe="true"
-				style={{
-					width: "100%",
-					height: typeof height === "number" ? `${String(height)}px` : height,
-					border: "none",
-					display: "block",
-					background: "var(--tom-canvas)",
-				}}
-			/>
+			{frame}
 		</section>
 	);
 }
