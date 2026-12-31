@@ -13,14 +13,17 @@ import {
 	MixReportSchema,
 	ObsidianImportSummarySchema,
 	ObsidianPreviewSchema,
+	RecordPracticeLogInputSchema,
 	SaveCompositionVersionInputSchema,
 	type StudioSnapshot,
 	StudioSnapshotSchema,
+	SubmitLevelProbeInputSchema,
 	ToggleStudyQuestionInputSchema,
 	TomConfigSchema,
 	TomStudio,
 	type ToolHealthReport,
 	ToolHealthReportSchema,
+	UpdateSkillStatusInputSchema,
 } from "./contract.ts";
 import { tomPlugin } from "./plugin.ts";
 import {
@@ -31,13 +34,22 @@ import {
 	saveTomConfig,
 	type TomConfig,
 } from "./src/config/index.ts";
-import type { Composition, Instrument, MixReport, Reference, Song } from "./src/domain/index.ts";
+import type { Composition, Genre, Instrument, MixReport, Reference, Skill, Song } from "./src/domain/index.ts";
 import { importObsidianVault, scanObsidianVault } from "./src/importer/index.ts";
+import {
+	applyProbeSubmission,
+	applySkillTransition,
+	buildWeeklyRoutineSummary,
+	createStarterGenres,
+	createStarterSkills,
+	recomputeSkillStatuses,
+	recordPracticeSession,
+	SkillTransitionError,
+	type WeeklyRoutineSummary,
+} from "./src/learnharness/index.ts";
 import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
 import { checkTomAudioToolHealth } from "./src/server/tool-health.ts";
 import { resolveInsideDir, sanitizeSlug, TomLibraryStore } from "./src/store/index.ts";
-
-const DEFAULT_WEEKLY_KEY = "D / Bm";
 
 function getInitialLibraryDir(): string {
 	const envDir = process.env["TOM_LIBRARY_DIR"];
@@ -73,15 +85,21 @@ function emptyHealthReport(): ToolHealthReport {
 }
 
 function createInitialSnapshot(libraryDir: string): StudioSnapshot {
+	const starterSkills = createStarterSkills();
+	const starterGenres = createStarterGenres();
+	const weeklyPlan = buildWeeklyRoutineSummary({ songs: [], skills: starterSkills });
+
 	return {
 		config: createDefaultTomConfig({ storage: { libraryDir } }),
 		onboardingCompleted: false,
-		weeklyKey: DEFAULT_WEEKLY_KEY,
+		weeklyKey: weeklyPlan.weeklyKey.key,
+		weeklyPlan: structuredClone(weeklyPlan) as StudioSnapshot["weeklyPlan"],
 		instruments: [],
 		songs: [],
 		compositions: [],
 		references: [],
-		genres: [],
+		skills: structuredClone(starterSkills) as StudioSnapshot["skills"],
+		genres: structuredClone(starterGenres) as StudioSnapshot["genres"],
 		practiceLogs: [],
 		mixReports: [],
 		toolHealth: emptyHealthReport(),
@@ -104,11 +122,13 @@ function toMutableSnapshot(value: {
 	readonly config: TomConfig;
 	readonly onboardingCompleted: boolean;
 	readonly weeklyKey: string;
+	readonly weeklyPlan: WeeklyRoutineSummary;
 	readonly instruments: readonly Instrument[];
 	readonly songs: readonly Song[];
 	readonly compositions: readonly Composition[];
 	readonly references: readonly Reference[];
-	readonly genres: readonly unknown[];
+	readonly skills: readonly Skill[];
+	readonly genres: readonly Genre[];
 	readonly practiceLogs: readonly unknown[];
 	readonly mixReports: readonly MixReport[];
 	readonly toolHealth: ToolHealthReport;
@@ -130,28 +150,32 @@ async function loadStudioSnapshot(
 
 	const store = new TomLibraryStore(config.storage.libraryDir);
 
-	const [instruments, songs, compositions, references, genres, practiceLogs, mixReports] = await Promise.all([
-		store.listInstruments(),
-		store.listSongs(),
-		store.listCompositions(),
-		store.listReferences(),
-		store.listGenres(),
-		store.listPracticeLogs(),
-		store.listMixReports(),
-	]);
+	const [instruments, songs, compositions, references, storedSkills, storedGenres, practiceLogs, mixReports] =
+		await Promise.all([
+			store.listInstruments(),
+			store.listSongs(),
+			store.listCompositions(),
+			store.listReferences(),
+			store.listSkills(),
+			store.listGenres(),
+			store.listPracticeLogs(),
+			store.listMixReports(),
+		]);
 
-	const latestWeeklyKey = [...practiceLogs]
-		.reverse()
-		.find((entry) => entry.weeklyKey !== undefined && entry.weeklyKey.trim().length > 0)?.weeklyKey;
+	const skills = recomputeSkillStatuses(storedSkills.length > 0 ? storedSkills : createStarterSkills());
+	const genres = storedGenres.length > 0 ? storedGenres : createStarterGenres();
+	const weeklyPlan = buildWeeklyRoutineSummary({ songs, skills });
 
 	return toMutableSnapshot({
 		config,
 		onboardingCompleted,
-		weeklyKey: latestWeeklyKey ?? DEFAULT_WEEKLY_KEY,
+		weeklyKey: weeklyPlan.weeklyKey.key,
+		weeklyPlan,
 		instruments,
 		songs,
 		compositions,
 		references,
+		skills,
 		genres,
 		practiceLogs,
 		mixReports,
@@ -184,6 +208,9 @@ const StudioLocal = tomPlugin.local("studio-local", {
 		saveMixReport: method(MixReportSchema, StudioSnapshotSchema),
 		analyzeMixBounce: method(AnalyzeMixBounceInputSchema, StudioSnapshotSchema),
 		linkMixStudy: method(LinkMixStudyInputSchema, StudioSnapshotSchema),
+		recordPracticeLog: method(RecordPracticeLogInputSchema, StudioSnapshotSchema),
+		updateSkillStatus: method(UpdateSkillStatusInputSchema, StudioSnapshotSchema),
+		submitLevelProbe: method(SubmitLevelProbeInputSchema, StudioSnapshotSchema),
 		scanObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianPreviewSchema),
 		importObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianImportSummarySchema),
 		runHealthCheck: method(obj({}), ToolHealthReportSchema),
@@ -507,6 +534,92 @@ export default defineFacet((host) => {
 
 				return reload();
 			},
+			recordPracticeLog: async (input) => {
+				const store = getStore();
+				const entry = await recordPracticeSession(store, input);
+
+				for (const block of entry.blocks) {
+					if (block.kind === "song" && block.itemId !== undefined) {
+						const existingSong = await store.getSong(block.itemId);
+
+						if (existingSong !== undefined) {
+							const nextHistory =
+								block.bpmAchieved !== undefined
+									? [...existingSong.bpmHistory, { date: entry.date, bpm: block.bpmAchieved }]
+									: existingSong.bpmHistory;
+
+							await store.saveSong({
+								...existingSong,
+								lastPracticedAt: entry.date,
+								...(block.bpmAchieved !== undefined ? { bpmCurrent: block.bpmAchieved } : {}),
+								bpmHistory: nextHistory,
+								state: existingSong.state === "rusty" ? "practicing" : existingSong.state,
+								updatedAt: entry.date,
+							});
+						}
+					}
+				}
+
+				return reload();
+			},
+			updateSkillStatus: async (input) => {
+				const store = getStore();
+				const existing = await store.listSkills();
+				const base = existing.length > 0 ? existing : createStarterSkills();
+
+				let nextSkills: readonly Skill[];
+
+				try {
+					nextSkills = applySkillTransition(base, input);
+				} catch (error) {
+					if (error instanceof SkillTransitionError) {
+						throw invalid("args", error.message);
+					}
+
+					throw error;
+				}
+
+				for (const skill of nextSkills) {
+					await store.saveSkill(skill);
+				}
+
+				return reload();
+			},
+			submitLevelProbe: async (input) => {
+				const store = getStore();
+				const existing = await store.listSkills();
+				const base = existing.length > 0 ? existing : createStarterSkills();
+				const now = new Date().toISOString();
+				const outcome = applyProbeSubmission(base, input.responses, now);
+
+				for (const skill of outcome.skills) {
+					await store.saveSkill(skill);
+				}
+
+				const instrumentId =
+					input.instrumentId !== undefined && input.instrumentId.trim().length > 0
+						? input.instrumentId.trim()
+						: (snapshot.value.instruments[0]?.id ?? "studio-general");
+
+				if (outcome.evaluations.length > 0) {
+					await recordPracticeSession(store, {
+						date: now,
+						instrumentId,
+						durationMin: Math.max(2, outcome.evaluations.length * 2),
+						blocks: outcome.evaluations.map((ev) => ({
+							kind: "skill",
+							itemId: ev.skillId,
+							label: `Level Probe: ${ev.skillId}`,
+							durationMin: 2,
+							checkPassed: ev.passed,
+							notes: ev.feedback,
+						})),
+						endedOnEnjoyablePiece: true,
+					});
+				}
+
+				return reload();
+			},
 			scanObsidian: async ({ vaultDir }) => {
 				const preview = await scanObsidianVault(vaultDir);
 
@@ -588,6 +701,9 @@ export default defineFacet((host) => {
 				saveMixReport: async (input, ctx) => local.saveMixReport(input, ctx),
 				analyzeMixBounce: async (input, ctx) => local.analyzeMixBounce(input, ctx),
 				linkMixStudy: async (input, ctx) => local.linkMixStudy(input, ctx),
+				recordPracticeLog: async (input, ctx) => local.recordPracticeLog(input, ctx),
+				updateSkillStatus: async (input, ctx) => local.updateSkillStatus(input, ctx),
+				submitLevelProbe: async (input, ctx) => local.submitLevelProbe(input, ctx),
 				scanObsidian: async (input, ctx) => local.scanObsidian(input, ctx),
 				importObsidian: async (input, ctx) => local.importObsidian(input, ctx),
 				runHealthCheck: async (input, ctx) => local.runHealthCheck(input, ctx),

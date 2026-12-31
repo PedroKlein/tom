@@ -9,10 +9,14 @@ import { StageView } from "./stage/index.ts";
 import { TomLogo } from "./theme/TomLogo.tsx";
 import type { StudioActions } from "./types.ts";
 import { CompositionView } from "./views/CompositionView.tsx";
+import { GenreLensView } from "./views/GenreLensView.tsx";
+import { LevelProbeView } from "./views/LevelProbeView.tsx";
 import { MixLabView } from "./views/MixLabView.tsx";
 import { OnboardingView } from "./views/OnboardingView.tsx";
 import { RepertoireView } from "./views/RepertoireView.tsx";
+import { RhythmLabView } from "./views/RhythmLabView.tsx";
 import { SettingsView } from "./views/SettingsView.tsx";
+import { SkillsMapView } from "./views/SkillsMapView.tsx";
 import { StudioHomeView } from "./views/StudioHomeView.tsx";
 import "./theme/tokens.css";
 
@@ -33,6 +37,8 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 	const [tunerActive, setTunerActive] = useState<boolean>(false);
 	const [stageKind, setStageKind] = useState<StageKind>("guitar");
 	const [stageSongId, setStageSongId] = useState<string | null>(null);
+	const [rhythmGrooveId, setRhythmGrooveId] = useState<string>("bossa-nova-batida");
+	const [selectedGenreId, setSelectedGenreId] = useState<string | null>(null);
 
 	const shellActions = useMemo<StudioActions>(
 		() => ({
@@ -47,6 +53,20 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 				}
 
 				actions.navigate("stage");
+			},
+			openRhythmLab: (grooveId) => {
+				if (grooveId !== undefined) {
+					setRhythmGrooveId(grooveId);
+				}
+
+				actions.navigate("rhythm");
+			},
+			openGenreLens: (genreId) => {
+				if (genreId !== undefined) {
+					setSelectedGenreId(genreId);
+				}
+
+				actions.navigate("genres");
 			},
 		}),
 		[actions],
@@ -141,24 +161,83 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 								</button>
 							) : null}
 
-							{modules.mixReports ? (
+							{modules.rhythm || modules.skills || modules.genres || modules.mixReports ? (
+								<div className="tom-nav-label">{t("mixLabStudiesSection")}</div>
+							) : null}
+
+							{modules.rhythm ? (
+								<button
+									type="button"
+									className="tom-nav-item"
+									data-tom-nav="rhythm"
+									aria-current={activeView === "rhythm" ? "page" : undefined}
+									onClick={() => {
+										actions.navigate("rhythm");
+									}}
+								>
+									<span className="tom-nav-left">{t("rhythmLab")}</span>
+								</button>
+							) : null}
+
+							{modules.skills ? (
 								<>
-									<div className="tom-nav-label">{t("mixLabStudiesSection")}</div>
 									<button
 										type="button"
 										className="tom-nav-item"
-										data-tom-nav="mix-lab"
-										aria-current={activeView === "mix-lab" ? "page" : undefined}
+										data-tom-nav="skills"
+										aria-current={activeView === "skills" ? "page" : undefined}
 										onClick={() => {
-											actions.navigate("mix-lab");
+											actions.navigate("skills");
 										}}
 									>
-										<span className="tom-nav-left">{t("mixLabNav")}</span>
-										{snapshot.mixReports.length > 0 ? (
-											<span className="tom-nav-count">{String(snapshot.mixReports.length)}</span>
-										) : null}
+										<span className="tom-nav-left">{t("skillsMap")}</span>
+										<span className="tom-nav-count">{String(snapshot.skills.length)}</span>
+									</button>
+
+									<button
+										type="button"
+										className="tom-nav-item"
+										data-tom-nav="probe"
+										aria-current={activeView === "probe" ? "page" : undefined}
+										onClick={() => {
+											actions.navigate("probe");
+										}}
+									>
+										<span className="tom-nav-left">{t("skillLevelProbe")}</span>
 									</button>
 								</>
+							) : null}
+
+							{modules.genres ? (
+								<button
+									type="button"
+									className="tom-nav-item"
+									data-tom-nav="genres"
+									aria-current={activeView === "genres" ? "page" : undefined}
+									onClick={() => {
+										actions.navigate("genres");
+									}}
+								>
+									<span className="tom-nav-left">{t("genres")}</span>
+									<span className="tom-nav-count">{String(snapshot.genres.length)}</span>
+								</button>
+							) : null}
+
+							{modules.mixReports ? (
+								<button
+									type="button"
+									className="tom-nav-item"
+									data-tom-nav="mix-lab"
+									aria-current={activeView === "mix-lab" ? "page" : undefined}
+									onClick={() => {
+										actions.navigate("mix-lab");
+									}}
+								>
+									<span className="tom-nav-left">{t("mixLabNav")}</span>
+									{snapshot.mixReports.length > 0 ? (
+										<span className="tom-nav-count">{String(snapshot.mixReports.length)}</span>
+									) : null}
+								</button>
 							) : null}
 
 							<div className="tom-nav-label">{t("settings")}</div>
@@ -328,6 +407,30 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 						) : null}
 						{activeView === "compositions" ? (
 							<CompositionView snapshot={snapshot} actions={shellActions} translator={translator} />
+						) : null}
+						{activeView === "rhythm" && modules.rhythm ? (
+							<div data-tom-view="rhythm">
+								<RhythmLabView
+									initialGrooveId={rhythmGrooveId}
+									onOpenGenreLens={(genreId) => {
+										shellActions.openGenreLens?.(genreId);
+									}}
+								/>
+							</div>
+						) : null}
+						{activeView === "probe" && modules.skills ? (
+							<LevelProbeView snapshot={snapshot} actions={shellActions} translator={translator} />
+						) : null}
+						{activeView === "skills" && modules.skills ? (
+							<SkillsMapView snapshot={snapshot} actions={shellActions} translator={translator} />
+						) : null}
+						{activeView === "genres" && modules.genres ? (
+							<GenreLensView
+								snapshot={snapshot}
+								actions={shellActions}
+								translator={translator}
+								initialGenreId={selectedGenreId}
+							/>
 						) : null}
 						{activeView === "mix-lab" ? (
 							<MixLabView snapshot={snapshot} actions={shellActions} translator={translator} />
