@@ -315,6 +315,85 @@ export const PracticeLogEntrySchema = obj({
 	notes: opt(str({ max: 1000 })),
 });
 
+export const MetricProvenanceSchema = oneOf("measured", "estimate", "derived");
+export const SpectrumBandKindSchema = oneOf("dip", "resonance", "neutral");
+export const MixCalloutKindSchema = oneOf("resonance", "dip", "clipping", "dc-offset", "mono-compatibility");
+export const MixCalloutSeveritySchema = oneOf("info", "warn", "bad");
+
+export const TaggedNumberMetricSchema = obj({
+	value: num(),
+	unit: opt(str({ max: 32 })),
+	provenance: MetricProvenanceSchema,
+});
+
+export const TaggedBooleanMetricSchema = obj({
+	value: bool(),
+	unit: opt(str({ max: 32 })),
+	provenance: MetricProvenanceSchema,
+});
+
+export const SpectrumBandMetricSchema = obj({
+	frequencyHz: num({ min: 1, max: 48000 }),
+	levelDb: num(),
+	referenceLevelDb: opt(num()),
+	deltaDb: opt(num()),
+	kind: SpectrumBandKindSchema,
+	provenance: MetricProvenanceSchema,
+});
+
+export const MixReportCalloutSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	kind: MixCalloutKindSchema,
+	frequencyHz: opt(num({ min: 1, max: 48000 })),
+	title: str({ min: 1, max: 200 }),
+	detail: str({ min: 1, max: 500 }),
+	deltaDb: opt(num()),
+	severity: MixCalloutSeveritySchema,
+	provenance: MetricProvenanceSchema,
+});
+
+export const MixReportMetricsSchema = obj({
+	integratedLufs: TaggedNumberMetricSchema,
+	shortTermMaxLufs: opt(TaggedNumberMetricSchema),
+	shortTermMinLufs: opt(TaggedNumberMetricSchema),
+	loudnessRangeLu: opt(TaggedNumberMetricSchema),
+	referenceIntegratedLufs: opt(TaggedNumberMetricSchema),
+	loudnessDeltaDb: opt(TaggedNumberMetricSchema),
+	truePeakDbtp: TaggedNumberMetricSchema,
+	crestFactorDb: opt(TaggedNumberMetricSchema),
+	stereoCorrelation: opt(TaggedNumberMetricSchema),
+	stereoWidth: opt(TaggedNumberMetricSchema),
+	monoCompatibilityWarning: opt(TaggedBooleanMetricSchema),
+	clippingDetected: TaggedBooleanMetricSchema,
+	clippingSampleCount: opt(TaggedNumberMetricSchema),
+	dcOffsetDetected: opt(TaggedBooleanMetricSchema),
+	dcOffsetDbfs: opt(TaggedNumberMetricSchema),
+	spectrumBands: arr(SpectrumBandMetricSchema, { max: 64 }),
+	callouts: opt(arr(MixReportCalloutSchema, { max: 32 })),
+});
+
+export const MixReportSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	bouncePath: str({ min: 1, max: 1000 }),
+	referencePath: opt(str({ max: 1000 })),
+	metrics: MixReportMetricsSchema,
+	linkedStudyId: opt(str({ max: 120 })),
+	notes: opt(str({ max: 2000 })),
+	createdAt: str({ min: 1, max: 64 }),
+	updatedAt: str({ min: 1, max: 64 }),
+});
+
+export const AnalyzeMixBounceInputSchema = obj({
+	bouncePath: str({ min: 1, max: 1000 }),
+	referencePath: opt(str({ max: 1000 })),
+	notes: opt(str({ max: 2000 })),
+});
+
+export const LinkMixStudyInputSchema = obj({
+	reportId: str({ min: 1, max: 120 }),
+	studyId: str({ min: 1, max: 120 }),
+});
+
 export const ToolHealthStatusSchema = oneOf("ready", "missing", "optional");
 
 export const ToolHealthItemSchema = obj({
@@ -344,6 +423,7 @@ export const StudioSnapshotSchema = obj({
 	references: arr(ReferenceSchema, { max: 500 }),
 	genres: arr(GenreSchema, { max: 100 }),
 	practiceLogs: arr(PracticeLogEntrySchema, { max: 1000 }),
+	mixReports: arr(MixReportSchema, { max: 200 }),
 	toolHealth: ToolHealthReportSchema,
 });
 
@@ -466,6 +546,9 @@ export const TomStudio = tomPlugin.remote("studio", {
 		addCompositionTake: method(AddCompositionTakeInputSchema, StudioSnapshotSchema),
 		addStudyQuestion: method(AddStudyQuestionInputSchema, StudioSnapshotSchema),
 		toggleStudyQuestion: method(ToggleStudyQuestionInputSchema, StudioSnapshotSchema),
+		saveMixReport: method(MixReportSchema, StudioSnapshotSchema),
+		analyzeMixBounce: method(AnalyzeMixBounceInputSchema, StudioSnapshotSchema),
+		linkMixStudy: method(LinkMixStudyInputSchema, StudioSnapshotSchema),
 		scanObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianPreviewSchema),
 		importObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianImportSummarySchema),
 		runHealthCheck: method(obj({}), ToolHealthReportSchema),

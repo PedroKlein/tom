@@ -34,6 +34,13 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 			addCompositionTake: async (input) => plain.addCompositionTake(input, BACKGROUND_CONTEXT),
 			addStudyQuestion: async (input) => plain.addStudyQuestion(input, BACKGROUND_CONTEXT),
 			toggleStudyQuestion: async (input) => plain.toggleStudyQuestion(input, BACKGROUND_CONTEXT),
+			saveMixReport: async (report) =>
+				plain.saveMixReport(
+					structuredClone(report) as Parameters<typeof plain.saveMixReport>[0],
+					BACKGROUND_CONTEXT,
+				),
+			analyzeMixBounce: async (input) => plain.analyzeMixBounce(input, BACKGROUND_CONTEXT),
+			linkMixStudy: async (input) => plain.linkMixStudy(input, BACKGROUND_CONTEXT),
 			scanObsidian: async (vaultDir) => plain.scanObsidian({ vaultDir }, BACKGROUND_CONTEXT),
 			importObsidian: async (vaultDir) => plain.importObsidian({ vaultDir }, BACKGROUND_CONTEXT),
 			runHealthCheck: async () => plain.runHealthCheck({}, BACKGROUND_CONTEXT),

@@ -1,12 +1,15 @@
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import {
+	type AnalyzeMixOptions,
 	type AnalyzeStructureOptions,
+	analyzeMix,
 	analyzeStructure,
 	type CheckToolHealthOptions,
 	type CommandRunner,
 	type CoverMediaPipelineOptions,
 	type CoverMediaPipelineResult,
 	checkToolHealth,
+	type DigitalEarAnalysisResult,
 	type FetchMediaOptions,
 	type FetchMediaResult,
 	fetchMedia,
@@ -33,6 +36,7 @@ export interface TomAudioWorkerTools {
 	readonly separateStems: (options: SeparateStemsOptions) => Promise<SeparateStemsResult>;
 	readonly sliceMedia: (options: SliceMediaOptions) => Promise<SliceMediaResult>;
 	readonly runCoverPipeline: (options: CoverMediaPipelineOptions) => Promise<CoverMediaPipelineResult>;
+	readonly analyzeMix: (options: AnalyzeMixOptions) => Promise<DigitalEarAnalysisResult>;
 }
 
 export interface TomAudioWorkerConfig {
@@ -79,6 +83,11 @@ export function createTomAudioWorkerTools(config: TomAudioWorkerConfig = {}): To
 			await runCoverMediaPipeline({
 				runner: config.runner,
 				platformInfo: config.platformInfo,
+				...options,
+			}),
+		analyzeMix: async (options) =>
+			await analyzeMix({
+				runner: config.runner,
 				...options,
 			}),
 	};

@@ -5,7 +5,7 @@ import type {
 	ToolHealthReport,
 } from "../../contract.ts";
 import type { TomConfig } from "../config/index.ts";
-import type { InstrumentFamily, ReferencePurpose, SongState } from "../domain/index.ts";
+import type { InstrumentFamily, MixReport, ReferencePurpose, SongState } from "../domain/index.ts";
 import type { TomViewId } from "./route.ts";
 
 export interface StudioActions {
@@ -68,6 +68,13 @@ export interface StudioActions {
 		readonly compositionId: string;
 		readonly questionId: string;
 	}) => Promise<StudioSnapshot>;
+	readonly saveMixReport: (report: MixReport) => Promise<StudioSnapshot>;
+	readonly analyzeMixBounce: (input: {
+		readonly bouncePath: string;
+		readonly referencePath?: string;
+		readonly notes?: string;
+	}) => Promise<StudioSnapshot>;
+	readonly linkMixStudy: (input: { readonly reportId: string; readonly studyId: string }) => Promise<StudioSnapshot>;
 	readonly scanObsidian: (vaultDir: string) => Promise<ObsidianPreviewSummary>;
 	readonly importObsidian: (vaultDir: string) => Promise<ObsidianImportSummary>;
 	readonly runHealthCheck: () => Promise<ToolHealthReport>;

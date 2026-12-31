@@ -7,6 +7,7 @@ import type { TomViewId } from "./route.ts";
 import { TomLogo } from "./theme/TomLogo.tsx";
 import type { StudioActions } from "./types.ts";
 import { CompositionView } from "./views/CompositionView.tsx";
+import { MixLabView } from "./views/MixLabView.tsx";
 import { OnboardingView } from "./views/OnboardingView.tsx";
 import { RepertoireView } from "./views/RepertoireView.tsx";
 import { SettingsView } from "./views/SettingsView.tsx";
@@ -106,6 +107,26 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 								</button>
 							) : null}
 
+							{modules.mixReports ? (
+								<>
+									<div className="tom-nav-label">{t("mixLabStudiesSection")}</div>
+									<button
+										type="button"
+										className="tom-nav-item"
+										data-tom-nav="mix-lab"
+										aria-current={activeView === "mix-lab" ? "page" : undefined}
+										onClick={() => {
+											actions.navigate("mix-lab");
+										}}
+									>
+										<span className="tom-nav-left">{t("mixLabNav")}</span>
+										{snapshot.mixReports.length > 0 ? (
+											<span className="tom-nav-count">{String(snapshot.mixReports.length)}</span>
+										) : null}
+									</button>
+								</>
+							) : null}
+
 							<div className="tom-nav-label">{t("settings")}</div>
 
 							<button
@@ -133,21 +154,37 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 						</nav>
 					</div>
 
-					<div className="tom-week" data-name="Weekly key focus card">
-						<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
-							<strong>{t("weeklyKeyLabel", translator.keyLabel(snapshot.weeklyKey))}</strong>
-							<span className="tom-status good">{String(snapshot.practiceLogs.length)}d</span>
-						</div>
-						<div className="tom-week-bar">
+					{activeView === "mix-lab" ? (
+						<div className="tom-week" data-name="Digital Ear engine status">
 							<div
-								className="tom-week-fill"
-								style={{ width: `${String(Math.min(100, Math.max(15, snapshot.practiceLogs.length * 20)))}%` }}
-							/>
+								style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}
+							>
+								<strong>{t("mixEngineCardTitle")}</strong>
+								<span className="tom-status good">{t("mixTagMeasured")}</span>
+							</div>
+							<span className="tom-muted">{t("mixEngineCardNote")}</span>
 						</div>
-						<span className="tom-muted tom-mono" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-							{snapshot.config.storage.libraryDir} · {t("syncGit")}
-						</span>
-					</div>
+					) : (
+						<div className="tom-week" data-name="Weekly key focus card">
+							<div
+								style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}
+							>
+								<strong>{t("weeklyKeyLabel", translator.keyLabel(snapshot.weeklyKey))}</strong>
+								<span className="tom-status good">{String(snapshot.practiceLogs.length)}d</span>
+							</div>
+							<div className="tom-week-bar">
+								<div
+									className="tom-week-fill"
+									style={{
+										width: `${String(Math.min(100, Math.max(15, snapshot.practiceLogs.length * 20)))}%`,
+									}}
+								/>
+							</div>
+							<span className="tom-muted tom-mono" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+								{snapshot.config.storage.libraryDir} · {t("syncGit")}
+							</span>
+						</div>
+					)}
 				</aside>
 
 				<div className="tom-main">
@@ -248,6 +285,9 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 						) : null}
 						{activeView === "compositions" ? (
 							<CompositionView snapshot={snapshot} actions={actions} translator={translator} />
+						) : null}
+						{activeView === "mix-lab" ? (
+							<MixLabView snapshot={snapshot} actions={actions} translator={translator} />
 						) : null}
 						{activeView === "settings" ? (
 							<SettingsView snapshot={snapshot} actions={actions} translator={translator} />

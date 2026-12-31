@@ -1069,6 +1069,12 @@ export type MetricProvenance = (typeof METRIC_PROVENANCES)[number];
 export const SPECTRUM_BAND_KINDS = ["dip", "resonance", "neutral"] as const;
 export type SpectrumBandKind = (typeof SPECTRUM_BAND_KINDS)[number];
 
+export const MIX_CALLOUT_KINDS = ["resonance", "dip", "clipping", "dc-offset", "mono-compatibility"] as const;
+export type MixCalloutKind = (typeof MIX_CALLOUT_KINDS)[number];
+
+export const MIX_CALLOUT_SEVERITIES = ["info", "warn", "bad"] as const;
+export type MixCalloutSeverity = (typeof MIX_CALLOUT_SEVERITIES)[number];
+
 export interface TaggedMetricValue<T = number> {
 	readonly value: T;
 	readonly unit?: string;
@@ -1078,19 +1084,41 @@ export interface TaggedMetricValue<T = number> {
 export interface SpectrumBandMetric {
 	readonly frequencyHz: number;
 	readonly levelDb: number;
+	readonly referenceLevelDb?: number;
+	readonly deltaDb?: number;
 	readonly kind: SpectrumBandKind;
+	readonly provenance: MetricProvenance;
+}
+
+export interface MixReportCallout {
+	readonly id: string;
+	readonly kind: MixCalloutKind;
+	readonly frequencyHz?: number;
+	readonly title: string;
+	readonly detail: string;
+	readonly deltaDb?: number;
+	readonly severity: MixCalloutSeverity;
 	readonly provenance: MetricProvenance;
 }
 
 export interface MixReportMetrics {
 	readonly integratedLufs: TaggedMetricValue;
 	readonly shortTermMaxLufs?: TaggedMetricValue;
+	readonly shortTermMinLufs?: TaggedMetricValue;
+	readonly loudnessRangeLu?: TaggedMetricValue;
+	readonly referenceIntegratedLufs?: TaggedMetricValue;
+	readonly loudnessDeltaDb?: TaggedMetricValue;
 	readonly truePeakDbtp: TaggedMetricValue;
+	readonly crestFactorDb?: TaggedMetricValue;
 	readonly stereoCorrelation?: TaggedMetricValue;
 	readonly stereoWidth?: TaggedMetricValue;
+	readonly monoCompatibilityWarning?: TaggedMetricValue<boolean>;
 	readonly clippingDetected: TaggedMetricValue<boolean>;
+	readonly clippingSampleCount?: TaggedMetricValue;
 	readonly dcOffsetDetected?: TaggedMetricValue<boolean>;
+	readonly dcOffsetDbfs?: TaggedMetricValue;
 	readonly spectrumBands: readonly SpectrumBandMetric[];
+	readonly callouts?: readonly MixReportCallout[];
 }
 
 export interface MixReport {
@@ -1138,6 +1166,31 @@ export function parseMixReport(value: unknown, field = "mixReport"): MixReport {
 			? parseTaggedNumberMetric(metricsRec["shortTermMaxLufs"], `${field}.metrics.shortTermMaxLufs`)
 			: undefined;
 
+	const shortTermMinLufs =
+		metricsRec["shortTermMinLufs"] !== undefined
+			? parseTaggedNumberMetric(metricsRec["shortTermMinLufs"], `${field}.metrics.shortTermMinLufs`)
+			: undefined;
+
+	const loudnessRangeLu =
+		metricsRec["loudnessRangeLu"] !== undefined
+			? parseTaggedNumberMetric(metricsRec["loudnessRangeLu"], `${field}.metrics.loudnessRangeLu`)
+			: undefined;
+
+	const referenceIntegratedLufs =
+		metricsRec["referenceIntegratedLufs"] !== undefined
+			? parseTaggedNumberMetric(metricsRec["referenceIntegratedLufs"], `${field}.metrics.referenceIntegratedLufs`)
+			: undefined;
+
+	const loudnessDeltaDb =
+		metricsRec["loudnessDeltaDb"] !== undefined
+			? parseTaggedNumberMetric(metricsRec["loudnessDeltaDb"], `${field}.metrics.loudnessDeltaDb`)
+			: undefined;
+
+	const crestFactorDb =
+		metricsRec["crestFactorDb"] !== undefined
+			? parseTaggedNumberMetric(metricsRec["crestFactorDb"], `${field}.metrics.crestFactorDb`)
+			: undefined;
+
 	const stereoCorrelation =
 		metricsRec["stereoCorrelation"] !== undefined
 			? parseTaggedNumberMetric(metricsRec["stereoCorrelation"], `${field}.metrics.stereoCorrelation`)
@@ -1148,9 +1201,49 @@ export function parseMixReport(value: unknown, field = "mixReport"): MixReport {
 			? parseTaggedNumberMetric(metricsRec["stereoWidth"], `${field}.metrics.stereoWidth`)
 			: undefined;
 
+	const monoCompatibilityWarning =
+		metricsRec["monoCompatibilityWarning"] !== undefined
+			? parseTaggedBooleanMetric(metricsRec["monoCompatibilityWarning"], `${field}.metrics.monoCompatibilityWarning`)
+			: undefined;
+
+	const clippingSampleCount =
+		metricsRec["clippingSampleCount"] !== undefined
+			? parseTaggedNumberMetric(metricsRec["clippingSampleCount"], `${field}.metrics.clippingSampleCount`)
+			: undefined;
+
 	const dcOffsetDetected =
 		metricsRec["dcOffsetDetected"] !== undefined
 			? parseTaggedBooleanMetric(metricsRec["dcOffsetDetected"], `${field}.metrics.dcOffsetDetected`)
+			: undefined;
+
+	const dcOffsetDbfs =
+		metricsRec["dcOffsetDbfs"] !== undefined
+			? parseTaggedNumberMetric(metricsRec["dcOffsetDbfs"], `${field}.metrics.dcOffsetDbfs`)
+			: undefined;
+
+	const callouts =
+		metricsRec["callouts"] !== undefined
+			? expectArray(metricsRec["callouts"], `${field}.metrics.callouts`, (item, itemField) => {
+					const callout = expectRecord(item, itemField);
+
+					const frequencyHz = expectOptionalNumber(callout["frequencyHz"], `${itemField}.frequencyHz`, {
+						min: 1,
+						max: 48000,
+					});
+
+					const deltaDb = expectOptionalNumber(callout["deltaDb"], `${itemField}.deltaDb`);
+
+					return {
+						id: expectString(callout["id"], `${itemField}.id`),
+						kind: expectEnum(callout["kind"], MIX_CALLOUT_KINDS, `${itemField}.kind`),
+						...(frequencyHz !== undefined ? { frequencyHz } : {}),
+						title: expectString(callout["title"], `${itemField}.title`),
+						detail: expectString(callout["detail"], `${itemField}.detail`),
+						...(deltaDb !== undefined ? { deltaDb } : {}),
+						severity: expectEnum(callout["severity"], MIX_CALLOUT_SEVERITIES, `${itemField}.severity`),
+						provenance: expectEnum(callout["provenance"], METRIC_PROVENANCES, `${itemField}.provenance`),
+					};
+				})
 			: undefined;
 
 	return {
@@ -1160,28 +1253,41 @@ export function parseMixReport(value: unknown, field = "mixReport"): MixReport {
 		metrics: {
 			integratedLufs: parseTaggedNumberMetric(metricsRec["integratedLufs"], `${field}.metrics.integratedLufs`),
 			...(shortTermMaxLufs !== undefined ? { shortTermMaxLufs } : {}),
+			...(shortTermMinLufs !== undefined ? { shortTermMinLufs } : {}),
+			...(loudnessRangeLu !== undefined ? { loudnessRangeLu } : {}),
+			...(referenceIntegratedLufs !== undefined ? { referenceIntegratedLufs } : {}),
+			...(loudnessDeltaDb !== undefined ? { loudnessDeltaDb } : {}),
 			truePeakDbtp: parseTaggedNumberMetric(metricsRec["truePeakDbtp"], `${field}.metrics.truePeakDbtp`),
+			...(crestFactorDb !== undefined ? { crestFactorDb } : {}),
 			...(stereoCorrelation !== undefined ? { stereoCorrelation } : {}),
 			...(stereoWidth !== undefined ? { stereoWidth } : {}),
+			...(monoCompatibilityWarning !== undefined ? { monoCompatibilityWarning } : {}),
 			clippingDetected: parseTaggedBooleanMetric(
 				metricsRec["clippingDetected"],
 				`${field}.metrics.clippingDetected`,
 			),
+			...(clippingSampleCount !== undefined ? { clippingSampleCount } : {}),
 			...(dcOffsetDetected !== undefined ? { dcOffsetDetected } : {}),
+			...(dcOffsetDbfs !== undefined ? { dcOffsetDbfs } : {}),
 			spectrumBands: expectArray(
 				metricsRec["spectrumBands"],
 				`${field}.metrics.spectrumBands`,
 				(item, itemField) => {
 					const band = expectRecord(item, itemField);
+					const referenceLevelDb = expectOptionalNumber(band["referenceLevelDb"], `${itemField}.referenceLevelDb`);
+					const deltaDb = expectOptionalNumber(band["deltaDb"], `${itemField}.deltaDb`);
 
 					return {
 						frequencyHz: expectNumber(band["frequencyHz"], `${itemField}.frequencyHz`, { min: 1, max: 48000 }),
 						levelDb: expectNumber(band["levelDb"], `${itemField}.levelDb`),
+						...(referenceLevelDb !== undefined ? { referenceLevelDb } : {}),
+						...(deltaDb !== undefined ? { deltaDb } : {}),
 						kind: expectEnum(band["kind"], SPECTRUM_BAND_KINDS, `${itemField}.kind`),
 						provenance: expectEnum(band["provenance"], METRIC_PROVENANCES, `${itemField}.provenance`),
 					};
 				},
 			),
+			...(callouts !== undefined ? { callouts } : {}),
 		},
 		...(linkedStudyId !== undefined ? { linkedStudyId } : {}),
 		...(notes !== undefined ? { notes } : {}),

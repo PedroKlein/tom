@@ -1,12 +1,16 @@
 import { access } from "node:fs/promises";
+import path from "node:path";
 import { allow, constant, defineFacet, deny, invalid, method, obj, str } from "@earendil-works/pi-roam/v1";
 import {
 	AddCompositionTakeInputSchema,
 	AddStudyQuestionInputSchema,
+	AnalyzeMixBounceInputSchema,
 	CreateCompositionInputSchema,
 	CreateReferenceInputSchema,
 	CreateSongInputSchema,
 	InstrumentFamilySchema,
+	LinkMixStudyInputSchema,
+	MixReportSchema,
 	ObsidianImportSummarySchema,
 	ObsidianPreviewSchema,
 	SaveCompositionVersionInputSchema,
@@ -27,8 +31,9 @@ import {
 	saveTomConfig,
 	type TomConfig,
 } from "./src/config/index.ts";
-import type { Composition, Instrument, Reference, Song } from "./src/domain/index.ts";
+import type { Composition, Instrument, MixReport, Reference, Song } from "./src/domain/index.ts";
 import { importObsidianVault, scanObsidianVault } from "./src/importer/index.ts";
+import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
 import { checkTomAudioToolHealth } from "./src/server/tool-health.ts";
 import { resolveInsideDir, sanitizeSlug, TomLibraryStore } from "./src/store/index.ts";
 
@@ -78,6 +83,7 @@ function createInitialSnapshot(libraryDir: string): StudioSnapshot {
 		references: [],
 		genres: [],
 		practiceLogs: [],
+		mixReports: [],
 		toolHealth: emptyHealthReport(),
 	};
 }
@@ -104,6 +110,7 @@ function toMutableSnapshot(value: {
 	readonly references: readonly Reference[];
 	readonly genres: readonly unknown[];
 	readonly practiceLogs: readonly unknown[];
+	readonly mixReports: readonly MixReport[];
 	readonly toolHealth: ToolHealthReport;
 }): StudioSnapshot {
 	return structuredClone(value) as StudioSnapshot;
@@ -123,13 +130,14 @@ async function loadStudioSnapshot(
 
 	const store = new TomLibraryStore(config.storage.libraryDir);
 
-	const [instruments, songs, compositions, references, genres, practiceLogs] = await Promise.all([
+	const [instruments, songs, compositions, references, genres, practiceLogs, mixReports] = await Promise.all([
 		store.listInstruments(),
 		store.listSongs(),
 		store.listCompositions(),
 		store.listReferences(),
 		store.listGenres(),
 		store.listPracticeLogs(),
+		store.listMixReports(),
 	]);
 
 	const latestWeeklyKey = [...practiceLogs]
@@ -146,6 +154,7 @@ async function loadStudioSnapshot(
 		references,
 		genres,
 		practiceLogs,
+		mixReports,
 		toolHealth,
 	});
 }
@@ -172,6 +181,9 @@ const StudioLocal = tomPlugin.local("studio-local", {
 		addCompositionTake: method(AddCompositionTakeInputSchema, StudioSnapshotSchema),
 		addStudyQuestion: method(AddStudyQuestionInputSchema, StudioSnapshotSchema),
 		toggleStudyQuestion: method(ToggleStudyQuestionInputSchema, StudioSnapshotSchema),
+		saveMixReport: method(MixReportSchema, StudioSnapshotSchema),
+		analyzeMixBounce: method(AnalyzeMixBounceInputSchema, StudioSnapshotSchema),
+		linkMixStudy: method(LinkMixStudyInputSchema, StudioSnapshotSchema),
 		scanObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianPreviewSchema),
 		importObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianImportSummarySchema),
 		runHealthCheck: method(obj({}), ToolHealthReportSchema),
@@ -436,6 +448,65 @@ export default defineFacet((host) => {
 
 				return reload();
 			},
+			saveMixReport: async (report) => {
+				const store = getStore();
+				await store.saveMixReport(report);
+
+				return reload();
+			},
+			analyzeMixBounce: async (input) => {
+				const store = getStore();
+				const cleanBounce = input.bouncePath.trim();
+
+				const cleanRef =
+					input.referencePath !== undefined && input.referencePath.trim().length > 0
+						? input.referencePath.trim()
+						: undefined;
+
+				let metrics: MixReport["metrics"];
+
+				try {
+					metrics = await analyzeLocalWavMix(cleanBounce, cleanRef);
+				} catch (error) {
+					throw invalid("args", error instanceof Error ? error.message : String(error));
+				}
+
+				const now = new Date().toISOString();
+				const baseName = path.basename(cleanBounce, path.extname(cleanBounce));
+				const id = sanitizeSlug(`${baseName}-${String(Date.now())}`);
+
+				const report: MixReport = {
+					id,
+					bouncePath: cleanBounce,
+					...(cleanRef !== undefined ? { referencePath: cleanRef } : {}),
+					metrics,
+					...(input.notes !== undefined && input.notes.trim().length > 0 ? { notes: input.notes.trim() } : {}),
+					createdAt: now,
+					updatedAt: now,
+				};
+
+				await store.saveMixReport(report);
+
+				return reload();
+			},
+			linkMixStudy: async (input) => {
+				const store = getStore();
+				const existing = await store.getMixReport(input.reportId);
+
+				if (existing === undefined) {
+					throw invalid("args", `MixReport "${input.reportId}" not found.`);
+				}
+
+				const updated: MixReport = {
+					...existing,
+					linkedStudyId: input.studyId.trim(),
+					updatedAt: new Date().toISOString(),
+				};
+
+				await store.saveMixReport(updated);
+
+				return reload();
+			},
 			scanObsidian: async ({ vaultDir }) => {
 				const preview = await scanObsidianVault(vaultDir);
 
@@ -514,6 +585,9 @@ export default defineFacet((host) => {
 				addCompositionTake: async (input, ctx) => local.addCompositionTake(input, ctx),
 				addStudyQuestion: async (input, ctx) => local.addStudyQuestion(input, ctx),
 				toggleStudyQuestion: async (input, ctx) => local.toggleStudyQuestion(input, ctx),
+				saveMixReport: async (input, ctx) => local.saveMixReport(input, ctx),
+				analyzeMixBounce: async (input, ctx) => local.analyzeMixBounce(input, ctx),
+				linkMixStudy: async (input, ctx) => local.linkMixStudy(input, ctx),
 				scanObsidian: async (input, ctx) => local.scanObsidian(input, ctx),
 				importObsidian: async (input, ctx) => local.importObsidian(input, ctx),
 				runHealthCheck: async (input, ctx) => local.runHealthCheck(input, ctx),
