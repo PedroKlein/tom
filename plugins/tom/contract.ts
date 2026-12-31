@@ -24,6 +24,29 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { messages } from "./messages.ts";
 import { tomPlugin } from "./plugin.ts";
+import {
+	AgentContextInputSchema,
+	AgentContextResultSchema,
+	AgentCreateTopicInputSchema,
+	AgentLearnerUpdateInputSchema,
+	AgentLearnerUpdateResultSchema,
+	AgentOpenPracticeInputSchema,
+	AgentOpenPracticeResultSchema,
+	AgentProposeStudyInputSchema,
+	AgentProposeStudyResultSchema,
+	AgentRecordPracticeInputSchema,
+	AgentRecordPracticeResultSchema,
+	AgentUpdateStudyInputSchema,
+	AgentUpdateStudyResultSchema,
+	EditStudyInputSchema,
+	LearnerUpdateDecisionInputSchema,
+	LearnerUpdateSchema,
+	ReadStudyRevisionInputSchema,
+	StudyDecisionInputSchema,
+	StudyItemSchema,
+	StudyRevisionContentSchema,
+	TopicSchema,
+} from "./src/agent/schemas.ts";
 
 export const TomApp = tomPlugin.app("app");
 
@@ -344,17 +367,22 @@ export const PracticeLogEntrySchema = obj({
 	weeklyKey: opt(str({ max: 32 })),
 	blocks: arr(
 		obj({
-			kind: oneOf("song", "drill", "ear-drill", "rhythm", "composition", "motif", "skill", "free"),
+			kind: oneOf("song", "drill", "ear-drill", "rhythm", "composition", "motif", "skill", "study", "free"),
 			itemId: opt(str({ max: 120 })),
+			revisionId: opt(str({ max: 32 })),
 			label: str({ min: 1, max: 200 }),
 			durationMin: num({ min: 0 }),
 			bpmAchieved: opt(num({ min: 1, max: 400 })),
+			cleanBpms: opt(arr(num({ min: 1, max: 400 }), { max: 50 })),
+			failedBpms: opt(arr(num({ min: 1, max: 400 }), { max: 50 })),
+			reps: opt(int({ min: 0 })),
 			checkPassed: opt(bool()),
 			notes: opt(str({ max: 500 })),
 		}),
 		{ max: 50 },
 	),
 	endedOnEnjoyablePiece: bool(),
+	source: opt(oneOf("measured", "human-reported")),
 	notes: opt(str({ max: 1000 })),
 });
 
@@ -547,7 +575,7 @@ export const RecordPracticeLogInputSchema = obj({
 	weeklyKey: opt(str({ max: 32 })),
 	blocks: arr(
 		obj({
-			kind: oneOf("song", "drill", "ear-drill", "rhythm", "composition", "motif", "skill", "free"),
+			kind: oneOf("song", "drill", "ear-drill", "rhythm", "composition", "motif", "skill", "study", "free"),
 			itemId: opt(str({ max: 120 })),
 			label: str({ min: 1, max: 200 }),
 			durationMin: num({ min: 0 }),
@@ -784,9 +812,17 @@ export const StudioSnapshotSchema = obj({
 	practiceLogs: arr(PracticeLogEntrySchema, { max: 1000 }),
 	mixReports: arr(MixReportSchema, { max: 200 }),
 	collabThreads: arr(CollabThreadSchema, { max: 100 }),
-	topics: arr(obj({ id: str({ min: 1, max: 120 }), title: str({ min: 1, max: 200 }), studyCount: int({ min: 0 }) }), {
-		max: 500,
-	}),
+	studies: arr(StudyItemSchema, { max: 2000 }),
+	topics: arr(
+		obj({
+			id: str({ min: 1, max: 120 }),
+			title: str({ min: 1, max: 200 }),
+			studyCount: int({ min: 0 }),
+			studyIds: arr(str({ min: 1, max: 160 }), { max: 1000 }),
+		}),
+		{ max: 500 },
+	),
+	learnerUpdates: arr(LearnerUpdateSchema, { max: 500 }),
 	toolHealth: ToolHealthReportSchema,
 });
 
@@ -925,5 +961,17 @@ export const TomStudio = tomPlugin.remote("studio", {
 		importObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianImportSummarySchema),
 		runHealthCheck: method(obj({}), ToolHealthReportSchema),
 		refresh: method(obj({}), StudioSnapshotSchema),
+		acceptStudy: method(StudyDecisionInputSchema, StudyItemSchema),
+		editStudy: method(EditStudyInputSchema, StudyItemSchema),
+		dropStudy: method(StudyDecisionInputSchema, StudyItemSchema),
+		readStudyRevision: method(ReadStudyRevisionInputSchema, StudyRevisionContentSchema),
+		decideLearnerUpdate: method(LearnerUpdateDecisionInputSchema, LearnerUpdateSchema),
+		agentReadContext: method(AgentContextInputSchema, AgentContextResultSchema),
+		agentCreateTopic: method(AgentCreateTopicInputSchema, TopicSchema),
+		agentProposeStudy: method(AgentProposeStudyInputSchema, AgentProposeStudyResultSchema),
+		agentUpdateStudy: method(AgentUpdateStudyInputSchema, AgentUpdateStudyResultSchema),
+		agentProposeLearnerUpdate: method(AgentLearnerUpdateInputSchema, AgentLearnerUpdateResultSchema),
+		agentRecordPractice: method(AgentRecordPracticeInputSchema, AgentRecordPracticeResultSchema),
+		agentOpenPractice: method(AgentOpenPracticeInputSchema, AgentOpenPracticeResultSchema),
 	},
 });

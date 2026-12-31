@@ -25,6 +25,7 @@ import {
 	registerCoverPipelineToolCard,
 	registerMusicComposerParts,
 	registerMusicEntryRenderers,
+	registerStudyEntryRenderers,
 	SessionMusicTransportHeader,
 } from "./src/web/session/index.ts";
 import { TomShell } from "./src/web/TomShell.tsx";
@@ -90,6 +91,12 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 			scanObsidian: async (vaultDir) => plain.scanObsidian({ vaultDir }, BACKGROUND_CONTEXT),
 			importObsidian: async (vaultDir) => plain.importObsidian({ vaultDir }, BACKGROUND_CONTEXT),
 			runHealthCheck: async () => plain.runHealthCheck({}, BACKGROUND_CONTEXT),
+			study: {
+				accept: async (input) => plain.acceptStudy(input, BACKGROUND_CONTEXT),
+				drop: async (input) => plain.dropStudy(input, BACKGROUND_CONTEXT),
+				edit: async (input) => plain.editStudy(input, BACKGROUND_CONTEXT),
+				read: async (input) => plain.readStudyRevision(input, BACKGROUND_CONTEXT),
+			},
 		};
 	}, [hold, route]);
 
@@ -162,6 +169,7 @@ export default defineFacet((_host, self) => {
 
 	registerCoverPipelineToolCard(self);
 	registerMusicEntryRenderers(self);
+	registerStudyEntryRenderers(self);
 	registerMusicComposerParts(self);
 
 	self.contribute(Translations, messages.translations);

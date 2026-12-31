@@ -1,7 +1,18 @@
 import { access } from "node:fs/promises";
 import path from "node:path";
-import { allow, constant, defineFacet, deny, invalid, method, obj, str } from "@earendil-works/pi-roam/v1";
-import { thingServer } from "@earendil-works/pi-roam/v1/server";
+import {
+	allow,
+	constant,
+	defineFacet,
+	deny,
+	forbidden,
+	invalid,
+	method,
+	obj,
+	type PiRoamPrincipal,
+	str,
+} from "@earendil-works/pi-roam/v1";
+import { ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
 	AddCompositionTakeInputSchema,
 	AddPinnedCommentInputSchema,
@@ -77,8 +88,9 @@ import {
 	SkillTransitionError,
 	type WeeklyRoutineSummary,
 } from "./src/learnharness/index.ts";
-import { LearnerStore, StudyStore, TopicStore } from "./src/library/index.ts";
+import { LearnerStore, type LearnerUpdate, type StudyItem, StudyStore, TopicStore } from "./src/library/index.ts";
 import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
+import { studyRpc } from "./src/server/study-rpc.ts";
 import { checkTomAudioToolHealth } from "./src/server/tool-health.ts";
 import { resolveInsideDir, sanitizeSlug, TomLibraryStore } from "./src/store/index.ts";
 
@@ -131,7 +143,9 @@ function createInitialSnapshot(libraryDir: string): StudioSnapshot {
 		practiceLogs: [],
 		mixReports: [],
 		collabThreads: [],
+		studies: [],
 		topics: [],
+		learnerUpdates: [],
 		toolHealth: emptyHealthReport(),
 	};
 }
@@ -161,7 +175,9 @@ function toMutableSnapshot(value: {
 	readonly practiceLogs: readonly unknown[];
 	readonly mixReports: readonly MixReport[];
 	readonly collabThreads: readonly CollabThread[];
+	readonly studies: readonly StudyItem[];
 	readonly topics: StudioSnapshot["topics"];
+	readonly learnerUpdates: readonly LearnerUpdate[];
 	readonly toolHealth: ToolHealthReport;
 }): StudioSnapshot {
 	return structuredClone(value) as StudioSnapshot;
@@ -183,7 +199,8 @@ async function loadStudioSnapshot(
 	const learnerStore = new LearnerStore(config.storage.libraryDir);
 	const collabStore = new CollabStore(config.storage.libraryDir);
 
-	await new StudyStore(config.storage.libraryDir).reconcileExternalEdits();
+	const studyStore = new StudyStore(config.storage.libraryDir);
+	await studyStore.reconcileExternalEdits();
 
 	const [
 		instruments,
@@ -194,7 +211,9 @@ async function loadStudioSnapshot(
 		practiceLogs,
 		mixReports,
 		storedCollabThreads,
+		studyListing,
 		topics,
+		learnerUpdates,
 	] = await Promise.all([
 		store.listInstruments(),
 		store.listSongs(),
@@ -204,7 +223,9 @@ async function loadStudioSnapshot(
 		store.listPracticeLogs(),
 		store.listMixReports(),
 		collabStore.listThreads(),
+		studyStore.listStudies({ includeDropped: true }),
 		new TopicStore(config.storage.libraryDir).listTopics(),
+		learnerStore.listUpdates(),
 	]);
 
 	const skills = recomputeSkillStatuses(learnerSkills.skills);
@@ -224,9 +245,24 @@ async function loadStudioSnapshot(
 		practiceLogs,
 		mixReports,
 		collabThreads,
-		topics: topics.map(({ id, title, studyIds }) => ({ id, title, studyCount: studyIds.length })),
+		studies: studyListing.items,
+		topics: topics.map(({ id, title, studyIds }) => ({
+			id,
+			title,
+			studyCount: studyIds.length,
+			studyIds: [...studyIds],
+		})),
+		learnerUpdates,
 		toolHealth,
 	});
+}
+
+async function personOnly<T>(ctx: { readonly principal?: PiRoamPrincipal }, fn: () => Promise<T>): Promise<T> {
+	if (ctx.principal?.kind !== "person") {
+		throw forbidden("Tom: only a person writes compositions, practice logs and skill evidence here");
+	}
+
+	return fn();
 }
 
 const MusicSessionValue = tomPlugin.thingValue(MusicSessionKind, "context", {
@@ -897,29 +933,38 @@ export default defineFacet((host) => {
 		(_params, _principal, _admitted, self) => {
 			const local = self.get(StudioLocal, {});
 
+			const study = studyRpc({
+				runtime: self.registry(ServerRuntime),
+				config: () => local.snapshot.value.config,
+				refresh: async (ctx) => local.refresh({}, ctx),
+			});
+
 			return {
+				...study,
 				snapshot: self.derive([local.snapshot], ([current]) => current),
 				saveConfig: async (config, ctx) => local.saveConfig(config, ctx),
 				saveInstrument: async ({ id, name, family, tuning }, ctx) =>
 					local.saveInstrument({ id: id ?? "", name, family, tuning: tuning ?? "" }, ctx),
 				createSong: async (input, ctx) => local.createSong(input, ctx),
 				createReference: async (input, ctx) => local.createReference(input, ctx),
-				createComposition: async (input, ctx) => local.createComposition(input, ctx),
-				saveCompositionVersion: async (input, ctx) => local.saveCompositionVersion(input, ctx),
-				addCompositionTake: async (input, ctx) => local.addCompositionTake(input, ctx),
+				createComposition: async (input, ctx) => personOnly(ctx, async () => local.createComposition(input, ctx)),
+				saveCompositionVersion: async (input, ctx) =>
+					personOnly(ctx, async () => local.saveCompositionVersion(input, ctx)),
+				addCompositionTake: async (input, ctx) => personOnly(ctx, async () => local.addCompositionTake(input, ctx)),
 				addStudyQuestion: async (input, ctx) => local.addStudyQuestion(input, ctx),
 				toggleStudyQuestion: async (input, ctx) => local.toggleStudyQuestion(input, ctx),
 				saveMixReport: async (input, ctx) => local.saveMixReport(input, ctx),
 				analyzeMixBounce: async (input, ctx) => local.analyzeMixBounce(input, ctx),
 				linkMixStudy: async (input, ctx) => local.linkMixStudy(input, ctx),
-				recordPracticeLog: async (input, ctx) => local.recordPracticeLog(input, ctx),
-				updateSkillStatus: async (input, ctx) => local.updateSkillStatus(input, ctx),
-				submitLevelProbe: async (input, ctx) => local.submitLevelProbe(input, ctx),
+				recordPracticeLog: async (input, ctx) => personOnly(ctx, async () => local.recordPracticeLog(input, ctx)),
+				updateSkillStatus: async (input, ctx) => personOnly(ctx, async () => local.updateSkillStatus(input, ctx)),
+				submitLevelProbe: async (input, ctx) => personOnly(ctx, async () => local.submitLevelProbe(input, ctx)),
 				addPinnedComment: async (input, ctx) => local.addPinnedComment(input, ctx),
 				proposeTabEdit: async (input, ctx) => local.proposeTabEdit(input, ctx),
 				resolveTabEdit: async (input, ctx) => local.resolveTabEdit(input, ctx),
 				assignPracticeItem: async (input, ctx) => local.assignPracticeItem(input, ctx),
-				verifySkillAsTeacher: async (input, ctx) => local.verifySkillAsTeacher(input, ctx),
+				verifySkillAsTeacher: async (input, ctx) =>
+					personOnly(ctx, async () => local.verifySkillAsTeacher(input, ctx)),
 				shareBandBundle: async (input, ctx) => local.shareBandBundle(input, ctx),
 				scanObsidian: async (input, ctx) => local.scanObsidian(input, ctx),
 				importObsidian: async (input, ctx) => local.importObsidian(input, ctx),

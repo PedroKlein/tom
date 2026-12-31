@@ -21,9 +21,13 @@ import {
 	type EvidenceRef,
 	GOAL_PRIORITIES,
 	GOAL_STATUSES,
+	LEARNER_UPDATE_STATES,
+	LEARNER_UPDATE_TARGETS,
 	type LearnerGoals,
 	type LearnerProfile,
 	type LearnerSkills,
+	type LearnerUpdate,
+	type LearnerUpdateChange,
 	PROBE_GRADERS,
 	type ProbeEvaluation,
 	type ProbeResult,
@@ -340,6 +344,67 @@ export function parseLearnerSkills(value: unknown, field = "skills"): LearnerSki
 			schemaVersion: 1,
 			revision: parseRevisionNumber(rec["revision"], `${field}.revision`),
 			skills,
+		};
+	});
+}
+
+export function parseLearnerUpdate(value: unknown, field = "learnerUpdate"): LearnerUpdate {
+	return asStudyError(() => {
+		const rec = expectRecord(value, field);
+		const changeRec = expectRecord(rec["change"], `${field}.change`);
+		const target = expectEnum(changeRec["target"], LEARNER_UPDATE_TARGETS, `${field}.change.target`);
+
+		const change: LearnerUpdateChange =
+			target === "profile"
+				? {
+						target,
+						profile: (() => {
+							const {
+								schemaVersion: _v,
+								revision: _r,
+								...fields
+							} = parseLearnerProfile(
+								{
+									...expectRecord(changeRec["profile"], `${field}.change.profile`),
+									schemaVersion: 1,
+									revision: 0,
+								},
+								`${field}.change.profile`,
+							);
+
+							return fields;
+						})(),
+					}
+				: {
+						target,
+						goals: parseLearnerGoals(
+							{ schemaVersion: 1, revision: 0, goals: changeRec["goals"] },
+							`${field}.change`,
+						).goals,
+					};
+
+		let decision: LearnerUpdate["decision"];
+
+		if (rec["decision"] !== undefined) {
+			const dec = expectRecord(rec["decision"], `${field}.decision`);
+
+			decision = {
+				by: expectString(dec["by"], `${field}.decision.by`),
+				at: expectIsoDateString(dec["at"], `${field}.decision.at`),
+			};
+		}
+
+		return {
+			schemaVersion: 1,
+			id: expectString(rec["id"], `${field}.id`),
+			change,
+			expectedRevision: parseRevisionNumber(rec["expectedRevision"], `${field}.expectedRevision`),
+			reason: expectString(rec["reason"], `${field}.reason`),
+			evidenceRefs: expectArray(rec["evidenceRefs"], `${field}.evidenceRefs`, parseEvidenceRef),
+			agentRef: expectString(rec["agentRef"], `${field}.agentRef`),
+			state: expectEnum(rec["state"], LEARNER_UPDATE_STATES, `${field}.state`),
+			createdAt: expectIsoDateString(rec["createdAt"], `${field}.createdAt`),
+			...optional("decision", decision),
 		};
 	});
 }

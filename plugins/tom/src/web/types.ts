@@ -25,6 +25,7 @@ import type {
 import type { LevelProbeResponse } from "../learnharness/index.ts";
 import type { StageKind } from "../stages/index.ts";
 import type { TomViewId } from "./route.ts";
+import type { StudyCardActions } from "./session/StudyCards.tsx";
 
 export interface StudioActions {
 	readonly navigate: (view: TomViewId) => void;
@@ -129,4 +130,5 @@ export interface StudioActions {
 	readonly scanObsidian: (vaultDir: string) => Promise<ObsidianPreviewSummary>;
 	readonly importObsidian: (vaultDir: string) => Promise<ObsidianImportSummary>;
 	readonly runHealthCheck: () => Promise<ToolHealthReport>;
+	readonly study?: StudyCardActions;
 }

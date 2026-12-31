@@ -29,3 +29,13 @@ export {
 	type MusicTransportHeaderProps,
 	SessionMusicTransportHeader,
 } from "./MusicTransportHeader.tsx";
+export {
+	LearnerUpdateCard,
+	type LearnerUpdateCardProps,
+	PracticeOpenCard,
+	type PracticeOpenCardProps,
+	registerStudyEntryRenderers,
+	type StudyCardActions,
+	StudyProposalCard,
+	type StudyProposalCardProps,
+} from "./StudyCards.tsx";

@@ -14,3 +14,40 @@ export type MixDiagnosticEntryData = MixDiagnosticCardData & Record<string, Json
 export const ChordProgressionEntry = tomPlugin.entry<ChordProgressionEntryData>("chord-progression-card");
 export const LearnHarnessCheckEntry = tomPlugin.entry<LearnHarnessCheckEntryData>("learnharness-check-card");
 export const MixDiagnosticEntry = tomPlugin.entry<MixDiagnosticEntryData>("mix-diagnostic-card");
+
+export const STUDY_TOOL_NAMES = {
+	formatExamples: "tom_format_examples",
+	readContext: "tom_read_context",
+	createTopic: "tom_create_topic",
+	proposeStudy: "tom_propose_study",
+	updateStudy: "tom_update_study",
+	proposeLearnerUpdate: "tom_propose_learner_update",
+	recordPractice: "tom_record_practice",
+	openPractice: "tom_open_practice",
+} as const;
+
+export interface StudyProposalEntryData extends Record<string, JsonValue> {
+	readonly studyId: string;
+	readonly revision: string;
+	readonly title: string;
+	readonly kind: string;
+}
+
+export interface LearnerUpdateEntryData extends Record<string, JsonValue> {
+	readonly updateId: string;
+	readonly target: string;
+	readonly reason: string;
+}
+
+export interface PracticeOpenEntryData extends Record<string, JsonValue> {
+	readonly studyId: string;
+	readonly revision: string;
+	readonly title: string;
+	readonly target: string;
+	readonly instrumentId: string;
+	readonly instrumentName: string;
+}
+
+export const StudyProposalEntry = tomPlugin.entry<StudyProposalEntryData>("study-proposal");
+export const LearnerUpdateEntry = tomPlugin.entry<LearnerUpdateEntryData>("learner-update");
+export const PracticeOpenEntry = tomPlugin.entry<PracticeOpenEntryData>("practice-open");
