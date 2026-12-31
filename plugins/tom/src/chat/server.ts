@@ -40,7 +40,10 @@ async function noteSession(topics: TopicStore, id: string, sessionId: string): P
 	}
 }
 
-export function serveTomChat(host: FacetHost<PiRoamPrincipal>, libraryDir: () => Promise<string>): void {
+export function serveTomChat(
+	host: FacetHost<PiRoamPrincipal>,
+	libraryDir: (ctx: Ctx<PiRoamPrincipal>) => Promise<string>,
+): void {
 	serveTomChatStore(host);
 
 	workspaceServer(host, TomPlace, {
@@ -119,7 +122,7 @@ export function serveTomChat(host: FacetHost<PiRoamPrincipal>, libraryDir: () =>
 							return open(HOME_SLOT, HOME_NAME, ctx);
 						}
 
-						const topics = new TopicStore(await libraryDir());
+						const topics = new TopicStore(await libraryDir(ctx));
 						const found = await topics.getTopic(topic);
 
 						if (found === undefined) {
