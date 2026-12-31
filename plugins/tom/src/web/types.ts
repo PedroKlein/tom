@@ -5,13 +5,24 @@ import type {
 	ToolHealthReport,
 } from "../../contract.ts";
 import type { TomConfig } from "../config/index.ts";
-import type { InstrumentFamily, MixReport, ReferencePurpose, SongState } from "../domain/index.ts";
+import type {
+	InstrumentFamily,
+	MixReport,
+	PracticeLogBlock,
+	ReferencePurpose,
+	SkillEvidenceKind,
+	SkillStatus,
+	SongState,
+} from "../domain/index.ts";
+import type { LevelProbeResponse } from "../learnharness/index.ts";
 import type { StageKind } from "../stages/index.ts";
 import type { TomViewId } from "./route.ts";
 
 export interface StudioActions {
 	readonly navigate: (view: TomViewId) => void;
 	readonly openStage?: (stage?: StageKind, songId?: string | null) => void;
+	readonly openRhythmLab?: (grooveId?: string) => void;
+	readonly openGenreLens?: (genreId?: string) => void;
 	readonly saveConfig: (config: TomConfig) => Promise<StudioSnapshot>;
 	readonly saveInstrument: (input: {
 		readonly id?: string;
@@ -77,6 +88,29 @@ export interface StudioActions {
 		readonly notes?: string;
 	}) => Promise<StudioSnapshot>;
 	readonly linkMixStudy: (input: { readonly reportId: string; readonly studyId: string }) => Promise<StudioSnapshot>;
+	readonly recordPracticeLog?: (input: {
+		readonly date?: string;
+		readonly instrumentId: string;
+		readonly durationMin?: number;
+		readonly weeklyKey?: string;
+		readonly blocks: readonly PracticeLogBlock[];
+		readonly endedOnEnjoyablePiece?: boolean;
+		readonly notes?: string;
+	}) => Promise<StudioSnapshot>;
+	readonly updateSkillStatus?: (input: {
+		readonly skillId: string;
+		readonly targetStatus: SkillStatus;
+		readonly evidence?: {
+			readonly kind: SkillEvidenceKind;
+			readonly summary: string;
+			readonly verifiedBy?: string;
+			readonly date?: string;
+		};
+	}) => Promise<StudioSnapshot>;
+	readonly submitLevelProbe?: (input: {
+		readonly responses: readonly LevelProbeResponse[];
+		readonly instrumentId?: string;
+	}) => Promise<StudioSnapshot>;
 	readonly scanObsidian: (vaultDir: string) => Promise<ObsidianPreviewSummary>;
 	readonly importObsidian: (vaultDir: string) => Promise<ObsidianImportSummary>;
 	readonly runHealthCheck: () => Promise<ToolHealthReport>;

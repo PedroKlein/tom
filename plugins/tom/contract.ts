@@ -3,6 +3,7 @@ import {
 	bool,
 	int,
 	lit,
+	map,
 	method,
 	num,
 	obj,
@@ -413,14 +414,147 @@ export const ToolHealthReportSchema = obj({
 	items: arr(ToolHealthItemSchema, { max: 20 }),
 });
 
+export const SkillDomainSchema = oneOf(
+	"theory",
+	"reading",
+	"guitar",
+	"piano",
+	"vocal",
+	"rhythm",
+	"ear",
+	"improvisation",
+	"mixing",
+);
+
+export const SkillStatusSchema = oneOf("locked", "ready", "checking", "held");
+
+export const SkillEvidenceKindSchema = oneOf("check", "bpm-milestone", "teacher-verification", "recording");
+
+export const SkillEvidenceSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	date: str({ min: 1, max: 64 }),
+	kind: SkillEvidenceKindSchema,
+	summary: str({ min: 1, max: 500 }),
+	verifiedBy: opt(str({ max: 160 })),
+});
+
+export const SkillSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	title: str({ min: 1, max: 200 }),
+	domain: SkillDomainSchema,
+	status: SkillStatusSchema,
+	prerequisites: arr(str({ min: 1, max: 120 }), { max: 50 }),
+	evidence: arr(SkillEvidenceSchema, { max: 100 }),
+	terms: map(str({ max: 240 })),
+	notes: opt(str({ max: 2000 })),
+	createdAt: str({ min: 1, max: 64 }),
+	updatedAt: str({ min: 1, max: 64 }),
+});
+
+export const WeeklyKeyInfoSchema = obj({
+	index: int({ min: 0, max: 11 }),
+	majorRoot: str({ min: 1, max: 16 }),
+	relativeMinor: str({ min: 1, max: 16 }),
+	key: str({ min: 1, max: 32 }),
+	isoWeek: str({ min: 1, max: 16 }),
+	isoYear: int({ min: 1970, max: 9999 }),
+	weekNumber: int({ min: 1, max: 53 }),
+});
+
+export const RustySongCandidateSchema = obj({
+	songId: str({ min: 1, max: 120 }),
+	title: str({ min: 1, max: 200 }),
+	artist: str({ min: 1, max: 200 }),
+	state: SongStateSchema,
+	daysSincePracticed: int({ min: 0 }),
+	lastPracticedAt: opt(str({ max: 64 })),
+});
+
+export const DailyPracticePlanBlockSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	category: oneOf("technique", "theory", "ear-rhythm", "repertoire"),
+	kind: oneOf("song", "drill", "ear-drill", "rhythm", "composition", "motif", "skill", "free"),
+	itemId: opt(str({ max: 120 })),
+	label: str({ min: 1, max: 200 }),
+	durationMin: num({ min: 0 }),
+	notes: str({ max: 600 }),
+	isEnjoyableClosing: bool(),
+});
+
+export const DailyPracticePlanSchema = obj({
+	mode: oneOf("full", "short"),
+	totalMinutes: num({ min: 1 }),
+	weeklyKey: WeeklyKeyInfoSchema,
+	rustySongs: arr(RustySongCandidateSchema, { max: 100 }),
+	blocks: arr(DailyPracticePlanBlockSchema, { max: 20 }),
+	endsOnEnjoyablePiece: bool(),
+});
+
+export const WeeklyRoutineSummarySchema = obj({
+	weeklyKey: WeeklyKeyInfoSchema,
+	rustyThresholdDays: int({ min: 1, max: 365 }),
+	rustySongs: arr(RustySongCandidateSchema, { max: 100 }),
+	fullPlan: DailyPracticePlanSchema,
+	shortPlan: DailyPracticePlanSchema,
+});
+
+export const RecordPracticeLogInputSchema = obj({
+	date: opt(str({ max: 64 })),
+	instrumentId: str({ min: 1, max: 120 }),
+	durationMin: opt(num({ min: 0.1 })),
+	weeklyKey: opt(str({ max: 32 })),
+	blocks: arr(
+		obj({
+			kind: oneOf("song", "drill", "ear-drill", "rhythm", "composition", "motif", "skill", "free"),
+			itemId: opt(str({ max: 120 })),
+			label: str({ min: 1, max: 200 }),
+			durationMin: num({ min: 0 }),
+			bpmAchieved: opt(num({ min: 1, max: 400 })),
+			checkPassed: opt(bool()),
+			notes: opt(str({ max: 500 })),
+		}),
+		{ max: 50 },
+	),
+	endedOnEnjoyablePiece: opt(bool()),
+	notes: opt(str({ max: 1000 })),
+});
+
+export const UpdateSkillStatusInputSchema = obj({
+	skillId: str({ min: 1, max: 120 }),
+	targetStatus: SkillStatusSchema,
+	evidence: opt(
+		obj({
+			kind: SkillEvidenceKindSchema,
+			summary: str({ min: 1, max: 500 }),
+			verifiedBy: opt(str({ max: 160 })),
+			date: opt(str({ max: 64 })),
+		}),
+	),
+});
+
+export const LevelProbeResponseSchema = obj({
+	probeId: str({ min: 1, max: 120 }),
+	selectedChoiceId: opt(str({ max: 120 })),
+	selectedNotes: opt(arr(str({ max: 16 }), { max: 24 })),
+	thinkOutLoud: opt(str({ max: 2000 })),
+	markedAsGap: opt(bool()),
+});
+
+export const SubmitLevelProbeInputSchema = obj({
+	responses: arr(LevelProbeResponseSchema, { max: 30 }),
+	instrumentId: opt(str({ max: 120 })),
+});
+
 export const StudioSnapshotSchema = obj({
 	config: TomConfigSchema,
 	onboardingCompleted: bool(),
 	weeklyKey: str({ min: 1, max: 32 }),
+	weeklyPlan: WeeklyRoutineSummarySchema,
 	instruments: arr(InstrumentSchema, { max: 100 }),
 	songs: arr(SongSchema, { max: 500 }),
 	compositions: arr(CompositionSchema, { max: 200 }),
 	references: arr(ReferenceSchema, { max: 500 }),
+	skills: arr(SkillSchema, { max: 200 }),
 	genres: arr(GenreSchema, { max: 100 }),
 	practiceLogs: arr(PracticeLogEntrySchema, { max: 1000 }),
 	mixReports: arr(MixReportSchema, { max: 200 }),
@@ -549,6 +683,9 @@ export const TomStudio = tomPlugin.remote("studio", {
 		saveMixReport: method(MixReportSchema, StudioSnapshotSchema),
 		analyzeMixBounce: method(AnalyzeMixBounceInputSchema, StudioSnapshotSchema),
 		linkMixStudy: method(LinkMixStudyInputSchema, StudioSnapshotSchema),
+		recordPracticeLog: method(RecordPracticeLogInputSchema, StudioSnapshotSchema),
+		updateSkillStatus: method(UpdateSkillStatusInputSchema, StudioSnapshotSchema),
+		submitLevelProbe: method(SubmitLevelProbeInputSchema, StudioSnapshotSchema),
 		scanObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianPreviewSchema),
 		importObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianImportSummarySchema),
 		runHealthCheck: method(obj({}), ToolHealthReportSchema),
