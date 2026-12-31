@@ -25,6 +25,7 @@ import {
 	resolveGenreLens,
 	SkillTransitionError,
 } from "../src/learnharness/index.ts";
+import { LearnerStore } from "../src/library/index.ts";
 import { TomLibraryStore } from "../src/store/index.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -294,13 +295,7 @@ describe("tom.app Phase 4 views in Chromium (~probe, ~skills, ~genres, ~rhythm)"
 		await saveTomConfig(config);
 		const store = new TomLibraryStore(libraryDir);
 
-		for (const skill of createStarterSkills()) {
-			await store.saveSkill(skill);
-		}
-
-		for (const genre of createStarterGenres()) {
-			await store.saveGenre(genre);
-		}
+		await new LearnerStore(libraryDir).saveSkills(createStarterSkills(), 0);
 
 		await store.saveSong(
 			makeSong({
@@ -386,7 +381,13 @@ describe("tom.app Phase 4 views in Chromium (~probe, ~skills, ~genres, ~rhythm)"
 
 	it("renders ~genres (GenreLensView) with localized Brazilian chords, switches genres, and links directly to ~rhythm (RhythmLabView)", async () => {
 		await page.browser.click('[data-tom-nav="genres"]');
-		await page.browser.wait(`document.querySelector('[data-tom-view="genres"]') !== null`);
+		await page.browser.wait(`document.querySelector('[data-tom-genres-empty="true"]') !== null`);
+		await page.browser.click('[data-tom-genre-add-toggle="true"]');
+		await page.browser.click('[data-tom-genre-add-template="bossa-nova"]');
+		await page.browser.wait(`document.querySelector('[data-tom-genre-active="bossa-nova"]') !== null`);
+		await page.browser.click('[data-tom-genre-add-toggle="true"]');
+		await page.browser.click('[data-tom-genre-add-template="samba"]');
+		await page.browser.click('[data-tom-genre-item="bossa-nova"]');
 		await page.browser.wait(`document.querySelector('[data-tom-genre-active="bossa-nova"]') !== null`);
 		await page.browser.wait(shows("D7M"));
 		await page.browser.wait(shows("Chega de Saudade"));

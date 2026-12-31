@@ -131,7 +131,6 @@ export interface ObsidianCollectionImportStats {
 
 export interface ObsidianImportResult {
 	readonly preview: ObsidianImportPreview;
-	readonly genres: ObsidianCollectionImportStats;
 	readonly songs: ObsidianCollectionImportStats;
 	readonly compositions: ObsidianCollectionImportStats;
 	readonly references: ObsidianCollectionImportStats;

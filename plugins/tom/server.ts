@@ -11,7 +11,6 @@ import {
 	CreateCompositionInputSchema,
 	CreateReferenceInputSchema,
 	CreateSongInputSchema,
-	GenreSchema,
 	InstrumentFamilySchema,
 	LinkMixStudyInputSchema,
 	MixReportSchema,
@@ -59,7 +58,6 @@ import {
 } from "./src/config/index.ts";
 import {
 	type Composition,
-	type Genre,
 	HumanAuthorshipError,
 	type Instrument,
 	type MixReport,
@@ -78,6 +76,7 @@ import {
 	SkillTransitionError,
 	type WeeklyRoutineSummary,
 } from "./src/learnharness/index.ts";
+import { LearnerStore, StudyStore } from "./src/library/index.ts";
 import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
 import { checkTomAudioToolHealth } from "./src/server/tool-health.ts";
 import { resolveInsideDir, sanitizeSlug, TomLibraryStore } from "./src/store/index.ts";
@@ -128,7 +127,6 @@ function createInitialSnapshot(libraryDir: string): StudioSnapshot {
 		compositions: [],
 		references: [],
 		skills: [],
-		genres: [],
 		practiceLogs: [],
 		mixReports: [],
 		collabThreads: [],
@@ -158,7 +156,6 @@ function toMutableSnapshot(value: {
 	readonly compositions: readonly Composition[];
 	readonly references: readonly Reference[];
 	readonly skills: readonly Skill[];
-	readonly genres: readonly Genre[];
 	readonly practiceLogs: readonly unknown[];
 	readonly mixReports: readonly MixReport[];
 	readonly collabThreads: readonly CollabThread[];
@@ -180,32 +177,24 @@ async function loadStudioSnapshot(
 	]);
 
 	const store = new TomLibraryStore(config.storage.libraryDir);
+	const learnerStore = new LearnerStore(config.storage.libraryDir);
 	const collabStore = new CollabStore(config.storage.libraryDir);
 
-	const [
-		instruments,
-		songs,
-		compositions,
-		references,
-		storedSkills,
-		storedGenres,
-		practiceLogs,
-		mixReports,
-		storedCollabThreads,
-	] = await Promise.all([
-		store.listInstruments(),
-		store.listSongs(),
-		store.listCompositions(),
-		store.listReferences(),
-		store.listSkills(),
-		store.listGenres(),
-		store.listPracticeLogs(),
-		store.listMixReports(),
-		collabStore.listThreads(),
-	]);
+	await new StudyStore(config.storage.libraryDir).reconcileExternalEdits();
 
-	const skills = recomputeSkillStatuses(storedSkills);
-	const genres = storedGenres;
+	const [instruments, songs, compositions, references, learnerSkills, practiceLogs, mixReports, storedCollabThreads] =
+		await Promise.all([
+			store.listInstruments(),
+			store.listSongs(),
+			store.listCompositions(),
+			store.listReferences(),
+			learnerStore.readSkills(),
+			store.listPracticeLogs(),
+			store.listMixReports(),
+			collabStore.listThreads(),
+		]);
+
+	const skills = recomputeSkillStatuses(learnerSkills.skills);
 	const collabThreads = storedCollabThreads;
 	const weeklyPlan = buildWeeklyRoutineSummary({ songs, skills });
 
@@ -219,7 +208,6 @@ async function loadStudioSnapshot(
 		compositions,
 		references,
 		skills,
-		genres,
 		practiceLogs,
 		mixReports,
 		collabThreads,
@@ -250,7 +238,6 @@ const StudioLocal = tomPlugin.local("studio-local", {
 		),
 		createSong: method(CreateSongInputSchema, StudioSnapshotSchema),
 		createReference: method(CreateReferenceInputSchema, StudioSnapshotSchema),
-		saveGenre: method(GenreSchema, StudioSnapshotSchema),
 		createComposition: method(CreateCompositionInputSchema, StudioSnapshotSchema),
 		saveCompositionVersion: method(SaveCompositionVersionInputSchema, StudioSnapshotSchema),
 		addCompositionTake: method(AddCompositionTakeInputSchema, StudioSnapshotSchema),
@@ -322,6 +309,7 @@ export default defineFacet((host) => {
 		};
 
 		const getStore = (): TomLibraryStore => new TomLibraryStore(snapshot.value.config.storage.libraryDir);
+		const getLearnerStore = (): LearnerStore => new LearnerStore(snapshot.value.config.storage.libraryDir);
 		const getCollabStore = (): CollabStore => new CollabStore(snapshot.value.config.storage.libraryDir);
 
 		const loadOrInitCollabThread = async (itemId: string): Promise<CollabThread> => {
@@ -443,12 +431,6 @@ export default defineFacet((host) => {
 				};
 
 				await store.saveReference(reference);
-
-				return reload();
-			},
-			saveGenre: async (genre) => {
-				const store = getStore();
-				await store.saveGenre(genre);
 
 				return reload();
 			},
@@ -691,8 +673,8 @@ export default defineFacet((host) => {
 				return reload();
 			},
 			updateSkillStatus: async (input) => {
-				const store = getStore();
-				const existing = await store.listSkills();
+				const learner = getLearnerStore();
+				const { skills: existing, revision } = await learner.readSkills();
 
 				let nextSkills: readonly Skill[];
 
@@ -706,22 +688,19 @@ export default defineFacet((host) => {
 					throw error;
 				}
 
-				for (const skill of nextSkills) {
-					await store.saveSkill(skill);
-				}
+				await learner.saveSkills(nextSkills, revision);
 
 				return reload();
 			},
 			submitLevelProbe: async (input) => {
 				const store = getStore();
-				const existing = await store.listSkills();
+				const learner = getLearnerStore();
+				const { skills: existing, revision } = await learner.readSkills();
 				const base = existing.length > 0 ? existing : createStarterSkills();
 				const now = new Date().toISOString();
 				const outcome = applyProbeSubmission(base, input.responses, now);
 
-				for (const skill of outcome.skills) {
-					await store.saveSkill(skill);
-				}
+				await learner.saveSkills(outcome.skills, revision);
 
 				const instrumentId =
 					input.instrumentId !== undefined && input.instrumentId.trim().length > 0
@@ -805,17 +784,15 @@ export default defineFacet((host) => {
 				}),
 			verifySkillAsTeacher: async (input) =>
 				runSerialized(async () => {
-					const store = getStore();
+					const learner = getLearnerStore();
 					const collabStore = getCollabStore();
 					const thread = await loadOrInitCollabThread(input.itemId);
-					const existingSkills = await store.listSkills();
+					const { skills: existingSkills, revision } = await learner.readSkills();
 
 					try {
 						const result = verifySkillAsTeacherInThread(thread, existingSkills, input);
 
-						for (const skill of result.skills) {
-							await store.saveSkill(skill);
-						}
+						await learner.saveSkills(result.skills, revision);
 
 						await collabStore.saveThread(result.thread);
 					} catch (error) {
@@ -911,7 +888,6 @@ export default defineFacet((host) => {
 					local.saveInstrument({ id: id ?? "", name, family, tuning: tuning ?? "" }, ctx),
 				createSong: async (input, ctx) => local.createSong(input, ctx),
 				createReference: async (input, ctx) => local.createReference(input, ctx),
-				saveGenre: async (input, ctx) => local.saveGenre(input, ctx),
 				createComposition: async (input, ctx) => local.createComposition(input, ctx),
 				saveCompositionVersion: async (input, ctx) => local.saveCompositionVersion(input, ctx),
 				addCompositionTake: async (input, ctx) => local.addCompositionTake(input, ctx),

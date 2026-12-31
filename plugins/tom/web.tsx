@@ -51,8 +51,6 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 			saveInstrument: async (input) => plain.saveInstrument(input, BACKGROUND_CONTEXT),
 			createSong: async (input) => plain.createSong(input, BACKGROUND_CONTEXT),
 			createReference: async (input) => plain.createReference(input, BACKGROUND_CONTEXT),
-			saveGenre: async (genre) =>
-				plain.saveGenre(structuredClone(genre) as Parameters<typeof plain.saveGenre>[0], BACKGROUND_CONTEXT),
 			createComposition: async (input) =>
 				plain.createComposition({ ...input, instrumentIds: [...input.instrumentIds] }, BACKGROUND_CONTEXT),
 			saveCompositionVersion: async (input) => plain.saveCompositionVersion(input, BACKGROUND_CONTEXT),

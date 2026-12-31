@@ -287,7 +287,6 @@ export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.
 									}}
 								>
 									<span className="tom-nav-left">{t("genres")}</span>
-									<span className="tom-nav-count">{String(snapshot.genres.length)}</span>
 								</button>
 							) : null}
 

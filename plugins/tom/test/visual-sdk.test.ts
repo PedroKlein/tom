@@ -327,9 +327,6 @@ describe("Tom Visual SDK unit tests: protocol, synth, RPC bridge, hardware strea
 
 			const targets: readonly (readonly [VisualPinEntityKind, string, string])[] = [
 				["song", "garota-de-ipanema", "songs"],
-				["skill", "tritone-substitution", "skills"],
-				["drill", "bossa-voice-leading-drill", "drills"],
-				["genre", "bossa-nova", "genres"],
 				["composition", "samba-da-tarde", "compositions"],
 			];
 
@@ -578,7 +575,7 @@ function VisualSdkHarness(): JSX.Element {
 			<TomVisualHost
 				title={CIRCLE_OF_FIFTHS_VISUAL.title}
 				visualId={CIRCLE_OF_FIFTHS_VISUAL.id}
-				entityKind="skill"
+				entityKind="song"
 				entityId="tritone-substitution"
 				html={CIRCLE_OF_FIFTHS_VISUAL.html}
 				height={420}
@@ -591,7 +588,7 @@ function VisualSdkHarness(): JSX.Element {
 			<TomVisualHost
 				title={BOSSA_VOICE_LEADING_VISUAL.title}
 				visualId={BOSSA_VOICE_LEADING_VISUAL.id}
-				entityKind="genre"
+				entityKind="song"
 				entityId="bossa-nova"
 				html={BOSSA_VOICE_LEADING_VISUAL.html}
 				height={460}
@@ -703,7 +700,7 @@ export default defineFacet((_host, self) => {
 			);
 
 			const pinnedText = await page.browser.text('[data-test-pinned="true"]');
-			assert.match(pinnedText, /skill:tritone-substitution:circle-of-fifths-tritone/);
+			assert.match(pinnedText, /song:tritone-substitution:circle-of-fifths-tritone/);
 
 			assert.deepEqual(page.browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
@@ -761,7 +758,7 @@ export default defineFacet((_host, self) => {
 			);
 
 			const pinnedText = await page.browser.text('[data-test-pinned="true"]');
-			assert.match(pinnedText, /genre:bossa-nova:bossa-4-voice-leading/);
+			assert.match(pinnedText, /song:bossa-nova:bossa-4-voice-leading/);
 
 			assert.deepEqual(page.browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
