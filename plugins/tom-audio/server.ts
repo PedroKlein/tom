@@ -1,10 +1,13 @@
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import {
+	type AnalyzeMixOptions,
+	analyzeMix,
 	type CheckToolHealthOptions,
 	type CommandRunner,
 	type CoverMediaPipelineOptions,
 	type CoverMediaPipelineResult,
 	checkToolHealth,
+	type DigitalEarAnalysisResult,
 	getMediaCacheLayout,
 	type InstallToolOptions,
 	installTool,
@@ -21,6 +24,7 @@ export interface TomAudioServerHarness {
 	readonly runCoverPipeline: (
 		options: Omit<CoverMediaPipelineOptions, "cacheDir"> & { readonly cacheDir?: string },
 	) => Promise<CoverMediaPipelineResult>;
+	readonly analyzeMix: (options: AnalyzeMixOptions) => Promise<DigitalEarAnalysisResult>;
 	readonly getCacheLayout: (sourceKey: string, cacheDir?: string) => MediaCacheLayout;
 }
 
@@ -51,11 +55,16 @@ export function createTomAudioServerHarness(config: TomAudioServerHarnessConfig)
 				...options,
 				cacheDir: options.cacheDir ?? config.defaultCacheDir,
 			}),
+		analyzeMix: async (options) =>
+			await analyzeMix({
+				runner: config.runner,
+				...options,
+			}),
 		getCacheLayout: (sourceKey, cacheDir) => getMediaCacheLayout(cacheDir ?? config.defaultCacheDir, sourceKey),
 	};
 }
 
-export { checkToolHealth, getMediaCacheLayout, installTool, runCoverMediaPipeline };
+export { analyzeMix, checkToolHealth, getMediaCacheLayout, installTool, runCoverMediaPipeline };
 
 export default defineFacet(() => {
 	// Phase 3: uv/uvx tool health-check and local cacheDir media pipeline runtime.

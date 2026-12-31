@@ -1,6 +1,6 @@
 import type { RouteShape } from "@earendil-works/pi-roam/v1/web";
 
-export const TOM_VIEWS = ["home", "repertoire", "compositions", "onboarding", "settings"] as const;
+export const TOM_VIEWS = ["home", "repertoire", "compositions", "mix-lab", "onboarding", "settings"] as const;
 
 export type TomViewId = (typeof TOM_VIEWS)[number];
 
@@ -8,6 +8,7 @@ const SEGMENT_TO_VIEW: Readonly<Record<string, TomViewId>> = {
 	"~home": "home",
 	"~repertoire": "repertoire",
 	"~compositions": "compositions",
+	"~mix-lab": "mix-lab",
 	"~onboarding": "onboarding",
 	"~settings": "settings",
 };
@@ -16,6 +17,7 @@ const VIEW_TO_SEGMENT: Readonly<Record<TomViewId, string>> = {
 	home: "~home",
 	repertoire: "~repertoire",
 	compositions: "~compositions",
+	"mix-lab": "~mix-lab",
 	onboarding: "~onboarding",
 	settings: "~settings",
 };
