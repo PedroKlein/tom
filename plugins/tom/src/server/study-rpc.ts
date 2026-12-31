@@ -228,17 +228,6 @@ export function studyRpc(deps: StudyRpcDeps): StudyRpc {
 function buildStudyRpc({ runtime, config, refresh }: StudyRpcDeps) {
 	const scope = (principal: Principal): DeskScope => ({ config: config(), agentRef: agentSession(principal) });
 
-	const refuseContinuedHome = async (ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
-		const session = agentSession(ctx.principal);
-		const store = await ctx.get(TomChatStore, {});
-		const row = await store.sessionOf({ workspace: session }, ctx);
-		if (row?.continuedTo !== null && row?.continuedTo !== undefined) {
-			throw forbidden(
-				"Tom: this request continued in its topic session. End this home turn; the topic agent makes the proposals.",
-			);
-		}
-	};
-
 	const studies = (): StudyStore => new StudyStore(config().storage.libraryDir);
 	const learner = (): LearnerStore => new LearnerStore(config().storage.libraryDir);
 
@@ -400,7 +389,6 @@ function buildStudyRpc({ runtime, config, refresh }: StudyRpcDeps) {
 		agentCreateTopic: async (input: Parameters<typeof createTopic>[1], ctx: Ctx<PiRoamPrincipal>) => {
 			const desk = scope(ctx.principal);
 
-			await refuseContinuedHome(ctx);
 			const topic = await run(async () => createTopic(desk, input), ctx);
 			const store = await ctx.get(TomChatStore, {});
 			const source = agentSession(ctx.principal);
@@ -442,7 +430,6 @@ Topic id: ${topic.id}. Read the learner context, then propose the requested stud
 			return { ...(structuredClone(topic) as TopicData), sessionId: destination, continued: true };
 		},
 		agentProposeStudy: async (input: Parameters<typeof proposeStudy>[1], ctx: Ctx<PiRoamPrincipal>) => {
-			await refuseContinuedHome(ctx);
 			const desk = scope(ctx.principal);
 			const item = await run(async () => proposeStudy(desk, input), ctx);
 			const revision = item.pendingRevision ?? "rev-1";
@@ -468,7 +455,6 @@ Topic id: ${topic.id}. Read the learner context, then propose the requested stud
 			};
 		},
 		agentUpdateStudy: async (input: Parameters<typeof updateStudy>[1], ctx: Ctx<PiRoamPrincipal>) => {
-			await refuseContinuedHome(ctx);
 			const desk = scope(ctx.principal);
 			const { item, diff } = await run(async () => updateStudy(desk, input), ctx);
 			const revision = item.pendingRevision ?? "";
@@ -496,7 +482,6 @@ Topic id: ${topic.id}. Read the learner context, then propose the requested stud
 			input: Parameters<typeof proposeLearnerUpdate>[1],
 			ctx: Ctx<PiRoamPrincipal>,
 		) => {
-			await refuseContinuedHome(ctx);
 			const desk = scope(ctx.principal);
 			const update = await run(async () => proposeLearnerUpdate(desk, input), ctx);
 
@@ -515,14 +500,12 @@ Topic id: ${topic.id}. Read the learner context, then propose the requested stud
 			return { id: update.id, state: "proposed" as const, cardPlaced };
 		},
 		agentRecordPractice: async (input: Parameters<typeof recordPractice>[1], ctx: Ctx<PiRoamPrincipal>) => {
-			await refuseContinuedHome(ctx);
 			const desk = scope(ctx.principal);
 			const { entry, duplicate } = await run(async () => recordPractice(desk, input), ctx);
 
 			return { id: entry.id, duplicate };
 		},
 		agentOpenPractice: async (input: Parameters<typeof openPractice>[1], ctx: Ctx<PiRoamPrincipal>) => {
-			await refuseContinuedHome(ctx);
 			const desk = scope(ctx.principal);
 			let opened: Awaited<ReturnType<typeof openPractice>>;
 

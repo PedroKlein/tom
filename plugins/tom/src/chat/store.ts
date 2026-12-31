@@ -81,11 +81,12 @@ export function serveTomChatStore(host: FacetHost<PiRoamPrincipal>): void {
 			keep: async ({ person, slot, workspace, place }, ctx) =>
 				self.tx(async (tx) => {
 					tx.put(rows, { person, slot, workspace, place });
-					if (slot !== "place") {
+
+					if (slot !== "place" && (await tx.get(sessions, { workspace })) === undefined) {
 						tx.put(sessions, { person, slot, workspace, continuedTo: "" });
 					}
 
-					return Promise.resolve(null);
+					return null;
 				}, ctx),
 		};
 	});

@@ -112,6 +112,8 @@ export function serveTomChat(
 			const kept = await store.workspaceOf({ person, slot }, ctx);
 
 			if (kept?.place === place && (await isLive(kept.workspace, ctx))) {
+				await store.keep({ person, slot, workspace: kept.workspace, place }, ctx);
+
 				return kept.workspace;
 			}
 

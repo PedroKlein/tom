@@ -266,6 +266,14 @@ async function resolveSources(
 	return ids;
 }
 
+function assertTopicSession(topic: Topic, scope: DeskScope): void {
+	if (topic.sessionId !== undefined && topic.sessionId !== scope.agentRef) {
+		throw new StudyStateError(
+			`topic "${topic.id}" continues in its own session; its proposals are made there, so end this turn here`,
+		);
+	}
+}
+
 async function topicOf(s: ReturnType<typeof stores>, studyId: string): Promise<Topic | undefined> {
 	return (await s.topics.listTopics()).find((topic) => topic.studyIds.includes(studyId));
 }
@@ -418,6 +426,8 @@ export async function proposeStudy(scope: DeskScope, input: ProposeInput): Promi
 		invalid(`topic "${input.topicId}" does not exist; make it with tom_create_topic first`);
 	}
 
+	assertTopicSession(topic, scope);
+
 	await guard(s.library, [
 		{ field: "title", text: input.title },
 		{ field: "request", text: input.request },
@@ -470,6 +480,8 @@ export async function updateStudy(
 	if (topic === undefined) {
 		invalid(`study "${input.id}" belongs to no topic`);
 	}
+
+	assertTopicSession(topic, scope);
 
 	await guard(s.library, [
 		{ field: "reason", text: input.reason },
