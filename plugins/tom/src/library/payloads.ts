@@ -237,7 +237,7 @@ export function parseRenderBlock(value: unknown, field: string): RenderBlock {
 			fail(`${field}: a link block needs an entity`);
 		}
 
-		if (type !== "link" && type !== "instrument" && file === undefined) {
+		if (type !== "link" && type !== "instrument" && type !== "practice-controls" && file === undefined) {
 			fail(`${field}: a ${type} block needs a file`);
 		}
 

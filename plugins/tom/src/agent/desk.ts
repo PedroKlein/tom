@@ -507,7 +507,9 @@ export async function proposeLearnerUpdate(scope: DeskScope, input: LearnerUpdat
 	const s = stores(scope);
 
 	if ((input.profile === undefined) === (input.goals === undefined)) {
-		invalid("propose either a profile or a goals change, one at a time");
+		invalid(
+			"give either profile or goals: call tom_propose_learner_update once for the profile and once more for the goals",
+		);
 	}
 
 	await guard(s.library, [

@@ -386,6 +386,15 @@ describe("study library", () => {
 		);
 
 		assert.deepEqual((await studies.listStudies({ includeDropped: true })).items, []);
+
+		const withControls = await studies.proposeStudy({
+			...base,
+			title: "Ladder",
+			files: rhythmFiles(),
+			blocks: [...RHYTHM_BLOCKS, { type: "practice-controls", controls: ["tempo-ladder"] }],
+		});
+
+		assert.equal(withControls.status, "proposed");
 	});
 
 	it("never lets study writes reach composition paths", async () => {

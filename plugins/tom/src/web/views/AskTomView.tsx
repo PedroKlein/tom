@@ -182,6 +182,9 @@ function TodayPane({
 	readonly translator: TomTranslator;
 }): JSX.Element {
 	const { t } = translator;
+	const pending = snapshot.studies.filter((study) => study.pendingRevision !== undefined);
+	const study = actions.study;
+	const theme = snapshot.config.theme === "dark" ? "dark" : "light";
 
 	const songs = [...snapshot.songs]
 		.sort((a, b) => (b.lastPracticedAt ?? b.updatedAt).localeCompare(a.lastPracticedAt ?? a.updatedAt))
@@ -197,8 +200,22 @@ function TodayPane({
 			<div>
 				<div className="tom-chat-pane-head">
 					<span>{t("todayWaiting")}</span>
+					{pending.length > 0 ? <span className="tom-mono tom-chat-hint">{String(pending.length)}</span> : null}
 				</div>
-				<p className="tom-chat-hint">{t("todayWaitingEmpty")}</p>
+				{pending.length === 0 || study === undefined ? (
+					<p className="tom-chat-hint">{t("todayWaitingEmpty")}</p>
+				) : (
+					pending.map((item) => (
+						<StudyProposalCard
+							key={item.id}
+							study={item}
+							revisionId={item.pendingRevision ?? ""}
+							actions={study}
+							i18n={snapshot.config.i18n}
+							theme={theme}
+						/>
+					))
+				)}
 			</div>
 			<div>
 				<div className="tom-chat-pane-head">
