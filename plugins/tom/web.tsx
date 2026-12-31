@@ -1,8 +1,8 @@
 import { BACKGROUND_CONTEXT, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { type AppProps, appView, MenuBookIcon, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { type AppProps, appView, MenuBookIcon, thingPage, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type JSX, useMemo } from "react";
-import { TomApp, TomStudio } from "./contract.ts";
+import { MusicSessionKind, TomApp, TomStudio } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tomPlugin } from "./plugin.ts";
 import { type TomViewId, tomRoute } from "./src/web/route.ts";
@@ -106,6 +106,12 @@ export default defineFacet((_host, self) => {
 		icon: MenuBookIcon,
 		component: TomAppView,
 		route: tomRoute,
+	});
+
+	thingPage(self, MusicSessionKind, {
+		title: messages.message("musicSessionThing"),
+		icon: MenuBookIcon,
+		views: [],
 	});
 
 	self.contribute(SessionParts, [

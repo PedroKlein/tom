@@ -10,6 +10,7 @@ import {
 	validateQuickChipsGuardrail,
 } from "../../session/index.ts";
 import { createTomTranslator } from "../i18n.ts";
+import { useMusicSession } from "./useMusicSession.ts";
 import "./music-session.css";
 
 const DEFAULT_I18N: TomMusicI18nConfig = {
@@ -238,7 +239,13 @@ export function PracticeQuickChips({
 	);
 }
 
-export function ComposerRecordRiffPart({ insert, focus }: ComposerButtonProps): JSX.Element {
+export function ComposerRecordRiffPart({ where, insert, focus }: ComposerButtonProps): JSX.Element | null {
+	const { active } = useMusicSession(where.workspace);
+
+	if (!active) {
+		return null;
+	}
+
 	return (
 		<RecordRiffButton
 			onAttachTake={(_take, formatted) => {
@@ -249,7 +256,13 @@ export function ComposerRecordRiffPart({ insert, focus }: ComposerButtonProps): 
 	);
 }
 
-export function ComposerQuickChipsPart({ insert, focus }: ComposerButtonProps): JSX.Element {
+export function ComposerQuickChipsPart({ where, insert, focus }: ComposerButtonProps): JSX.Element | null {
+	const { active } = useMusicSession(where.workspace);
+
+	if (!active) {
+		return null;
+	}
+
 	return (
 		<PracticeQuickChips
 			onPickChip={(chip) => {

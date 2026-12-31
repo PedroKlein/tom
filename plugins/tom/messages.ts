@@ -440,6 +440,9 @@ export const messages = tomPlugin.messages({
 		transportSessionTimer: "Session Timer",
 
 		// Custom Music Session
+		musicSessionThing: "Music Session",
+		musicSessionTickRead: "Read music session context",
+		musicSessionTickEdit: "Update music session context",
 		sessionDefaultTitle: "Tom Practice Session",
 		sessionDecreaseBpm: "Decrease BPM",
 		sessionIncreaseBpm: "Increase BPM",
@@ -923,6 +926,9 @@ export const messages = tomPlugin.messages({
 		transportSessionTimer: "Cronômetro da Sessão",
 
 		// Custom Music Session
+		musicSessionThing: "Sessão Musical",
+		musicSessionTickRead: "Ler contexto da sessão musical",
+		musicSessionTickEdit: "Atualizar contexto da sessão musical",
 		sessionDefaultTitle: "Sessão de Prática Tom",
 		sessionDecreaseBpm: "Diminuir BPM",
 		sessionIncreaseBpm: "Aumentar BPM",

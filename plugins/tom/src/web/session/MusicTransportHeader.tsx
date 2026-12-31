@@ -1,12 +1,14 @@
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { homePath, navigate, useHeld } from "@earendil-works/pi-roam/v1/web";
 import type { SessionPartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type JSX, useEffect, useMemo, useState } from "react";
-import { TomApp, TomStudio } from "../../../contract.ts";
+import { type MusicSessionContext, TomApp, TomStudio } from "../../../contract.ts";
 import type { TomMusicI18nConfig } from "../../config/index.ts";
 import { formatNote, parseNote } from "../../i18n/index.ts";
 import { formatSessionTimer, type StageTarget } from "../../session/index.ts";
 import { createTomTranslator } from "../i18n.ts";
 import { useMetronome } from "../metronome.ts";
+import { useMusicSession } from "./useMusicSession.ts";
 import "./music-session.css";
 
 const DEFAULT_I18N: TomMusicI18nConfig = {
@@ -182,16 +184,26 @@ export function MusicTransportHeader({
 
 const SNAPSHOT_READ = ["snapshot"] as const;
 
-export function SessionMusicTransportHeader(_props: SessionPartProps): JSX.Element {
+function ActiveSessionMusicTransportHeader({
+	context,
+}: {
+	readonly context: MusicSessionContext | undefined;
+}): JSX.Element {
 	const hold = useHeld(TomStudio, {}, SNAPSHOT_READ);
 
 	const snapshot = hold.kind === "ready" ? hold.held.data.snapshot : null;
 	const i18n = snapshot?.config.i18n ?? DEFAULT_I18N;
 	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
-	const activeSong = snapshot?.songs.find((song) => song.state === "practicing") ?? snapshot?.songs[0];
-	const songTitle = activeSong?.title ?? tr.t("sessionDefaultTitle");
-	const songKey = activeSong?.key ?? snapshot?.weeklyKey ?? "Dm";
-	const initialBpm = Math.round(activeSong?.bpmCurrent ?? activeSong?.bpmTarget ?? 92);
+
+	const activeSong =
+		(context?.songId !== undefined ? snapshot?.songs.find((song) => song.id === context.songId) : undefined) ??
+		snapshot?.songs.find((song) => song.state === "practicing") ??
+		snapshot?.songs[0];
+
+	const songTitle = context?.songTitle ?? activeSong?.title ?? tr.t("sessionDefaultTitle");
+	const songKey = context?.songKey ?? activeSong?.key ?? snapshot?.weeklyKey ?? "Dm";
+	const initialBpm = Math.round(context?.bpm ?? activeSong?.bpmCurrent ?? activeSong?.bpmTarget ?? 92);
+	const stageTarget = context?.stageTarget ?? "guitar";
 	const theme = snapshot?.config.theme === "dark" ? "dark" : "light";
 
 	return (
@@ -199,6 +211,7 @@ export function SessionMusicTransportHeader(_props: SessionPartProps): JSX.Eleme
 			songTitle={songTitle}
 			songKey={songKey}
 			initialBpm={initialBpm}
+			stageTarget={stageTarget}
 			i18n={i18n}
 			theme={theme}
 			onOpenStage={() => {
@@ -206,4 +219,14 @@ export function SessionMusicTransportHeader(_props: SessionPartProps): JSX.Eleme
 			}}
 		/>
 	);
+}
+
+export function SessionMusicTransportHeader({ session }: SessionPartProps): JSX.Element | null {
+	const { active, context } = useMusicSession(session as string as WorkspaceId);
+
+	if (!active) {
+		return null;
+	}
+
+	return <ActiveSessionMusicTransportHeader context={context} />;
 }
