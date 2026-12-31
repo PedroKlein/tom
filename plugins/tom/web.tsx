@@ -1,20 +1,67 @@
-import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { appView, MenuBookIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
-import type { JSX } from "react";
+import { BACKGROUND_CONTEXT, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { type AppProps, appView, MenuBookIcon, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { type JSX, useMemo } from "react";
+import { TomApp, TomStudio } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { tomPlugin } from "./plugin.ts";
+import { type TomViewId, tomRoute } from "./src/web/route.ts";
+import { TomShell } from "./src/web/TomShell.tsx";
+import type { StudioActions } from "./src/web/types.ts";
 
-export const TomApp = tomPlugin.app("app");
+export { TomApp };
 
-function TomAppView(): JSX.Element {
+function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 	const { t } = useMessages(messages);
+	const hold = useHeld(TomStudio, {}, ["snapshot"]);
 
-	return (
-		<main style={{ padding: "24px", fontFamily: "var(--semantic-font-family-ui)" }}>
-			<h1>{t("app")}</h1>
-			<p>{t("studioHome")}</p>
-		</main>
-	);
+	const actions = useMemo<StudioActions | null>(() => {
+		if (hold.kind !== "ready") {
+			return null;
+		}
+
+		const { plain } = hold.held;
+
+		return {
+			navigate: (view) => {
+				route.go(view);
+			},
+			saveConfig: async (config) => plain.saveConfig(config, BACKGROUND_CONTEXT),
+			saveInstrument: async (input) => plain.saveInstrument(input, BACKGROUND_CONTEXT),
+			createSong: async (input) => plain.createSong(input, BACKGROUND_CONTEXT),
+			createReference: async (input) => plain.createReference(input, BACKGROUND_CONTEXT),
+			createComposition: async (input) =>
+				plain.createComposition({ ...input, instrumentIds: [...input.instrumentIds] }, BACKGROUND_CONTEXT),
+			saveCompositionVersion: async (input) => plain.saveCompositionVersion(input, BACKGROUND_CONTEXT),
+			addCompositionTake: async (input) => plain.addCompositionTake(input, BACKGROUND_CONTEXT),
+			addStudyQuestion: async (input) => plain.addStudyQuestion(input, BACKGROUND_CONTEXT),
+			toggleStudyQuestion: async (input) => plain.toggleStudyQuestion(input, BACKGROUND_CONTEXT),
+			scanObsidian: async (vaultDir) => plain.scanObsidian({ vaultDir }, BACKGROUND_CONTEXT),
+			importObsidian: async (vaultDir) => plain.importObsidian({ vaultDir }, BACKGROUND_CONTEXT),
+			runHealthCheck: async () => plain.runHealthCheck({}, BACKGROUND_CONTEXT),
+		};
+	}, [hold, route]);
+
+	if (hold.kind === "loading") {
+		return (
+			<div className="tom-root" data-tom-theme="light" style={{ padding: "24px" }}>
+				<p>{t("loading")}</p>
+			</div>
+		);
+	}
+
+	if (hold.kind !== "ready" || actions === null) {
+		const message = hold.kind === "failed" ? hold.error : t("emptyState");
+
+		return (
+			<div className="tom-root" data-tom-theme="light" style={{ padding: "24px" }}>
+				<p role="alert">{message}</p>
+			</div>
+		);
+	}
+
+	const snapshot = hold.held.data.snapshot;
+	const activeView: TomViewId = route.value ?? (snapshot.onboardingCompleted ? "home" : "onboarding");
+
+	return <TomShell snapshot={snapshot} activeView={activeView} actions={actions} />;
 }
 
 export default defineFacet((_host, self) => {
@@ -23,5 +70,8 @@ export default defineFacet((_host, self) => {
 		title: messages.message("app"),
 		icon: MenuBookIcon,
 		component: TomAppView,
+		route: tomRoute,
 	});
+
+	self.contribute(Translations, messages.translations);
 });

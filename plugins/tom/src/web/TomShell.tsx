@@ -1,0 +1,260 @@
+import { type JSX, useMemo, useState } from "react";
+import type { StudioSnapshot } from "../../contract.ts";
+import type { ThemePreference } from "../config/index.ts";
+import { createTomTranslator } from "./i18n.ts";
+import { useMetronome } from "./metronome.ts";
+import type { TomViewId } from "./route.ts";
+import { TomLogo } from "./theme/TomLogo.tsx";
+import type { StudioActions } from "./types.ts";
+import { CompositionView } from "./views/CompositionView.tsx";
+import { OnboardingView } from "./views/OnboardingView.tsx";
+import { RepertoireView } from "./views/RepertoireView.tsx";
+import { SettingsView } from "./views/SettingsView.tsx";
+import { StudioHomeView } from "./views/StudioHomeView.tsx";
+import "./theme/tokens.css";
+
+export interface TomShellProps {
+	readonly snapshot: StudioSnapshot;
+	readonly activeView: TomViewId;
+	readonly actions: StudioActions;
+}
+
+function nextThemePreference(current: ThemePreference): ThemePreference {
+	return current === "dark" ? "light" : "dark";
+}
+
+export function TomShell({ snapshot, activeView, actions }: TomShellProps): JSX.Element {
+	const translator = useMemo(() => createTomTranslator(snapshot.config.i18n), [snapshot.config.i18n]);
+	const { t } = translator;
+	const metronome = useMetronome(92);
+	const [tunerActive, setTunerActive] = useState<boolean>(false);
+
+	const effectiveTheme = snapshot.config.theme;
+	const modules = snapshot.config.modules;
+
+	if (activeView === "onboarding") {
+		return (
+			<div className="tom-root" data-tom-theme={effectiveTheme}>
+				<OnboardingView snapshot={snapshot} actions={actions} translator={translator} />
+			</div>
+		);
+	}
+
+	const repertoireTotal = snapshot.songs.length + (modules.references ? snapshot.references.length : 0);
+
+	const handleToggleTheme = (): void => {
+		const nextTheme = nextThemePreference(effectiveTheme);
+
+		void actions.saveConfig({
+			...snapshot.config,
+			theme: nextTheme,
+		});
+	};
+
+	const quickConventionLabel = `${translator.locale === "pt-BR" ? "PT-BR" : "EN"} · ${translator.chord("Cmaj7")} / ${translator.chord("Cm7(b5)")}`;
+
+	return (
+		<div className="tom-root" data-tom-theme={effectiveTheme}>
+			<div className="tom-app">
+				<aside className="tom-side" data-name="Tom App sidebar">
+					<div>
+						<div className="tom-brand">
+							<TomLogo variant="lockup" label={t("app")} />
+							<span className="tom-tag">App</span>
+						</div>
+
+						<nav className="tom-nav" aria-label={t("app")}>
+							<button
+								type="button"
+								className="tom-nav-item"
+								data-tom-nav="home"
+								aria-current={activeView === "home" ? "page" : undefined}
+								onClick={() => {
+									actions.navigate("home");
+								}}
+							>
+								<span className="tom-nav-left">{t("studioHome")}</span>
+							</button>
+
+							{modules.repertoire || modules.references ? (
+								<button
+									type="button"
+									className="tom-nav-item"
+									data-tom-nav="repertoire"
+									aria-current={activeView === "repertoire" ? "page" : undefined}
+									onClick={() => {
+										actions.navigate("repertoire");
+									}}
+								>
+									<span className="tom-nav-left">{t("repertoire")}</span>
+									<span className="tom-nav-count">{String(repertoireTotal)}</span>
+								</button>
+							) : null}
+
+							{modules.compositions ? (
+								<button
+									type="button"
+									className="tom-nav-item"
+									data-tom-nav="compositions"
+									aria-current={activeView === "compositions" ? "page" : undefined}
+									onClick={() => {
+										actions.navigate("compositions");
+									}}
+								>
+									<span className="tom-nav-left">{t("compositions")}</span>
+									<span className="tom-nav-count">{String(snapshot.compositions.length)}</span>
+								</button>
+							) : null}
+
+							<div className="tom-nav-label">{t("settings")}</div>
+
+							<button
+								type="button"
+								className="tom-nav-item"
+								data-tom-nav="onboarding"
+								onClick={() => {
+									actions.navigate("onboarding");
+								}}
+							>
+								<span className="tom-nav-left">{t("onboarding")}</span>
+							</button>
+
+							<button
+								type="button"
+								className="tom-nav-item"
+								data-tom-nav="settings"
+								aria-current={activeView === "settings" ? "page" : undefined}
+								onClick={() => {
+									actions.navigate("settings");
+								}}
+							>
+								<span className="tom-nav-left">{t("settings")}</span>
+							</button>
+						</nav>
+					</div>
+
+					<div className="tom-week" data-name="Weekly key focus card">
+						<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
+							<strong>{t("weeklyKeyLabel", translator.keyLabel(snapshot.weeklyKey))}</strong>
+							<span className="tom-status good">{String(snapshot.practiceLogs.length)}d</span>
+						</div>
+						<div className="tom-week-bar">
+							<div
+								className="tom-week-fill"
+								style={{ width: `${String(Math.min(100, Math.max(15, snapshot.practiceLogs.length * 20)))}%` }}
+							/>
+						</div>
+						<span className="tom-muted tom-mono" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+							{snapshot.config.storage.libraryDir} · {t("syncGit")}
+						</span>
+					</div>
+				</aside>
+
+				<div className="tom-main">
+					<header className="tom-top" data-name="Tom App global transport bar">
+						<div className="tom-tools">
+							<div className="tom-pill" data-tom-metronome="true">
+								<span
+									className="tom-beat-dot"
+									data-active={metronome.playing && metronome.beat === 1 ? "true" : "false"}
+								/>
+								<button
+									type="button"
+									className="tom-pill-btn"
+									data-tom-metronome-toggle="true"
+									aria-label={metronome.playing ? t("transportStop") : t("transportPlay")}
+									onClick={metronome.toggle}
+								>
+									{metronome.playing ? t("transportStop") : t("transportPlay")}
+								</button>
+								<button
+									type="button"
+									className="tom-pill-btn"
+									aria-label="-BPM"
+									onClick={() => {
+										metronome.setBpm(metronome.bpm - 2);
+									}}
+								>
+									−
+								</button>
+								<span data-tom-metronome-bpm="true">{t("transportBpm", metronome.bpm)}</span>
+								<button
+									type="button"
+									className="tom-pill-btn"
+									aria-label="+BPM"
+									onClick={() => {
+										metronome.setBpm(metronome.bpm + 2);
+									}}
+								>
+									+
+								</button>
+								<button
+									type="button"
+									className="tom-pill-btn"
+									data-tom-metronome-tap="true"
+									onClick={metronome.tap}
+								>
+									· {t("transportTapTempo")}
+								</button>
+							</div>
+
+							<button
+								type="button"
+								className="tom-pill"
+								style={{ cursor: "pointer" }}
+								data-tom-tuner-pill="true"
+								aria-pressed={tunerActive}
+								onClick={() => {
+									setTunerActive((prev) => !prev);
+								}}
+							>
+								<span>
+									{t("transportTuner")}:{" "}
+									{tunerActive ? `E2 (${t("transportTunerCents", 0)})` : t("transportTunerInTune")}
+								</span>
+							</button>
+						</div>
+
+						<div className="tom-tools">
+							<button
+								type="button"
+								className="tom-tag tom-mono"
+								style={{ border: "1px solid var(--tom-line-2)", cursor: "pointer" }}
+								data-tom-quick-i18n="true"
+								onClick={() => {
+									actions.navigate("settings");
+								}}
+							>
+								{quickConventionLabel}
+							</button>
+
+							<button
+								type="button"
+								className="tom-btn small"
+								data-tom-theme-toggle="true"
+								onClick={handleToggleTheme}
+							>
+								{effectiveTheme === "dark" ? t("themeLight") : t("themeDark")}
+							</button>
+						</div>
+					</header>
+
+					<main className="tom-scroll">
+						{activeView === "home" ? (
+							<StudioHomeView snapshot={snapshot} actions={actions} translator={translator} />
+						) : null}
+						{activeView === "repertoire" ? (
+							<RepertoireView snapshot={snapshot} actions={actions} translator={translator} />
+						) : null}
+						{activeView === "compositions" ? (
+							<CompositionView snapshot={snapshot} actions={actions} translator={translator} />
+						) : null}
+						{activeView === "settings" ? (
+							<SettingsView snapshot={snapshot} actions={actions} translator={translator} />
+						) : null}
+					</main>
+				</div>
+			</div>
+		</div>
+	);
+}

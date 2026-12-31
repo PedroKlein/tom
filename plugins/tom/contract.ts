@@ -1,0 +1,474 @@
+import {
+	arr,
+	bool,
+	int,
+	lit,
+	method,
+	num,
+	obj,
+	oneOf,
+	opt,
+	PersonId,
+	Server,
+	type Static,
+	str,
+	union,
+	whileFollowed,
+} from "@earendil-works/pi-roam/v1";
+import { tomPlugin } from "./plugin.ts";
+
+export const TomApp = tomPlugin.app("app");
+
+export const NoteConventionSchema = oneOf("letter", "solfege", "german");
+export const ChordConventionSchema = oneOf("international", "brazilian");
+export const ThemePreferenceSchema = oneOf("light", "dark", "system");
+
+export const TomStorageConfigSchema = obj({
+	libraryDir: str({ min: 1, max: 1000 }),
+	recordingsDir: str({ min: 1, max: 1000 }),
+	cacheDir: str({ min: 1, max: 1000 }),
+});
+
+export const TomDomainModulesConfigSchema = obj({
+	instruments: bool(),
+	repertoire: bool(),
+	compositions: bool(),
+	drills: bool(),
+	earTraining: bool(),
+	motifs: bool(),
+	references: bool(),
+	skills: bool(),
+	genres: bool(),
+	rhythm: bool(),
+	practiceLogs: bool(),
+	mixReports: bool(),
+	harmonicAnalysis: bool(),
+});
+
+export const TomBilingualModeConfigSchema = obj({
+	enabled: bool(),
+	secondaryLocale: opt(str({ min: 1, max: 32 })),
+});
+
+export const TomMusicI18nConfigSchema = obj({
+	locale: str({ min: 1, max: 32 }),
+	noteConvention: NoteConventionSchema,
+	chordConvention: ChordConventionSchema,
+	bilingualMode: TomBilingualModeConfigSchema,
+});
+
+export const TomConfigSchema = obj({
+	schemaVersion: lit(1),
+	storage: TomStorageConfigSchema,
+	modules: TomDomainModulesConfigSchema,
+	i18n: TomMusicI18nConfigSchema,
+	theme: ThemePreferenceSchema,
+});
+
+export const InstrumentFamilySchema = oneOf(
+	"guitar",
+	"piano",
+	"vocal",
+	"bass",
+	"percussion",
+	"strings",
+	"winds",
+	"other",
+);
+
+export const StageNotationLayerSchema = oneOf("standard", "tab", "chords", "roman-numerals", "fingerings", "lyrics");
+
+export const PitchRangeSchema = obj({
+	low: str({ min: 1, max: 16 }),
+	high: str({ min: 1, max: 16 }),
+});
+
+export const InstrumentSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	name: str({ min: 1, max: 160 }),
+	family: InstrumentFamilySchema,
+	tuning: opt(str({ max: 120 })),
+	strings: opt(arr(str({ max: 16 }), { max: 16 })),
+	range: opt(PitchRangeSchema),
+	comfortRange: opt(PitchRangeSchema),
+	bindings: obj({
+		midiInputName: opt(str({ max: 200 })),
+		midiChannel: opt(int({ min: 1, max: 16 })),
+		micInputName: opt(str({ max: 200 })),
+	}),
+	defaultStageLayers: arr(StageNotationLayerSchema, { max: 10 }),
+	notes: opt(str({ max: 2000 })),
+	createdAt: str({ min: 1, max: 64 }),
+	updatedAt: str({ min: 1, max: 64 }),
+});
+
+export const SongStateSchema = oneOf("want-to-learn", "practicing", "playable", "rusty");
+
+export const FormAnalysisSectionSchema = obj({
+	label: str({ min: 1, max: 80 }),
+	startBar: int({ min: 1 }),
+	endBar: int({ min: 1 }),
+	romanNumerals: arr(str({ max: 64 }), { max: 200 }),
+	notes: opt(str({ max: 1000 })),
+});
+
+export const FormHarmonicAnalysisSchema = obj({
+	form: str({ min: 1, max: 120 }),
+	keyCenter: str({ min: 1, max: 32 }),
+	sections: arr(FormAnalysisSectionSchema, { max: 64 }),
+	modulations: arr(
+		obj({
+			bar: int({ min: 1 }),
+			fromKey: str({ min: 1, max: 32 }),
+			toKey: str({ min: 1, max: 32 }),
+			pivot: opt(str({ max: 64 })),
+			notes: opt(str({ max: 500 })),
+		}),
+		{ max: 64 },
+	),
+	voiceLeading: arr(
+		obj({
+			startBar: int({ min: 1 }),
+			endBar: opt(int({ min: 1 })),
+			description: str({ min: 1, max: 500 }),
+			voices: opt(arr(str({ max: 64 }), { max: 16 })),
+		}),
+		{ max: 64 },
+	),
+});
+
+export const SongSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	title: str({ min: 1, max: 200 }),
+	artist: str({ min: 1, max: 200 }),
+	instrumentIds: arr(str({ min: 1, max: 120 }), { max: 20 }),
+	genreIds: arr(str({ min: 1, max: 120 }), { max: 20 }),
+	state: SongStateSchema,
+	key: str({ min: 1, max: 32 }),
+	tuning: opt(str({ max: 120 })),
+	capo: opt(int({ min: 0, max: 24 })),
+	bpmTarget: opt(num({ min: 1, max: 400 })),
+	bpmCurrent: opt(num({ min: 1, max: 400 })),
+	bpmHistory: arr(
+		obj({
+			date: str({ min: 1, max: 64 }),
+			bpm: num({ min: 1, max: 400 }),
+			notes: opt(str({ max: 500 })),
+		}),
+		{ max: 200 },
+	),
+	sourceUrl: opt(str({ max: 1000 })),
+	sections: arr(
+		obj({
+			id: str({ min: 1, max: 120 }),
+			label: str({ min: 1, max: 120 }),
+			startSec: num({ min: 0 }),
+			endSec: num({ min: 0 }),
+			startBar: opt(int({ min: 1 })),
+			endBar: opt(int({ min: 1 })),
+		}),
+		{ max: 100 },
+	),
+	focusClips: arr(
+		obj({
+			id: str({ min: 1, max: 120 }),
+			label: str({ min: 1, max: 120 }),
+			startBar: int({ min: 1 }),
+			endBar: int({ min: 1 }),
+			targetBpm: opt(num({ min: 1, max: 400 })),
+			notes: opt(str({ max: 500 })),
+		}),
+		{ max: 100 },
+	),
+	verifiedBars: arr(int({ min: 1 }), { max: 500 }),
+	analysis: opt(FormHarmonicAnalysisSchema),
+	lastPracticedAt: opt(str({ max: 64 })),
+	notes: opt(str({ max: 4000 })),
+	createdAt: str({ min: 1, max: 64 }),
+	updatedAt: str({ min: 1, max: 64 }),
+});
+
+export const CompositionAuthorshipSchema = union([
+	obj({
+		author: lit("human"),
+		source: lit("human-written"),
+	}),
+	obj({
+		author: lit("human"),
+		source: lit("human-take-transcription"),
+		takeId: str({ min: 1, max: 120 }),
+	}),
+]);
+
+export const CompositionVersionSchema = obj({
+	version: int({ min: 1 }),
+	createdAt: str({ min: 1, max: 64 }),
+	authorship: CompositionAuthorshipSchema,
+	lyrics: str({ max: 40000 }),
+	lyricsFile: str({ min: 1, max: 120 }),
+	chordNotes: opt(str({ max: 8000 })),
+	melodyNotes: opt(str({ max: 8000 })),
+	notes: opt(str({ max: 2000 })),
+});
+
+export const CompositionTakeSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	recordedAt: str({ min: 1, max: 64 }),
+	recordingPath: str({ min: 1, max: 1000 }),
+	durationSec: opt(num({ min: 0 })),
+	notes: opt(str({ max: 1000 })),
+});
+
+export const CompositionStudyQuestionSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	question: str({ min: 1, max: 1000 }),
+	skillId: opt(str({ max: 120 })),
+	sessionId: opt(str({ max: 120 })),
+	resolved: bool(),
+	createdAt: str({ min: 1, max: 64 }),
+});
+
+export const CompositionSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	title: str({ min: 1, max: 200 }),
+	intention: str({ max: 1000 }),
+	instrumentIds: arr(str({ min: 1, max: 120 }), { max: 20 }),
+	key: str({ min: 1, max: 32 }),
+	meter: str({ min: 1, max: 16 }),
+	bpm: num({ min: 1, max: 400 }),
+	originalVersion: CompositionVersionSchema,
+	versions: arr(CompositionVersionSchema, { max: 100 }),
+	takes: arr(CompositionTakeSchema, { max: 200 }),
+	mixBounces: arr(
+		obj({
+			id: str({ min: 1, max: 120 }),
+			createdAt: str({ min: 1, max: 64 }),
+			bouncePath: str({ min: 1, max: 1000 }),
+			mixReportId: opt(str({ max: 120 })),
+			notes: opt(str({ max: 1000 })),
+		}),
+		{ max: 100 },
+	),
+	analysis: opt(FormHarmonicAnalysisSchema),
+	studyQuestions: arr(CompositionStudyQuestionSchema, { max: 200 }),
+	createdAt: str({ min: 1, max: 64 }),
+	updatedAt: str({ min: 1, max: 64 }),
+});
+
+export const ReferencePurposeSchema = oneOf("listening", "mix-reference", "arrangement", "tone", "phrasing");
+
+export const ReferenceSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	title: str({ min: 1, max: 200 }),
+	artist: str({ min: 1, max: 200 }),
+	purpose: ReferencePurposeSchema,
+	genreIds: arr(str({ min: 1, max: 120 }), { max: 20 }),
+	sourceUrl: opt(str({ max: 1000 })),
+	audioPath: opt(str({ max: 1000 })),
+	analysis: opt(FormHarmonicAnalysisSchema),
+	notes: opt(str({ max: 4000 })),
+	createdAt: str({ min: 1, max: 64 }),
+	updatedAt: str({ min: 1, max: 64 }),
+});
+
+export const GenreSchema = obj({
+	id: str({ min: 1, max: 120 }),
+	name: str({ min: 1, max: 160 }),
+	rhythmPatternIds: arr(str({ max: 120 }), { max: 50 }),
+	harmonyTemplates: arr(
+		obj({
+			id: str({ min: 1, max: 120 }),
+			name: str({ min: 1, max: 160 }),
+			romanNumerals: arr(str({ max: 64 }), { max: 64 }),
+			notes: opt(str({ max: 1000 })),
+		}),
+		{ max: 50 },
+	),
+	songIds: arr(str({ max: 120 }), { max: 200 }),
+	referenceIds: arr(str({ max: 120 }), { max: 200 }),
+	interpretationTraits: arr(str({ max: 300 }), { max: 50 }),
+	productionTraits: arr(str({ max: 300 }), { max: 50 }),
+	notes: opt(str({ max: 4000 })),
+	createdAt: str({ min: 1, max: 64 }),
+	updatedAt: str({ min: 1, max: 64 }),
+});
+
+export const PracticeLogEntrySchema = obj({
+	id: str({ min: 1, max: 120 }),
+	date: str({ min: 1, max: 64 }),
+	durationMin: num({ min: 0.1 }),
+	instrumentId: str({ min: 1, max: 120 }),
+	weeklyKey: opt(str({ max: 32 })),
+	blocks: arr(
+		obj({
+			kind: oneOf("song", "drill", "ear-drill", "rhythm", "composition", "motif", "skill", "free"),
+			itemId: opt(str({ max: 120 })),
+			label: str({ min: 1, max: 200 }),
+			durationMin: num({ min: 0 }),
+			bpmAchieved: opt(num({ min: 1, max: 400 })),
+			checkPassed: opt(bool()),
+			notes: opt(str({ max: 500 })),
+		}),
+		{ max: 50 },
+	),
+	endedOnEnjoyablePiece: bool(),
+	notes: opt(str({ max: 1000 })),
+});
+
+export const ToolHealthStatusSchema = oneOf("ready", "missing", "optional");
+
+export const ToolHealthItemSchema = obj({
+	id: str({ min: 1, max: 64 }),
+	name: str({ min: 1, max: 120 }),
+	detail: str({ max: 200 }),
+	status: ToolHealthStatusSchema,
+	version: opt(str({ max: 64 })),
+	installCommand: opt(str({ max: 300 })),
+});
+
+export const ToolHealthReportSchema = obj({
+	checkedAt: str({ min: 1, max: 64 }),
+	readyCount: int({ min: 0 }),
+	totalCount: int({ min: 0 }),
+	recommendedCommand: str({ max: 400 }),
+	items: arr(ToolHealthItemSchema, { max: 20 }),
+});
+
+export const StudioSnapshotSchema = obj({
+	config: TomConfigSchema,
+	onboardingCompleted: bool(),
+	weeklyKey: str({ min: 1, max: 32 }),
+	instruments: arr(InstrumentSchema, { max: 100 }),
+	songs: arr(SongSchema, { max: 500 }),
+	compositions: arr(CompositionSchema, { max: 200 }),
+	references: arr(ReferenceSchema, { max: 500 }),
+	genres: arr(GenreSchema, { max: 100 }),
+	practiceLogs: arr(PracticeLogEntrySchema, { max: 1000 }),
+	toolHealth: ToolHealthReportSchema,
+});
+
+export type StudioSnapshot = Static<typeof StudioSnapshotSchema>;
+export type ToolHealthReport = Static<typeof ToolHealthReportSchema>;
+export type ToolHealthItem = Static<typeof ToolHealthItemSchema>;
+
+export const ObsidianPreviewSchema = obj({
+	vaultDir: str(),
+	counts: obj({
+		totalFiles: int({ min: 0 }),
+		songs: int({ min: 0 }),
+		compositions: int({ min: 0 }),
+		references: int({ min: 0 }),
+		drills: int({ min: 0 }),
+		motifs: int({ min: 0 }),
+		skills: int({ min: 0 }),
+		genres: int({ min: 0 }),
+		rhythmPatterns: int({ min: 0 }),
+		chordGridBlocks: int({ min: 0 }),
+	}),
+	genreNames: arr(str(), { max: 200 }),
+	warningsCount: int({ min: 0 }),
+	warningSamples: arr(str(), { max: 20 }),
+});
+
+export type ObsidianPreviewSummary = Static<typeof ObsidianPreviewSchema>;
+
+export const ObsidianImportSummarySchema = obj({
+	vaultDir: str(),
+	createdTotal: int({ min: 0 }),
+	updatedTotal: int({ min: 0 }),
+	warningsCount: int({ min: 0 }),
+	snapshot: StudioSnapshotSchema,
+});
+
+export type ObsidianImportSummary = Static<typeof ObsidianImportSummarySchema>;
+
+export const CreateSongInputSchema = obj({
+	title: str({ min: 1, max: 200 }),
+	artist: str({ min: 1, max: 200 }),
+	instrumentId: opt(str({ max: 120 })),
+	genreId: opt(str({ max: 120 })),
+	state: SongStateSchema,
+	key: str({ min: 1, max: 32 }),
+	bpmCurrent: opt(num({ min: 1, max: 400 })),
+	bpmTarget: opt(num({ min: 1, max: 400 })),
+	sourceUrl: opt(str({ max: 1000 })),
+	notes: opt(str({ max: 4000 })),
+});
+
+export const CreateReferenceInputSchema = obj({
+	title: str({ min: 1, max: 200 }),
+	artist: str({ min: 1, max: 200 }),
+	purpose: ReferencePurposeSchema,
+	genreId: opt(str({ max: 120 })),
+	sourceUrl: opt(str({ max: 1000 })),
+	notes: opt(str({ max: 4000 })),
+});
+
+export const CreateCompositionInputSchema = obj({
+	title: str({ min: 1, max: 200 }),
+	intention: str({ max: 1000 }),
+	instrumentIds: arr(str({ min: 1, max: 120 }), { max: 20 }),
+	key: str({ min: 1, max: 32 }),
+	meter: str({ min: 1, max: 16 }),
+	bpm: num({ min: 1, max: 400 }),
+	lyrics: str({ max: 40000 }),
+	chordNotes: opt(str({ max: 8000 })),
+});
+
+export const SaveCompositionVersionInputSchema = obj({
+	compositionId: str({ min: 1, max: 120 }),
+	lyrics: str({ max: 40000 }),
+	chordNotes: opt(str({ max: 8000 })),
+	melodyNotes: opt(str({ max: 8000 })),
+	notes: opt(str({ max: 2000 })),
+});
+
+export const AddCompositionTakeInputSchema = obj({
+	compositionId: str({ min: 1, max: 120 }),
+	fileName: str({ min: 1, max: 300 }),
+	durationSec: opt(num({ min: 0 })),
+	notes: opt(str({ max: 1000 })),
+});
+
+export const AddStudyQuestionInputSchema = obj({
+	compositionId: str({ min: 1, max: 120 }),
+	question: str({ min: 1, max: 1000 }),
+});
+
+export const ToggleStudyQuestionInputSchema = obj({
+	compositionId: str({ min: 1, max: 120 }),
+	questionId: str({ min: 1, max: 120 }),
+});
+
+export const TomStudio = tomPlugin.remote("studio", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({ person: opt(PersonId) }),
+	state: {
+		snapshot: whileFollowed(StudioSnapshotSchema),
+	},
+	methods: {
+		saveConfig: method(TomConfigSchema, StudioSnapshotSchema),
+		saveInstrument: method(
+			obj({
+				id: opt(str({ max: 120 })),
+				name: str({ min: 1, max: 160 }),
+				family: InstrumentFamilySchema,
+				tuning: opt(str({ max: 120 })),
+			}),
+			StudioSnapshotSchema,
+		),
+		createSong: method(CreateSongInputSchema, StudioSnapshotSchema),
+		createReference: method(CreateReferenceInputSchema, StudioSnapshotSchema),
+		createComposition: method(CreateCompositionInputSchema, StudioSnapshotSchema),
+		saveCompositionVersion: method(SaveCompositionVersionInputSchema, StudioSnapshotSchema),
+		addCompositionTake: method(AddCompositionTakeInputSchema, StudioSnapshotSchema),
+		addStudyQuestion: method(AddStudyQuestionInputSchema, StudioSnapshotSchema),
+		toggleStudyQuestion: method(ToggleStudyQuestionInputSchema, StudioSnapshotSchema),
+		scanObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianPreviewSchema),
+		importObsidian: method(obj({ vaultDir: str({ min: 1, max: 1000 }) }), ObsidianImportSummarySchema),
+		runHealthCheck: method(obj({}), ToolHealthReportSchema),
+		refresh: method(obj({}), StudioSnapshotSchema),
+	},
+});
