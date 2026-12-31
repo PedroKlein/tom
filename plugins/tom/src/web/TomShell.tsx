@@ -1,12 +1,11 @@
 import { type JSX, useMemo, useState } from "react";
 import type { StudioSnapshot } from "../../contract.ts";
 import type { ThemePreference } from "../config/index.ts";
-import type { StageKind } from "../stages/index.ts";
 import type { TomTopicRef } from "./chat/useTomSession.ts";
 import { createTomTranslator, resolveBilingualMode } from "./i18n.ts";
 import { useMetronome } from "./metronome.ts";
+import { RhythmPage, StagePage } from "./practice/LivePractice.tsx";
 import type { TomViewId } from "./route.ts";
-import { StageView } from "./stage/index.ts";
 import { LibraryView } from "./study/LibraryView.tsx";
 import { TopicStudyView } from "./study/TopicStudyView.tsx";
 import { TomLogo } from "./theme/TomLogo.tsx";
@@ -17,7 +16,6 @@ import { CompositionView } from "./views/CompositionView.tsx";
 import { MixLabView } from "./views/MixLabView.tsx";
 import { OnboardingView } from "./views/OnboardingView.tsx";
 import { RepertoireView } from "./views/RepertoireView.tsx";
-import { RhythmLabView } from "./views/RhythmLabView.tsx";
 import { SettingsView } from "./views/SettingsView.tsx";
 import "./theme/tokens.css";
 
@@ -27,46 +25,25 @@ export interface TomShellProps {
 	readonly actions: StudioActions;
 	readonly topic?: TomTopicRef | undefined;
 	readonly topicMode?: "study" | "chat";
+	readonly routeInner?: readonly string[];
 }
 
 function nextThemePreference(current: ThemePreference): ThemePreference {
 	return current === "dark" ? "light" : "dark";
 }
 
-export function TomShell({ snapshot, activeView, actions, topic, topicMode = "study" }: TomShellProps): JSX.Element {
+export function TomShell({
+	snapshot,
+	activeView,
+	actions,
+	topic,
+	topicMode = "study",
+	routeInner = [],
+}: TomShellProps): JSX.Element {
 	const translator = useMemo(() => createTomTranslator(snapshot.config.i18n), [snapshot.config.i18n]);
 	const { t } = translator;
 	const metronome = useMetronome(92);
 	const [tunerActive, setTunerActive] = useState<boolean>(false);
-	const [stageKind, setStageKind] = useState<StageKind>("guitar");
-	const [stageSongId, setStageSongId] = useState<string | null>(null);
-	const [rhythmGrooveId, setRhythmGrooveId] = useState<string>("bossa-nova-batida");
-
-	const shellActions = useMemo<StudioActions>(
-		() => ({
-			...actions,
-			openStage: (stage, songId) => {
-				if (stage !== undefined) {
-					setStageKind(stage);
-				}
-
-				if (songId !== undefined) {
-					setStageSongId(songId);
-				}
-
-				actions.navigate("stage");
-			},
-			openRhythmLab: (grooveId) => {
-				if (grooveId !== undefined) {
-					setRhythmGrooveId(grooveId);
-				}
-
-				actions.navigate("rhythm");
-			},
-		}),
-		[actions],
-	);
-
 	const effectiveTheme = snapshot.config.theme;
 	const modules = snapshot.config.modules;
 	const collabCount = snapshot.collabThreads.reduce((sum, thread) => sum + thread.comments.length, 0);
@@ -374,7 +351,7 @@ export function TomShell({ snapshot, activeView, actions, topic, topicMode = "st
 									className="tom-btn small"
 									data-tom-chat-open-stage="true"
 									onClick={() => {
-										shellActions.openStage?.();
+										actions.openStage?.();
 									}}
 								>
 									{t("openStage")}
@@ -434,7 +411,7 @@ export function TomShell({ snapshot, activeView, actions, topic, topicMode = "st
 							<AskTomView
 								key={topic?.id ?? ""}
 								snapshot={snapshot}
-								actions={shellActions}
+								actions={actions}
 								translator={translator}
 								topic={topic}
 							/>
@@ -442,46 +419,43 @@ export function TomShell({ snapshot, activeView, actions, topic, topicMode = "st
 					) : null}
 					<main className="tom-scroll" hidden={chatView}>
 						{activeView === "repertoire" ? (
-							<RepertoireView snapshot={snapshot} actions={shellActions} translator={translator} />
+							<RepertoireView snapshot={snapshot} actions={actions} translator={translator} />
 						) : null}
 						{activeView === "stage" ? (
-							<StageView
-								snapshot={snapshot}
-								actions={shellActions}
-								translator={translator}
-								initialStage={stageKind}
-								initialSongId={stageSongId}
-							/>
+							<StagePage snapshot={snapshot} actions={actions} translator={translator} inner={routeInner} />
 						) : null}
 						{activeView === "compositions" ? (
-							<CompositionView snapshot={snapshot} actions={shellActions} translator={translator} />
+							<CompositionView snapshot={snapshot} actions={actions} translator={translator} />
 						) : null}
 						{activeView === "rhythm" && modules.rhythm ? (
-							<div data-tom-view="rhythm">
-								<RhythmLabView initialGrooveId={rhythmGrooveId} />
-							</div>
+							<RhythmPage
+								snapshot={snapshot}
+								actions={actions}
+								translator={translator}
+								studyId={routeInner[0]}
+							/>
 						) : null}
 						{studyView ? (
 							<TopicStudyView
 								key={topic.id}
 								snapshot={snapshot}
-								actions={shellActions}
+								actions={actions}
 								translator={translator}
 								music={music}
 								topicId={topic.id}
 							/>
 						) : null}
 						{activeView === "library" ? (
-							<LibraryView snapshot={snapshot} actions={shellActions} translator={translator} />
+							<LibraryView snapshot={snapshot} actions={actions} translator={translator} />
 						) : null}
 						{activeView === "mix-lab" ? (
-							<MixLabView snapshot={snapshot} actions={shellActions} translator={translator} />
+							<MixLabView snapshot={snapshot} actions={actions} translator={translator} />
 						) : null}
 						{activeView === "collab" ? (
-							<AsyncCollabView snapshot={snapshot} actions={shellActions} translator={translator} />
+							<AsyncCollabView snapshot={snapshot} actions={actions} translator={translator} />
 						) : null}
 						{activeView === "settings" ? (
-							<SettingsView snapshot={snapshot} actions={shellActions} translator={translator} />
+							<SettingsView snapshot={snapshot} actions={actions} translator={translator} />
 						) : null}
 					</main>
 				</div>

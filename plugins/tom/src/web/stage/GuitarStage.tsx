@@ -1,29 +1,28 @@
-import { type JSX, useEffect, useMemo, useRef, useState } from "react";
-import { type ExternalMediaHandler, SpeedRampController, StemMixer } from "../../audio/index.ts";
-import type { Song, SongFocusClip } from "../../domain/index.ts";
+import { type JSX, useMemo, useRef, useState } from "react";
+import { SpeedRampController, StemMixer } from "../../audio/index.ts";
+import type { SongFocusClip } from "../../domain/index.ts";
 import type { MusicI18nPreferences } from "../../i18n/index.ts";
 import type { BarBeatTarget, BarLoopSelection, FocusBarRange, ScoreTheme } from "../../notation/index.ts";
 import {
 	clampCapo,
 	computeFretboardNote,
-	createVideoExternalMediaHandler,
-	GUITAR_STAGE_PRESET,
 	GUITAR_TUNINGS,
 	type GuitarChordVoicing,
-	type GuitarStagePreset,
 	type GuitarTuning,
 	type GuitarTuningId,
 	getActiveVideoCallout,
+	type PracticeSource,
 	parseGuitarTuning,
 	resolveGuitarVoicing,
 } from "../../stages/index.ts";
+import type { TomTranslator } from "../i18n.ts";
 import { ScoreCanvas } from "./ScoreCanvas.tsx";
 import { StemMixerBar } from "./StemMixerBar.tsx";
+import { useStageMedia } from "./useStageMedia.ts";
 
 export interface GuitarStageProps {
-	readonly song?: Song | null;
-	readonly preset?: GuitarStagePreset;
-	readonly videoUrl?: string;
+	readonly source: PracticeSource;
+	readonly translator: TomTranslator;
 	readonly i18n?: MusicI18nPreferences;
 	readonly theme?: ScoreTheme;
 }
@@ -368,38 +367,28 @@ function InteractiveFretboardSvg({
 	);
 }
 
-export function GuitarStage({
-	song = null,
-	preset = GUITAR_STAGE_PRESET,
-	videoUrl,
-	i18n,
-	theme = "light",
-}: GuitarStageProps): JSX.Element {
-	const initialTuning = parseGuitarTuning(song?.tuning ?? preset.tuning);
+export function GuitarStage({ source, translator, i18n, theme = "light" }: GuitarStageProps): JSX.Element {
+	const initialTuning = parseGuitarTuning(source.tuning ?? "standard");
 
 	const [tuningId, setTuningId] = useState<GuitarTuningId>(
 		initialTuning.id === "custom" ? "standard" : initialTuning.id,
 	);
 
-	const [capo, setCapo] = useState<number>(() => clampCapo(song?.capo ?? preset.capo));
-	const [activeBar, setActiveBar] = useState<number>(2);
-	const [currentTimeSec, setCurrentTimeSec] = useState<number>(2.8);
-	const [loopRange, setLoopRange] = useState<FocusBarRange | null>({ startBar: 1, endBar: 4 });
-	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(preset.focusClips[0] ?? null);
+	const [capo, setCapo] = useState<number>(() => clampCapo(source.capo ?? 0));
+	const [activeBar, setActiveBar] = useState<number>(1);
+	const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
+	const [loopRange, setLoopRange] = useState<FocusBarRange | null>(null);
+	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(source.focusClips?.[0] ?? null);
 
 	const videoRef = useRef<HTMLVideoElement | null>(null);
-	const simulatedTimeRef = useRef<number>(2.8);
 
 	const mixer = useMemo(
 		() =>
 			new StemMixer({
-				durationSec: preset.durationSec,
-				initialRate: Math.max(
-					0.5,
-					Math.min(1.5, (song?.bpmCurrent ?? preset.bpmCurrent) / (song?.bpmTarget ?? preset.bpmTarget)),
-				),
+				durationSec: source.durationSec ?? 0,
+				initialRate: 1,
 			}),
-		[preset.durationSec, preset.bpmCurrent, preset.bpmTarget, song?.bpmCurrent, song?.bpmTarget],
+		[source.durationSec],
 	);
 
 	const speedRamp = useMemo(
@@ -414,43 +403,20 @@ export function GuitarStage({
 		[],
 	);
 
-	useEffect(() => {
-		const videoEl = videoRef.current;
-
-		if (videoEl !== null) {
-			mixer.attachExternalMedia(createVideoExternalMediaHandler(videoEl));
-		} else {
-			const simHandler: ExternalMediaHandler = {
-				backingTrackDuration: preset.durationSec,
-				playbackRate: mixer.getSnapshot().rate,
-				masterVolume: 1,
-				play: () => undefined,
-				pause: () => undefined,
-				seekTo: (timeSec: number) => {
-					simulatedTimeRef.current = timeSec;
-				},
-				getCurrentTime: () => simulatedTimeRef.current,
-			};
-
-			mixer.attachExternalMedia(simHandler);
-		}
-
-		return () => {
-			mixer.attachExternalMedia(null);
-		};
-	}, [mixer, preset.durationSec]);
+	const media = useStageMedia(mixer, source, videoRef, setCurrentTimeSec);
+	const mixerDurationSec = source.durationSec ?? mixer.getSnapshot().durationSec;
 
 	const tuning = GUITAR_TUNINGS[tuningId];
 
 	const activeCallout = useMemo(
-		() => getActiveVideoCallout(preset.callouts, activeBar, currentTimeSec),
-		[preset.callouts, activeBar, currentTimeSec],
+		() => getActiveVideoCallout(source.callouts ?? [], activeBar, currentTimeSec),
+		[source.callouts, activeBar, currentTimeSec],
 	);
 
-	const activeChordRaw = preset.barChords[activeBar] ?? activeCallout?.chord ?? "A7(b13)";
+	const activeChordRaw = source.barChords?.[activeBar] ?? activeCallout?.chord;
 
 	const activeVoicing = useMemo(
-		() => resolveGuitarVoicing(activeChordRaw, tuning, capo, i18n),
+		() => (activeChordRaw === undefined ? null : resolveGuitarVoicing(activeChordRaw, tuning, capo, i18n)),
 		[activeChordRaw, tuning, capo, i18n],
 	);
 
@@ -477,75 +443,135 @@ export function GuitarStage({
 	return (
 		<div style={{ display: "flex", flexDirection: "column", gap: "12px" }} data-tom-guitar-stage="true">
 			<div className="tom-guitar-top">
-				<section className="tom-video-box" data-tom-guitar-video="true" data-name="Synced cover video">
-					<div className="tom-video-frame">
-						{videoUrl !== undefined ? (
-							<video ref={videoRef} className="tom-video-el" src={videoUrl} playsInline muted />
-						) : null}
+				{media === "video" ? (
+					<section className="tom-video-box" data-tom-guitar-video="true" data-name="Synced cover video">
+						<div className="tom-video-frame">
+							<video
+								ref={videoRef}
+								className="tom-video-el"
+								src={source.videoUrl}
+								onTimeUpdate={(event) => {
+									setCurrentTimeSec(event.currentTarget.currentTime);
+								}}
+								playsInline
+								muted
+							/>
 
-						{activeCallout !== null ? (
-							<div className="tom-hand-callout" data-tom-video-callout="true">
-								<strong>{activeCallout.title}</strong>
-								<span>{activeCallout.detail}</span>
+							{activeCallout !== null ? (
+								<div className="tom-hand-callout" data-tom-video-callout="true">
+									<strong>{activeCallout.title}</strong>
+									<span>{activeCallout.detail}</span>
+								</div>
+							) : null}
+
+							<svg
+								className="tom-video-neck"
+								viewBox="0 0 380 96"
+								role="img"
+								aria-label="Cover video hand position overlay"
+							>
+								<line x1="0" y1="6" x2="380" y2="6" stroke="#78716c" strokeWidth="2" />
+								<line x1="0" y1="90" x2="380" y2="90" stroke="#78716c" strokeWidth="2" />
+								{[76, 171, 266].map((fx) => (
+									<line
+										key={fx}
+										x1={fx}
+										y1="6"
+										x2={fx}
+										y2="90"
+										stroke="rgb(255 255 255 / 0.22)"
+										strokeWidth="2"
+									/>
+								))}
+								{[14, 28, 42, 56, 70, 84].map((sy) => (
+									<line
+										key={sy}
+										x1="0"
+										y1={sy}
+										x2="380"
+										y2={sy}
+										stroke="rgb(255 255 255 / 0.34)"
+										strokeWidth="1"
+									/>
+								))}
+								{(activeCallout?.fingers ?? []).map((dot) => {
+									const y = 14 + (dot.stringNumber - 1) * 14;
+									const x = 110 + ((dot.fret - 4) % 4) * 58;
+
+									return (
+										<g key={`${String(dot.stringNumber)}-${String(dot.fret)}`}>
+											<circle
+												cx={x}
+												cy={y}
+												r="10.5"
+												fill="var(--tom-main)"
+												stroke="rgb(255 255 255 / 0.3)"
+												strokeWidth="2"
+											/>
+											<text
+												x={x}
+												y={y + 4}
+												textAnchor="middle"
+												fontSize="11"
+												fontWeight="700"
+												fill="#ffffff"
+											>
+												{dot.finger}
+											</text>
+										</g>
+									);
+								})}
+							</svg>
+						</div>
+
+						<div className="tom-video-bar">
+							<div className="tom-sec-pills" data-name="Section loop pills">
+								{(source.sections ?? []).map((section) => {
+									const isSelected =
+										loopRange !== null &&
+										section.startBar === loopRange.startBar &&
+										section.endBar === loopRange.endBar;
+
+									return (
+										<button
+											key={section.id}
+											type="button"
+											className="tom-sec-pill"
+											data-tom-guitar-section={section.id}
+											aria-pressed={isSelected}
+											onClick={() => {
+												if (section.startBar !== undefined && section.endBar !== undefined) {
+													setLoopRange({ startBar: section.startBar, endBar: section.endBar });
+													setActiveBar(section.startBar);
+												}
+
+												setCurrentTimeSec(section.startSec);
+												mixer.seek(section.startSec);
+											}}
+										>
+											{section.label}
+										</button>
+									);
+								})}
 							</div>
-						) : null}
+							<span className="tom-mono" style={{ color: "#9ca3af" }}>
+								{formatTimecode(currentTimeSec)} / {formatTimecode(mixerDurationSec)}
+							</span>
+						</div>
+					</section>
+				) : (
+					<section className="tom-stage-card tom-media-card" data-tom-media-card={media} data-name="Stage media">
+						<div className="tom-media-card-head">
+							<strong data-tom-media-unavailable={media === "none" ? "true" : undefined}>
+								{media === "synth" ? translator.t("stageSynthScore") : translator.t("stageMediaUnavailable")}
+							</strong>
+							<span className="tom-mono" data-tom-stage-time="true">
+								{formatTimecode(currentTimeSec)} / {formatTimecode(mixerDurationSec)}
+							</span>
+						</div>
 
-						<svg
-							className="tom-video-neck"
-							viewBox="0 0 380 96"
-							role="img"
-							aria-label="Cover video hand position overlay"
-						>
-							<line x1="0" y1="6" x2="380" y2="6" stroke="#78716c" strokeWidth="2" />
-							<line x1="0" y1="90" x2="380" y2="90" stroke="#78716c" strokeWidth="2" />
-							{[76, 171, 266].map((fx) => (
-								<line
-									key={fx}
-									x1={fx}
-									y1="6"
-									x2={fx}
-									y2="90"
-									stroke="rgb(255 255 255 / 0.22)"
-									strokeWidth="2"
-								/>
-							))}
-							{[14, 28, 42, 56, 70, 84].map((sy) => (
-								<line
-									key={sy}
-									x1="0"
-									y1={sy}
-									x2="380"
-									y2={sy}
-									stroke="rgb(255 255 255 / 0.34)"
-									strokeWidth="1"
-								/>
-							))}
-							{(activeCallout?.fingers ?? []).map((dot) => {
-								const y = 14 + (dot.stringNumber - 1) * 14;
-								const x = 110 + ((dot.fret - 4) % 4) * 58;
-
-								return (
-									<g key={`${String(dot.stringNumber)}-${String(dot.fret)}`}>
-										<circle
-											cx={x}
-											cy={y}
-											r="10.5"
-											fill="var(--tom-main)"
-											stroke="rgb(255 255 255 / 0.3)"
-											strokeWidth="2"
-										/>
-										<text x={x} y={y + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill="#ffffff">
-											{dot.finger}
-										</text>
-									</g>
-								);
-							})}
-						</svg>
-					</div>
-
-					<div className="tom-video-bar">
 						<div className="tom-sec-pills" data-name="Section loop pills">
-							{preset.sections.map((section) => {
+							{(source.sections ?? []).map((section) => {
 								const isSelected =
 									loopRange !== null &&
 									section.startBar === loopRange.startBar &&
@@ -573,36 +599,46 @@ export function GuitarStage({
 								);
 							})}
 						</div>
-						<span className="tom-mono" style={{ color: "#9ca3af" }}>
-							{formatTimecode(currentTimeSec)} / {formatTimecode(preset.durationSec)}
-						</span>
-					</div>
-				</section>
+					</section>
+				)}
 
-				<StemMixerBar mixer={mixer} speedRamp={speedRamp} loopLabel={loopLabel} title="Stems (BS-RoFormer-SW)" />
+				<StemMixerBar
+					translator={translator}
+					media={media}
+					mixer={mixer}
+					speedRamp={speedRamp}
+					loopLabel={loopLabel}
+					title="Stems"
+				/>
 			</div>
 
-			<ScoreCanvas
-				source={preset.scoreSource}
-				format={preset.format}
-				mode="classical-guitar"
-				i18n={i18n}
-				analysis={preset.analysis}
-				currentTimeSec={currentTimeSec}
-				loopRange={loopRange}
-				focusClip={activeClip}
-				theme={theme}
-				heading="Shared Sheet Music + Tab Engine · Classical p-i-m-a"
-				onBarJump={handleBarJump}
-				onLoopSelect={handleLoopSelect}
-			/>
+			{source.scoreSource !== undefined && source.format !== undefined ? (
+				<ScoreCanvas
+					source={source.scoreSource}
+					format={source.format}
+					mode="classical-guitar"
+					i18n={i18n}
+					analysis={source.analysis}
+					currentTimeSec={currentTimeSec}
+					loopRange={loopRange}
+					focusClip={activeClip}
+					theme={theme}
+					heading="Shared Sheet Music + Tab Engine · Classical p-i-m-a"
+					onBarJump={handleBarJump}
+					onLoopSelect={handleLoopSelect}
+				/>
+			) : (
+				<p data-tom-score-unavailable="true">{translator.t("stageScoreUnavailable")}</p>
+			)}
 
 			<div className="tom-guitar-bottom">
 				<section className="tom-stage-card" data-name="Interactive guitar fretboard">
 					<div className="tom-stage-card-head">
 						<div>
 							<strong>
-								Live Voicing: {activeVoicing.formattedChord} ({activeVoicing.voicingCode})
+								{activeVoicing === null
+									? translator.t("stageTargetsUnavailable")
+									: `Live Voicing: ${activeVoicing.formattedChord} (${activeVoicing.voicingCode})`}
 							</strong>
 						</div>
 
@@ -656,7 +692,7 @@ export function GuitarStage({
 								</button>
 							</div>
 
-							{preset.focusClips.map((clip) => (
+							{(source.focusClips ?? []).map((clip) => (
 								<button
 									key={clip.id}
 									type="button"
@@ -672,10 +708,12 @@ export function GuitarStage({
 						</div>
 					</div>
 
-					<InteractiveFretboardSvg tuning={tuning} capo={capo} voicing={activeVoicing} i18n={i18n} />
+					{activeVoicing !== null ? (
+						<InteractiveFretboardSvg tuning={tuning} capo={capo} voicing={activeVoicing} i18n={i18n} />
+					) : null}
 				</section>
 
-				<ChordDiagramCard voicing={activeVoicing} capo={capo} />
+				{activeVoicing !== null ? <ChordDiagramCard voicing={activeVoicing} capo={capo} /> : null}
 			</div>
 		</div>
 	);

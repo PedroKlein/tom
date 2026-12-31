@@ -8,21 +8,23 @@ import {
 	formatMidiNoteName,
 	type MidiInputLike,
 	MidiWaitController,
-	PIANO_STAGE_PRESET,
 	type PianoHandIsolation,
 	type PianoKeyGeometry,
-	type PianoStagePreset,
 	type PianoWaitSnapshot,
+	type PracticeSource,
 } from "../../stages/index.ts";
+import type { TomTranslator } from "../i18n.ts";
 import { ScoreCanvas } from "./ScoreCanvas.tsx";
 import { StemMixerBar } from "./StemMixerBar.tsx";
+import { useStageMedia } from "./useStageMedia.ts";
 
 interface MidiAccessLike {
 	readonly inputs: { forEach(cb: (input: MidiInputLike) => void): void };
 }
 
 export interface PianoStageProps {
-	readonly preset?: PianoStagePreset;
+	readonly source: PracticeSource;
+	readonly translator: TomTranslator;
 	readonly i18n?: MusicI18nPreferences;
 	readonly theme?: ScoreTheme;
 	readonly requestMidiAccess?: (() => Promise<MidiAccessLike>) | null;
@@ -87,28 +89,29 @@ function keyFill(
 }
 
 export function PianoStage({
-	preset = PIANO_STAGE_PRESET,
+	source,
+	translator,
 	i18n,
 	theme = "light",
 	requestMidiAccess = defaultRequestMidiAccess(),
 }: PianoStageProps): JSX.Element {
-	const [loopRange, setLoopRange] = useState<FocusBarRange | null>({ startBar: 1, endBar: 4 });
-	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(preset.focusClips[0] ?? null);
+	const [loopRange, setLoopRange] = useState<FocusBarRange | null>(null);
+	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(source.focusClips?.[0] ?? null);
 	const [midiStatus, setMidiStatus] = useState<string>("On-screen keyboard");
 
 	const mixer = useMemo(
 		() =>
 			new StemMixer({
-				durationSec: preset.durationSec,
-				initialRate: Math.max(0.5, Math.min(1.5, preset.bpmCurrent / preset.bpmTarget)),
+				durationSec: source.durationSec ?? 0,
+				initialRate: 1,
 			}),
-		[preset.durationSec, preset.bpmCurrent, preset.bpmTarget],
+		[source.durationSec],
 	);
 
 	const speedRamp = useMemo(
 		() =>
 			new SpeedRampController({
-				enabled: true,
+				enabled: false,
 				startPercent: 75,
 				targetPercent: 90,
 				stepPercent: 5,
@@ -120,8 +123,8 @@ export function PianoStage({
 	const controller = useMemo(
 		() =>
 			new MidiWaitController({
-				steps: preset.waitSteps,
-				enabled: true,
+				steps: source.waitSteps ?? [],
+				enabled: (source.waitSteps?.length ?? 0) > 0,
 				handMode: "both",
 				loop: true,
 				onPauseTransport: () => {
@@ -133,8 +136,11 @@ export function PianoStage({
 					}
 				},
 			}),
-		[preset.waitSteps, mixer],
+		[source.waitSteps, mixer],
 	);
+
+	const [transportSec, setTransportSec] = useState<number | null>(null);
+	const media = useStageMedia(mixer, source, null, setTransportSec);
 
 	const [waitSnapshot, setWaitSnapshot] = useState<PianoWaitSnapshot>(() => controller.getSnapshot());
 
@@ -147,42 +153,32 @@ export function PianoStage({
 		};
 	}, [controller]);
 
-	useEffect(() => {
+	const connectMidi = async (): Promise<void> => {
 		if (requestMidiAccess === null) {
+			setMidiStatus("Web MIDI unavailable");
+
 			return;
 		}
 
-		let cancelled = false;
+		try {
+			const access = await requestMidiAccess();
+			const found: MidiInputLike[] = [];
 
-		requestMidiAccess()
-			.then((access) => {
-				if (cancelled) {
-					return;
-				}
-
-				const found: MidiInputLike[] = [];
-
-				access.inputs.forEach((input) => {
-					found.push(input);
-				});
-
-				const first = found[0];
-
-				if (first !== undefined) {
-					controller.attachMidiInput(first);
-					setMidiStatus(first.name ?? "Web MIDI input");
-				}
-			})
-			.catch(() => {
-				if (!cancelled) {
-					setMidiStatus("On-screen keyboard (Web MIDI unavailable)");
-				}
+			access.inputs.forEach((input) => {
+				found.push(input);
 			});
 
-		return () => {
-			cancelled = true;
-		};
-	}, [controller, requestMidiAccess]);
+			const first = found[0];
+			if (first !== undefined) {
+				controller.attachMidiInput(first);
+				setMidiStatus(first.name ?? "Web MIDI input");
+			} else {
+				setMidiStatus("Web MIDI unavailable");
+			}
+		} catch {
+			setMidiStatus("Web MIDI unavailable");
+		}
+	};
 
 	const layout = useMemo(() => buildPianoKeyboardLayout(45, 71, i18n), [i18n]);
 
@@ -309,6 +305,15 @@ export function PianoStage({
 			<div className="tom-stage-toolbar" data-name="Hand isolation and Wait Mode toolbar">
 				<div className="tom-stage-toolbar-group">
 					<strong>Hands:</strong>
+					<button
+						type="button"
+						className="tom-btn small"
+						onClick={() => {
+							void connectMidi();
+						}}
+					>
+						{translator.t("stageConnectMidi")}
+					</button>
 					<div className="tom-segment" data-tom-hand-selector="true">
 						{HAND_OPTIONS.map(([mode, label]) => (
 							<button
@@ -331,6 +336,7 @@ export function PianoStage({
 						style={{ cursor: "pointer", border: 0 }}
 						aria-pressed={waitSnapshot.enabled}
 						data-tom-wait-toggle="true"
+						disabled={(source.waitSteps?.length ?? 0) === 0}
 						onClick={() => {
 							controller.setEnabled(!waitSnapshot.enabled);
 						}}
@@ -341,7 +347,9 @@ export function PianoStage({
 
 				<div className="tom-stage-toolbar-group">
 					<span className="tom-tag tom-mono" data-tom-wait-step="true">
-						Bar {currentBar} · Step {waitSnapshot.stepIndex + 1}/{waitSnapshot.totalSteps}
+						{waitSnapshot.totalSteps === 0
+							? translator.t("stageTargetsUnavailable")
+							: `Bar ${String(currentBar)} · Step ${String(waitSnapshot.stepIndex + 1)}/${String(waitSnapshot.totalSteps)}`}
 					</span>
 					<span className="tom-tag tom-mono" data-tom-wait-completed="true">
 						Cleared {waitSnapshot.completedSteps}
@@ -368,31 +376,36 @@ export function PianoStage({
 						data-tom-wait-state={waitSnapshot.transportPausedByWait ? "waiting" : "playing"}
 					>
 						<span>
-							<strong>Engraved Grand Staff</strong> · {preset.voiceLeadingHint}
+							<strong>Engraved Grand Staff</strong> · {source.voiceLeadingHint}
 						</span>
 						<span style={{ color: "var(--tom-warn-text)", fontWeight: 600 }}>
 							Waiting for {handLabel}: {waitingLabel}
 						</span>
 					</div>
 
-					<ScoreCanvas
-						source={preset.scoreSource}
-						format={preset.format}
-						mode="grand-staff"
-						i18n={i18n}
-						romanNumeralsByBar={preset.romanNumeralsByBar}
-						currentTimeSec={stepTimeSec + 0.05}
-						loopRange={loopRange}
-						focusClip={activeClip}
-						speedRampSummary="Speed ramp 75% → 90%"
-						theme={theme}
-						heading="Grand Staff (Treble + Bass)"
-						onBarJump={handleBarJump}
-						onLoopSelect={handleLoopSelect}
-					/>
+					{source.scoreSource !== undefined && source.format !== undefined ? (
+						<ScoreCanvas
+							source={source.scoreSource}
+							format={source.format}
+							mode="grand-staff"
+							i18n={i18n}
+							romanNumeralsByBar={source.romanNumeralsByBar}
+							currentTimeSec={transportSec ?? stepTimeSec}
+							loopRange={loopRange}
+							focusClip={activeClip}
+							theme={theme}
+							heading="Grand Staff (Treble + Bass)"
+							onBarJump={handleBarJump}
+							onLoopSelect={handleLoopSelect}
+						/>
+					) : (
+						<p data-tom-score-unavailable="true">{translator.t("stageScoreUnavailable")}</p>
+					)}
 				</div>
 
 				<StemMixerBar
+					translator={translator}
+					media={media}
 					mixer={mixer}
 					speedRamp={speedRamp}
 					title="Backing Stems"

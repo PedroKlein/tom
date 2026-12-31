@@ -33,16 +33,14 @@ export {
 	parseMidiMessage,
 	requiredNotesForStep,
 } from "./piano.ts";
+export type { PracticeSource, StageKind } from "./practice-source.ts";
 export {
-	GUITAR_STAGE_PRESET,
-	type GuitarStagePreset,
-	PIANO_STAGE_PRESET,
-	type PianoStagePreset,
-	type StageChatMessage,
-	type StageKind,
-	VOCAL_STAGE_PRESET,
-	type VocalStagePreset,
-} from "./presets.ts";
+	createScoreSynthMedia,
+	type ScoreSynthClock,
+	type ScoreSynthMedia,
+	type ScoreVoice,
+	scoreDurationSec,
+} from "./score-media.ts";
 export {
 	analyzePitchHz,
 	type ComfortRangeEvaluation,

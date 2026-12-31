@@ -8,11 +8,16 @@ import type {
 	StemMixerSnapshot,
 	VocalPreset,
 } from "../../audio/index.ts";
+import type { TomTranslator } from "../i18n.ts";
+import type { StageMediaKind } from "./useStageMedia.ts";
 import "../theme/tokens.css";
 import "./stage.css";
 
 export interface StemMixerBarProps {
 	readonly mixer: StemMixer;
+	readonly translator?: TomTranslator;
+	readonly media?: StageMediaKind;
+	readonly stemsAvailable?: boolean;
 	readonly speedRamp?: SpeedRampController;
 	readonly loopLabel?: string;
 	readonly syncedLabel?: string;
@@ -46,9 +51,12 @@ function formatTranspose(semitones: number): string {
 
 export function StemMixerBar({
 	mixer,
+	translator,
+	media = "none",
+	stemsAvailable = false,
 	speedRamp,
 	loopLabel = "Off",
-	syncedLabel = "Synced",
+	syncedLabel = "Media ready",
 	title = "Stems",
 	onStateChange,
 	onSpeedRampChange,
@@ -111,6 +119,13 @@ export function StemMixerBar({
 		onSpeedRampChange?.(next);
 	};
 
+	const mediaLabels: Readonly<Record<StageMediaKind, string>> = {
+		video: syncedLabel,
+		synth: translator?.t("stageSynthScore") ?? "Synthesized score",
+		none: translator?.t("stageMediaUnavailable") ?? "Media unavailable",
+	};
+
+	const mediaLabel = mediaLabels[media];
 	const speedPercent = Math.round(snapshot.rate * 100);
 
 	return (
@@ -118,11 +133,14 @@ export function StemMixerBar({
 			<div className="tom-stems-head">
 				<span>{title}</span>
 				<div className="tom-stems-head-actions">
-					<span className="tom-status good">{syncedLabel}</span>
+					<span className="tom-status" data-tom-media-kind={media}>
+						{mediaLabel}
+					</span>
 					<button
 						type="button"
 						className="tom-btn small main"
 						data-tom-transport-play="true"
+						disabled={media === "none"}
 						onClick={() => {
 							mixer.togglePlay();
 						}}
@@ -132,73 +150,77 @@ export function StemMixerBar({
 				</div>
 			</div>
 
-			<div className="tom-stems-list">
-				{snapshot.stems.map((stem) => (
-					<div key={stem.id} className="tom-stem-row" data-tom-stem-row={stem.id}>
-						<span className="tom-stem-name">{STEM_LABELS[stem.id]}</span>
-						<input
-							type="range"
-							className="tom-stem-slider"
-							min={0}
-							max={100}
-							step={1}
-							value={stem.gain}
-							aria-label={`${STEM_LABELS[stem.id]} gain`}
-							data-tom-stem-gain={stem.id}
-							onChange={(event) => {
-								mixer.setStemGain(stem.id, Number(event.target.value));
-							}}
-						/>
-						<span className="tom-stem-pct" data-tom-stem-pct={stem.id}>
-							{stem.gain}%
-						</span>
-						<button
-							type="button"
-							className="tom-ms-btn"
-							aria-label={`Mute ${STEM_LABELS[stem.id]}`}
-							aria-pressed={stem.muted}
-							data-tom-stem-mute={stem.id}
-							onClick={() => {
-								mixer.toggleMute(stem.id);
-							}}
-						>
-							M
-						</button>
-						<button
-							type="button"
-							className="tom-ms-btn"
-							aria-label={`Solo ${STEM_LABELS[stem.id]}`}
-							aria-pressed={stem.solo}
-							data-tom-stem-solo={stem.id}
-							onClick={() => {
-								mixer.toggleSolo(stem.id);
-							}}
-						>
-							S
-						</button>
-					</div>
-				))}
-			</div>
-
-			<div className="tom-vocal-presets" data-tom-vocal-presets="true">
-				<span>Vocal Guide</span>
-				<div className="tom-segment">
-					{VOCAL_PRESETS.map(([preset, label]) => (
-						<button
-							key={preset}
-							type="button"
-							aria-pressed={snapshot.vocalPreset === preset}
-							data-tom-vocal-preset={preset}
-							onClick={() => {
-								mixer.applyVocalPreset(preset);
-							}}
-						>
-							{label}
-						</button>
+			{stemsAvailable ? null : (
+				<p data-tom-stems-unavailable="true">{translator?.t("stageStemsUnavailable") ?? "Stems unavailable"}</p>
+			)}
+			<fieldset disabled={!stemsAvailable} style={{ border: 0, padding: 0, margin: 0 }}>
+				<div className="tom-stems-list">
+					{snapshot.stems.map((stem) => (
+						<div key={stem.id} className="tom-stem-row" data-tom-stem-row={stem.id}>
+							<span className="tom-stem-name">{STEM_LABELS[stem.id]}</span>
+							<input
+								type="range"
+								className="tom-stem-slider"
+								min={0}
+								max={100}
+								step={1}
+								value={stem.gain}
+								aria-label={`${STEM_LABELS[stem.id]} gain`}
+								data-tom-stem-gain={stem.id}
+								onChange={(event) => {
+									mixer.setStemGain(stem.id, Number(event.target.value));
+								}}
+							/>
+							<span className="tom-stem-pct" data-tom-stem-pct={stem.id}>
+								{stem.gain}%
+							</span>
+							<button
+								type="button"
+								className="tom-ms-btn"
+								aria-label={`Mute ${STEM_LABELS[stem.id]}`}
+								aria-pressed={stem.muted}
+								data-tom-stem-mute={stem.id}
+								onClick={() => {
+									mixer.toggleMute(stem.id);
+								}}
+							>
+								M
+							</button>
+							<button
+								type="button"
+								className="tom-ms-btn"
+								aria-label={`Solo ${STEM_LABELS[stem.id]}`}
+								aria-pressed={stem.solo}
+								data-tom-stem-solo={stem.id}
+								onClick={() => {
+									mixer.toggleSolo(stem.id);
+								}}
+							>
+								S
+							</button>
+						</div>
 					))}
 				</div>
-			</div>
 
+				<div className="tom-vocal-presets" data-tom-vocal-presets="true">
+					<span>Vocal Guide</span>
+					<div className="tom-segment">
+						{VOCAL_PRESETS.map(([preset, label]) => (
+							<button
+								key={preset}
+								type="button"
+								aria-pressed={snapshot.vocalPreset === preset}
+								data-tom-vocal-preset={preset}
+								onClick={() => {
+									mixer.applyVocalPreset(preset);
+								}}
+							>
+								{label}
+							</button>
+						))}
+					</div>
+				</div>
+			</fieldset>
 			<div className="tom-stretch-grid">
 				<div className="tom-stretch-cell">
 					<span>Speed</span>
@@ -307,7 +329,7 @@ export function StemMixerBar({
 							disabled={!rampState.config.enabled || rampState.reachedTarget}
 							onClick={handleCleanPass}
 						>
-							+Clean pass
+							Report clean pass
 						</button>
 						<button type="button" className="tom-mini-btn" data-tom-ramp-reset="true" onClick={handleResetRamp}>
 							Reset

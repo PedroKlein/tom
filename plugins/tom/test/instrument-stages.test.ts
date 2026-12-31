@@ -16,13 +16,13 @@ import {
 	createVideoExternalMediaHandler,
 	detectPitchYin,
 	evaluateComfortRange,
-	GUITAR_STAGE_PRESET,
 	GUITAR_TUNINGS,
+	type GuitarVideoCallout,
 	getActiveVideoCallout,
 	type MidiInputLike,
 	MidiWaitController,
 	midiToHz,
-	PIANO_STAGE_PRESET,
+	type PianoWaitStep,
 	parseGuitarTuning,
 	parseMidiMessage,
 	resolveGuitarVoicing,
@@ -39,6 +39,27 @@ const BRAZILIAN_I18N: MusicI18nPreferences = {
 	bilingualMode: "off",
 	accidentalStyle: "unicode",
 };
+
+const CALLOUTS: readonly GuitarVideoCallout[] = [
+	{ id: "c1", startBar: 1, endBar: 1, startSec: 0, endSec: 2, chord: "Dm7", title: "Bar 1", detail: "", fingers: [] },
+	{
+		id: "c2",
+		startBar: 2,
+		endBar: 2,
+		startSec: 2,
+		endSec: 4,
+		chord: "A7(b13)",
+		title: "Bar 2",
+		detail: "",
+		fingers: [],
+	},
+];
+
+const WAIT_STEPS: readonly PianoWaitStep[] = [
+	{ id: "s1", bar: 1, beat: 1, timeSec: 0, lhNotes: [50], rhNotes: [61, 66, 69] },
+	{ id: "s2", bar: 2, beat: 1, timeSec: 2, lhNotes: [46], rhNotes: [61, 64, 67] },
+	{ id: "s3", bar: 3, beat: 1, timeSec: 4, lhNotes: [45], rhNotes: [60, 64, 67] },
+];
 
 function makeSineWave(hz: number, sampleRate: number, length = 2048): Float32Array {
 	const buffer = new Float32Array(length);
@@ -94,7 +115,7 @@ describe("Guitar Stage domain math: tunings, capo, voicings & video sync", () =>
 	});
 
 	it("syncs cover video callouts and wires ExternalMediaHandler to StemMixer", () => {
-		const bar2Callout = getActiveVideoCallout(GUITAR_STAGE_PRESET.callouts, 2);
+		const bar2Callout = getActiveVideoCallout(CALLOUTS, 2);
 		assert.ok(bar2Callout !== null);
 		assert.equal(bar2Callout.chord, "A7(b13)");
 
@@ -158,7 +179,7 @@ describe("Piano Stage domain math: MidiWaitController & keyboard layout", () => 
 		let advanceCount = 0;
 
 		const controller = new MidiWaitController({
-			steps: PIANO_STAGE_PRESET.waitSteps,
+			steps: WAIT_STEPS,
 			enabled: true,
 			handMode: "both",
 			onPauseTransport: () => {
@@ -269,19 +290,14 @@ describe("Vocal Stage domain math: YIN pitch detection, comfort range & chord tr
 	});
 });
 
-describe("Chromium browser tests: Artifacts-style Guitar, Piano & Vocal Stages", { skip: BROWSER_SKIP }, () => {
+describe("Chromium browser test: Stage without a library source", { skip: BROWSER_SKIP }, () => {
 	let tempRoot = "";
-	let libraryDir = "";
 	let page: OpenedPage;
 
 	before(async () => {
 		tempRoot = await realpath(await mkdtemp(join(tmpdir(), "tom-stages-browser-")));
-		libraryDir = join(tempRoot, "library");
-
-		// Save a config so tom.app boots directly into Studio Home rather than Onboarding.
-		const config = createDefaultTomConfig({ storage: { libraryDir } });
-		await saveTomConfig(config);
-
+		const libraryDir = join(tempRoot, "library");
+		await saveTomConfig(createDefaultTomConfig({ storage: { libraryDir } }));
 		process.env["TOM_LIBRARY_DIR"] = libraryDir;
 		page = await openPage({ plugins: [ROOT], as: owner, viewport: DESKTOP }, context);
 		await page.open(`/?app=${TomApp}`);
@@ -297,167 +313,20 @@ describe("Chromium browser tests: Artifacts-style Guitar, Piano & Vocal Stages",
 			process.env["TOM_LIBRARY_DIR"] = PREV_LIBRARY_DIR;
 		}
 
-		if (tempRoot.length > 0) {
-			await rm(tempRoot, { recursive: true, force: true });
-		}
+		await rm(tempRoot, { recursive: true, force: true });
 	});
 
-	it("opens Practice Stage, loads local Bravura SMuFL font, toggles collapsible chat, and switches light/dark themes", async () => {
+	it("shows an explicit unavailable state with no sandbox, demo song, chords, lyrics or chat", async () => {
 		await page.browser.click('[data-tom-nav="stage"]');
-		await page.browser.wait(`document.querySelector('[data-tom-stage-empty="true"]') !== null`);
-		await page.browser.click('[data-tom-stage-open-sandbox="true"]');
-		await page.browser.wait(`document.querySelector('[data-tom-stage-shell="true"]') !== null`);
-		await page.browser.wait(`document.querySelector('[data-tom-score-svg-host="true"] svg') !== null`);
+		await page.browser.wait(`document.querySelector('[data-tom-stage-picker-empty="true"]') !== null`);
 
-		// Verify Bravura.woff2 font face loaded cleanly offline
-		const bravuraLoaded = await page.browser.evaluate<boolean>(`(async () => {
-			await document.fonts.ready;
-			const faces = [...document.fonts].filter((f) => f.family.includes("TomBravura"));
-			return faces.some((f) => f.status === "loaded");
+		const leaked = await page.browser.evaluate<boolean>(`(() => {
+			const text = document.body.textContent ?? "";
+			return document.querySelector('[data-tom-stage-open-sandbox], [data-tom-stage-shell], [data-tom-stage-chat]') !== null
+				|| /Chega de Saudade|Wave|Águas de Março|A7\\(b13\\)/.test(text);
 		})()`);
 
-		assert.equal(bravuraLoaded, true, "expected local Bravura.woff2 @font-face to load offline");
-
-		// Collapsible Tom coaching chat column toggles cleanly
-		const chatInitiallyVisible = await page.browser.evaluate<boolean>(
-			`document.querySelector('[data-tom-stage-chat="true"]') !== null`,
-		);
-
-		assert.equal(chatInitiallyVisible, true);
-
-		await page.browser.click('[data-tom-stage-chat-toggle="true"]');
-
-		await page.browser.wait(
-			`document.querySelector('[data-tom-stage-shell="true"]')?.getAttribute("data-chat-collapsed") === "true"`,
-		);
-
-		const chatHidden = await page.browser.evaluate<boolean>(
-			`document.querySelector('[data-tom-stage-chat="true"]') === null`,
-		);
-
-		assert.equal(chatHidden, true);
-
-		// Re-open chat column
-		await page.browser.click('[data-tom-stage-chat-toggle="true"]');
-		await page.browser.wait(`document.querySelector('[data-tom-stage-chat="true"]') !== null`);
-
-		// Light -> Dark Bossa Studio theme toggle works on Stage
-		await page.browser.click('[data-tom-theme-toggle="true"]');
-		await page.browser.wait(`document.querySelector('.tom-root')?.getAttribute("data-tom-theme") === "dark"`);
-
-		// Switch back to Light Papel Pólen
-		await page.browser.click('[data-tom-theme-toggle="true"]');
-		await page.browser.wait(`document.querySelector('.tom-root')?.getAttribute("data-tom-theme") === "light"`);
-	});
-
-	it("drives Guitar Stage: video callout sync, ScoreCanvas, tuning switch, capo bar, and chord diagram", async () => {
-		await page.browser.wait(`document.querySelector('[data-tom-guitar-stage="true"]') !== null`);
-
-		const initialCallout = await page.browser.evaluate<string>(
-			`document.querySelector('[data-tom-video-callout="true"]')?.textContent ?? ""`,
-		);
-
-		assert.match(initialCallout, /A7\(b13\)/);
-
-		// Increment capo to 2 -> capo bar renders on SVG fretboard
-		await page.browser.click('[data-tom-capo-inc="true"]');
-		await page.browser.click('[data-tom-capo-inc="true"]');
-		await page.browser.wait(`document.querySelector('[data-tom-capo-value="true"]')?.textContent === "2"`);
-
-		const hasCapoBar = await page.browser.evaluate<boolean>(
-			`document.querySelector('[data-tom-capo-bar="true"]') !== null`,
-		);
-
-		assert.equal(hasCapoBar, true, "expected capo bar rendered on fretboard SVG");
-
-		// Switch tuning to DADGAD
-		await page.browser.evaluate(`(() => {
-			const sel = document.querySelector('[data-tom-guitar-tuning="true"]');
-			if (!sel) { throw new Error("missing tuning select"); }
-			sel.value = "dadgad";
-			sel.dispatchEvent(new Event("change", { bubbles: true }));
-		})()`);
-
-		await page.browser.wait(
-			`document.querySelector('[data-tom-guitar-fretboard="true"]')?.getAttribute("data-tom-tuning") === "dadgad"`,
-		);
-
-		// Chord diagram card is rendered
-		const diagramText = await page.browser.evaluate<string>(
-			`document.querySelector('[data-tom-chord-diagram="true"]')?.textContent ?? ""`,
-		);
-
-		assert.match(diagramText, /Capo 2/);
-	});
-
-	it("drives Piano Stage: Grand Staff, LH/RH hand isolation, and Web MIDI Wait Mode via interactive SVG keyboard", async () => {
-		await page.browser.click('[data-tom-stage-tab="piano"]');
-		await page.browser.wait(`document.querySelector('[data-tom-piano-stage="true"]') !== null`);
-		await page.browser.wait(`document.querySelector('[data-tom-piano-keyboard="true"]') !== null`);
-
-		// Switch to LH only so Step 1 requires only D3 (MIDI 50)
-		await page.browser.click('[data-tom-hand-mode="lh"]');
-
-		await page.browser.wait(
-			`document.querySelector('[data-tom-hand-mode="lh"]')?.getAttribute("aria-pressed") === "true"`,
-		);
-
-		const key50Waiting = await page.browser.evaluate<string>(
-			`document.querySelector('[data-tom-piano-key="50"]')?.getAttribute("data-tom-key-state") ?? ""`,
-		);
-
-		assert.equal(key50Waiting, "waiting");
-
-		// Play key D3 (MIDI 50) on the SVG keyboard -> Wait Mode advances to Step 2!
-		await page.browser.click('[data-tom-piano-key="50"]');
-
-		await page.browser.wait(
-			`document.querySelector('[data-tom-wait-completed="true"]')?.textContent?.includes("Cleared 1")`,
-		);
-
-		await page.browser.wait(`document.querySelector('[data-tom-wait-step="true"]')?.textContent?.includes("Bar 2")`);
-	});
-
-	it("drives Vocal / Karaoke Stage: stem presets, formant-safe transpose, comfort-range warning, and live pitch contour SVG", async () => {
-		await page.browser.click('[data-tom-stage-tab="vocal"]');
-		await page.browser.wait(`document.querySelector('[data-tom-vocal-stage="true"]') !== null`);
-		await page.browser.wait(`document.querySelector('[data-tom-pitch-contour-svg="true"]') !== null`);
-
-		// Switch vocal stem preset to Guide 25%
-		await page.browser.click('[data-tom-vocal-quick-preset="guide-25"]');
-
-		await page.browser.wait(
-			`document.querySelector('[data-tom-vocal-quick-preset="guide-25"]')?.getAttribute("aria-pressed") === "true"`,
-		);
-
-		// Initially comfortable at -2 st
-		const initialComfort = await page.browser.evaluate<string>(
-			`document.querySelector('[data-tom-comfort-badge="true"]')?.getAttribute("data-tom-comfort-status") ?? ""`,
-		);
-
-		assert.equal(initialComfort, "comfortable");
-
-		// Transpose up +4 semitones (from -2 to +2) -> exceeds E4 comfort ceiling and shows warning badge
-		for (let i = 0; i < 4; i += 1) {
-			await page.browser.click('[data-tom-vocal-transpose-inc="true"]');
-		}
-
-		await page.browser.wait(
-			`document.querySelector('[data-tom-comfort-badge="true"]')?.getAttribute("data-tom-comfort-status") === "too-high"`,
-		);
-
-		// Inject a synthetic test tone -> updates YIN live pitch readout & SVG contour path
-		await page.browser.click('[data-tom-pitch-test-tone="true"]');
-
-		await page.browser.wait(
-			`document.querySelector('[data-tom-pitch-readout="true"]')?.textContent?.includes("on target")`,
-		);
-
-		const pathD = await page.browser.evaluate<string>(
-			`document.querySelector('[data-tom-pitch-path="true"]')?.getAttribute("d") ?? ""`,
-		);
-
-		assert.ok(pathD.startsWith("M "), "expected rendered pitch contour SVG path");
+		assert.equal(leaked, false);
 		assert.deepEqual(page.browser.errors, []);
 		assert.deepEqual(page.server.errors, []);
 	});

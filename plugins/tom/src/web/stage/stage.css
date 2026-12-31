@@ -235,6 +235,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	flex-wrap: wrap;
 	gap: var(--tom-s2);
 	font-size: var(--tom-text-s);
 	font-weight: 600;
@@ -243,7 +244,15 @@
 .tom-stems-head-actions {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
 	gap: 8px;
+	min-width: 0;
+}
+
+.tom-stems-head-actions .tom-status {
+	white-space: normal;
+	height: auto;
+	min-height: 22px;
 }
 
 .tom-stems-list {
@@ -849,4 +858,24 @@
 	.tom-guitar-bottom {
 		grid-template-columns: minmax(0, 1fr);
 	}
+}
+
+.tom-media-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--tom-s2);
+	align-self: start;
+}
+
+.tom-media-card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--tom-s2);
+	flex-wrap: wrap;
+}
+
+.tom-media-card[data-tom-media-card="none"] .tom-media-card-head strong {
+	color: var(--tom-ink-3);
+	font-weight: 500;
 }

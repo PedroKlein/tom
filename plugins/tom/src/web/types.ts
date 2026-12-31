@@ -35,6 +35,20 @@ export interface StudioActions {
 	readonly openTopicChat: (topicId: string) => void;
 	readonly readTopicSpace: (topicId: string) => Promise<TopicSpace>;
 	readonly readLibraryIndex: () => Promise<LibraryIndex>;
+	readonly readPracticeSource: (input: {
+		readonly studyId?: string;
+		readonly revision?: string;
+		readonly songId?: string;
+		readonly instrumentId?: string;
+		readonly stage: StageKind;
+	}) => Promise<string>;
+	readonly readRhythmLibrary: () => Promise<string>;
+	readonly savePracticePattern: (input: {
+		readonly studyId: string;
+		readonly revision: string;
+		readonly pattern: string;
+	}) => Promise<null>;
+
 	readonly answerStudyCheck: (input: {
 		readonly studyId: string;
 		readonly revision: string;
@@ -43,7 +57,8 @@ export interface StudioActions {
 		readonly passed?: boolean;
 	}) => Promise<{ readonly passed?: boolean; readonly answerIndex?: number }>;
 	readonly openStage?: (stage?: StageKind, songId?: string | null) => void;
-	readonly openRhythmLab?: (grooveId?: string) => void;
+	readonly openRhythmLab?: (studyId?: string) => void;
+	readonly openStudyPractice: (stage: StageKind, studyId: string, revision: string) => void;
 	readonly saveConfig: (config: TomConfig) => Promise<StudioSnapshot>;
 	readonly saveInstrument: (input: {
 		readonly id?: string;

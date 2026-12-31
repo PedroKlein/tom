@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { formatExamples } from "../src/examples/index.ts";
 import { type StudyKind, StudyStore, TopicStore } from "../src/library/index.ts";
+import { TomLibraryStore } from "../src/store/index.ts";
 
 export const TOPIC = "partido-alto";
 const PERSON = { kind: "person", person: "pedro" } as const;
@@ -63,4 +64,19 @@ export async function seedTopic(libraryDir: string): Promise<void> {
 	await propose("vocabulary", "study-waiting");
 	await propose("plan", "study-dropped");
 	await studies.dropStudy({ id: "study-dropped", expectedRevision: "rev-1", actor: PERSON });
+}
+
+export async function seedPractice(libraryDir: string): Promise<void> {
+	await seedTopic(libraryDir);
+	const library = new TomLibraryStore(libraryDir);
+
+	await library.saveInstrument({
+		id: "nylon-guitar",
+		name: "Nylon guitar",
+		family: "guitar",
+		bindings: {},
+		defaultStageLayers: ["standard", "tab"],
+		createdAt: "2026-05-14T10:00:00.000Z",
+		updatedAt: "2026-05-14T10:00:00.000Z",
+	});
 }

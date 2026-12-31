@@ -1,6 +1,7 @@
 import { type JSX, useCallback, useMemo, useState } from "react";
 import type { RenderBlockData, StudioSnapshot } from "../../../contract.ts";
 import type { MusicI18nPreferences } from "../../i18n/index.ts";
+import type { StageKind } from "../../stages/index.ts";
 import type { TomTranslator } from "../i18n.ts";
 import { StudyProposalCard } from "../session/StudyCards.tsx";
 import type { StudioActions } from "../types.ts";
@@ -15,6 +16,19 @@ export interface TopicStudyViewProps {
 	readonly translator: TomTranslator;
 	readonly music: MusicI18nPreferences;
 	readonly topicId: string;
+}
+
+const STAGE_KINDS: ReadonlySet<string> = new Set(["technique", "vocabulary", "genre", "probe"]);
+
+function stageFor(snapshot: StudioSnapshot, studyId: string): StageKind {
+	const ids = snapshot.studies.find((study) => study.id === studyId)?.instrumentIds ?? [];
+	const families = snapshot.instruments.filter((inst) => ids.includes(inst.id)).map((inst) => inst.family);
+
+	if (families.includes("piano")) {
+		return "piano";
+	}
+
+	return families.includes("vocal") ? "vocal" : "guitar";
 }
 
 function cleanBpmsFor(snapshot: StudioSnapshot, studyId: string): number[] {
@@ -147,6 +161,13 @@ export function TopicStudyView({ snapshot, actions, translator, music, topicId }
 			cleanBpms={cleanBpmsFor(snapshot, item.id)}
 			titleOf={(id) => titles.get(id)}
 			onOpenLink={onOpenLink}
+			{...(STAGE_KINDS.has(item.kind) && item.accepted !== undefined
+				? {
+						onPractise: () => {
+							actions.openStudyPractice(stageFor(snapshot, item.id), item.id, item.accepted?.id ?? "");
+						},
+					}
+				: {})}
 			onAnswer={async (answer) => {
 				const result = await actions.answerStudyCheck({
 					studyId: item.id,
@@ -237,7 +258,7 @@ export function TopicStudyView({ snapshot, actions, translator, music, topicId }
 							data-name="Practise in Rhythm Lab button"
 							data-tom-practise-rhythm={view.rhythm.id}
 							onClick={() => {
-								actions.openRhythmLab?.();
+								actions.openRhythmLab?.(view.rhythm?.id);
 							}}
 						>
 							{t("studyPractiseRhythm")}

@@ -7,20 +7,21 @@ import {
 	detectPitchYin,
 	evaluateComfortRange,
 	formatMidiNoteName,
-	midiToHz,
 	type PitchStreamSource,
+	type PracticeSource,
 	transposeChordLine,
 	transposeChordSymbol,
-	VOCAL_STAGE_PRESET,
 	type VocalPitchContourPoint,
 	type VocalPitchDetection,
-	type VocalStagePreset,
 } from "../../stages/index.ts";
+import type { TomTranslator } from "../i18n.ts";
 import { ScoreCanvas } from "./ScoreCanvas.tsx";
 import { StemMixerBar } from "./StemMixerBar.tsx";
+import { useStageMedia } from "./useStageMedia.ts";
 
 export interface VocalKaraokeStageProps {
-	readonly preset?: VocalStagePreset;
+	readonly source: PracticeSource;
+	readonly translator: TomTranslator;
 	readonly comfortRange?: PitchRange;
 	readonly i18n?: MusicI18nPreferences;
 	readonly theme?: ScoreTheme;
@@ -84,41 +85,32 @@ function createMicPitchStream(): PitchStreamSource {
 	};
 }
 
-function generateSineFrame(hz: number, sampleRate: number, length = 2048): Float32Array {
-	const buf = new Float32Array(length);
-
-	for (let i = 0; i < length; i += 1) {
-		buf[i] = 0.5 * Math.sin((2 * Math.PI * hz * i) / sampleRate);
-	}
-
-	return buf;
-}
-
 function formatCents(cents: number): string {
 	return cents > 0 ? `+${String(cents)} cents` : `${String(cents)} cents`;
 }
 
 export function VocalKaraokeStage({
-	preset = VOCAL_STAGE_PRESET,
+	source,
+	translator,
 	comfortRange,
 	i18n,
 	theme = "light",
 	pitchStream = null,
 }: VocalKaraokeStageProps): JSX.Element {
-	const effectiveComfortRange = comfortRange ?? preset.defaultComfortRange;
+	const effectiveComfortRange = comfortRange ?? source.comfortRange;
 
 	const mixer = useMemo(() => {
 		const m = new StemMixer({
-			durationSec: preset.durationSec,
-			initialRate: Math.max(0.5, Math.min(1.5, preset.bpmCurrent / preset.bpmTarget)),
-			initialSemitones: preset.initialTranspose,
+			durationSec: source.durationSec ?? 0,
+			initialRate: 1,
+			initialSemitones: 0,
 			formantSafe: true,
 		});
 
 		m.applyVocalPreset("mute");
 
 		return m;
-	}, [preset.durationSec, preset.bpmCurrent, preset.bpmTarget, preset.initialTranspose]);
+	}, [source.durationSec]);
 
 	const speedRamp = useMemo(
 		() =>
@@ -133,23 +125,18 @@ export function VocalKaraokeStage({
 	);
 
 	const [mixerSnap, setMixerSnap] = useState<StemMixerSnapshot>(() => mixer.getSnapshot());
-	const [currentTimeSec, setCurrentTimeSec] = useState<number>(2.9);
-	const [loopRange, setLoopRange] = useState<FocusBarRange | null>({ startBar: 2, endBar: 4 });
-	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(preset.focusClips[1] ?? null);
+	const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
+	const media = useStageMedia(mixer, source, null, setCurrentTimeSec);
+	const [loopRange, setLoopRange] = useState<FocusBarRange | null>(null);
+	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(source.focusClips?.[0] ?? null);
 
 	const [micActive, setMicActive] = useState<boolean>(false);
 	const [micError, setMicError] = useState<string | null>(null);
 	const [latestPitch, setLatestPitch] = useState<VocalPitchDetection | null>(null);
 
-	const [contour, setContour] = useState<readonly VocalPitchContourPoint[]>([
-		{ timeSec: 0.4, midi: 58.0, cents: 0, onTarget: true },
-		{ timeSec: 1.2, midi: 58.1, cents: 10, onTarget: true },
-		{ timeSec: 2.0, midi: 60.05, cents: 5, onTarget: true },
-		{ timeSec: 2.8, midi: 60.04, cents: 4, onTarget: true },
-	]);
+	const [contour, setContour] = useState<readonly VocalPitchContourPoint[]>([]);
 
 	const activeStreamRef = useRef<PitchStreamSource | null>(null);
-	const timeCursorRef = useRef<number>(3.0);
 
 	useEffect(() => {
 		const unsubscribe = mixer.subscribe(setMixerSnap);
@@ -162,29 +149,32 @@ export function VocalKaraokeStage({
 	}, [mixer]);
 
 	const transposedKey = useMemo(
-		() => transposeChordSymbol(preset.originalKey, mixerSnap.semitones, i18n),
-		[preset.originalKey, mixerSnap.semitones, i18n],
+		() => transposeChordSymbol(source.key ?? "", mixerSnap.semitones, i18n),
+		[source.key, mixerSnap.semitones, i18n],
 	);
 
-	const comfortEval = useMemo(
-		() =>
-			evaluateComfortRange(
-				preset.originalMelodyLowMidi,
-				preset.originalMelodyHighMidi,
-				mixerSnap.semitones,
-				effectiveComfortRange,
-				i18n,
-			),
-		[preset.originalMelodyLowMidi, preset.originalMelodyHighMidi, mixerSnap.semitones, effectiveComfortRange, i18n],
-	);
+	const comfortEval = useMemo(() => {
+		const notes = (source.melodyTargets ?? []).map((target) => target.midi);
+		if (effectiveComfortRange === undefined || notes.length === 0) {
+			return null;
+		}
+
+		return evaluateComfortRange(
+			Math.min(...notes),
+			Math.max(...notes),
+			mixerSnap.semitones,
+			effectiveComfortRange,
+			i18n,
+		);
+	}, [source.melodyTargets, mixerSnap.semitones, effectiveComfortRange, i18n]);
 
 	const shiftedTargets = useMemo(
 		() =>
-			preset.melodyTargets.map((target) => ({
+			(source.melodyTargets ?? []).map((target) => ({
 				...target,
 				midi: target.midi + mixerSnap.semitones,
 			})),
-		[preset.melodyTargets, mixerSnap.semitones],
+		[source.melodyTargets, mixerSnap.semitones],
 	);
 
 	const ingestAudioFrame = (buffer: Float32Array, sampleRate: number): void => {
@@ -197,14 +187,11 @@ export function VocalKaraokeStage({
 
 		if (detection.midi !== null) {
 			const detectedMidi = detection.midi;
-			const nextT = (timeCursorRef.current % 6.2) + 0.25;
-			timeCursorRef.current = nextT;
+			const nextT = mixer.getSnapshot().currentTimeSec;
 
-			const targetAtT =
-				shiftedTargets.find((item) => nextT >= item.startSec && nextT <= item.endSec) ?? shiftedTargets[0];
+			const targetAtT = shiftedTargets.find((item) => nextT >= item.startSec && nextT <= item.endSec);
 
-			const targetMidi = targetAtT?.midi ?? detection.nearestMidi ?? detectedMidi;
-			const diffCents = Math.abs((detectedMidi - targetMidi) * 100);
+			const diffCents = targetAtT === undefined ? null : Math.abs((detectedMidi - targetAtT.midi) * 100);
 
 			setContour((prev) => [
 				...prev.slice(-28),
@@ -212,7 +199,7 @@ export function VocalKaraokeStage({
 					timeSec: nextT,
 					midi: detectedMidi,
 					cents: detection.cents,
-					onTarget: diffCents <= 30,
+					onTarget: diffCents !== null && diffCents <= 30,
 				},
 			]);
 		}
@@ -228,11 +215,11 @@ export function VocalKaraokeStage({
 		}
 
 		setMicError(null);
-		const source = pitchStream ?? createMicPitchStream();
-		activeStreamRef.current = source;
+		const stream = pitchStream ?? createMicPitchStream();
+		activeStreamRef.current = stream;
 
 		try {
-			await source.start((buffer, sampleRate) => {
+			await stream.start((buffer, sampleRate) => {
 				ingestAudioFrame(buffer, sampleRate);
 			});
 
@@ -240,15 +227,9 @@ export function VocalKaraokeStage({
 		} catch {
 			activeStreamRef.current = null;
 			setMicActive(false);
-			setMicError("Microphone unavailable — use Test Tone to verify pitch contour");
+			stream.stop();
+			setMicError(translator.t("stageMicUnavailable"));
 		}
-	};
-
-	const handleInjectTestTone = (): void => {
-		const targetMidi = shiftedTargets[1]?.midi ?? 60;
-		const hz = midiToHz(targetMidi) * 2 ** (4 / 1200); // +4 cents sharp on target
-		const frame = generateSineFrame(hz, 44100, 2048);
-		ingestAudioFrame(frame, 44100);
 	};
 
 	const handleBarJump = (target: BarBeatTarget): void => {
@@ -262,17 +243,23 @@ export function VocalKaraokeStage({
 		mixer.setLoopBounds({ startSec: selection.startSec, endSec: selection.endSec });
 	};
 
-	const activeLine =
-		preset.lyricLines.find((line) => currentTimeSec >= line.startSec && currentTimeSec < line.endSec) ??
-		preset.lyricLines[0];
+	const activeLine = (source.lyricLines ?? []).find(
+		(line) => currentTimeSec >= line.startSec && currentTimeSec < line.endSec,
+	);
 
 	// Pitch contour SVG geometry
 	const svgW = 760;
 	const svgH = 92;
-	const minMidi = Math.min(...shiftedTargets.map((t) => t.midi), ...contour.map((p) => p.midi)) - 2;
-	const maxMidi = Math.max(...shiftedTargets.map((t) => t.midi), ...contour.map((p) => p.midi)) + 2;
+	const minMidi = Math.min(60, ...shiftedTargets.map((t) => t.midi), ...contour.map((p) => p.midi)) - 2;
+	const maxMidi = Math.max(64, ...shiftedTargets.map((t) => t.midi), ...contour.map((p) => p.midi)) + 2;
 	const midiSpan = Math.max(4, maxMidi - minMidi);
-	const maxTime = 6.6;
+
+	const maxTime = Math.max(
+		1,
+		source.durationSec ?? 0,
+		...shiftedTargets.map((target) => target.endSec),
+		...contour.map((point) => point.timeSec),
+	);
 
 	const xForTime = (t: number): number => 54 + (Math.min(maxTime, Math.max(0, t)) / maxTime) * (svgW - 72);
 	const yForMidi = (m: number): number => 14 + ((maxMidi - m) / midiSpan) * (svgH - 28);
@@ -294,6 +281,7 @@ export function VocalKaraokeStage({
 								key={presetId}
 								type="button"
 								aria-pressed={mixerSnap.vocalPreset === presetId}
+								disabled
 								data-tom-vocal-quick-preset={presetId}
 								onClick={() => {
 									mixer.applyVocalPreset(presetId);
@@ -348,35 +336,42 @@ export function VocalKaraokeStage({
 						Formant-safe: {mixerSnap.formantSafe ? "ON" : "OFF"}
 					</button>
 
-					<span
-						className={comfortEval.status === "comfortable" ? "tom-status good" : "tom-status warn"}
-						data-tom-comfort-badge="true"
-						data-tom-comfort-status={comfortEval.status}
-					>
-						{comfortEval.status === "comfortable"
-							? `Comfort ${comfortEval.comfortRangeLabel} · OK (${comfortEval.melodyRangeLabel})`
-							: `Range warning: ${comfortEval.warning ?? comfortEval.melodyRangeLabel}`}
-					</span>
+					{comfortEval !== null ? (
+						<span
+							className={comfortEval.status === "comfortable" ? "tom-status good" : "tom-status warn"}
+							data-tom-comfort-badge="true"
+							data-tom-comfort-status={comfortEval.status}
+						>
+							{comfortEval.status === "comfortable"
+								? `Comfort ${comfortEval.comfortRangeLabel} · OK (${comfortEval.melodyRangeLabel})`
+								: `Range warning: ${comfortEval.warning ?? comfortEval.melodyRangeLabel}`}
+						</span>
+					) : null}
 				</div>
 			</div>
 
-			<ScoreCanvas
-				source={preset.scoreSource}
-				format={preset.format}
-				mode="melody"
-				i18n={i18n}
-				currentTimeSec={currentTimeSec}
-				loopRange={loopRange}
-				focusClip={activeClip}
-				theme={theme}
-				heading={`Shared Sheet Music Engine (Melody Staff · ${transposedKey})`}
-				onBarJump={handleBarJump}
-				onLoopSelect={handleLoopSelect}
-			/>
+			{source.scoreSource !== undefined && source.format !== undefined ? (
+				<ScoreCanvas
+					source={source.scoreSource}
+					format={source.format}
+					mode="melody"
+					i18n={i18n}
+					currentTimeSec={currentTimeSec}
+					loopRange={loopRange}
+					focusClip={activeClip}
+					theme={theme}
+					heading={`Shared Sheet Music Engine (Melody Staff · ${transposedKey})`}
+					onBarJump={handleBarJump}
+					onLoopSelect={handleLoopSelect}
+				/>
+			) : (
+				<p data-tom-score-unavailable="true">{translator.t("stageScoreUnavailable")}</p>
+			)}
 
 			<div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 310px", gap: "12px" }}>
 				<section className="tom-lyrics-panel" data-tom-karaoke-lyrics="true" data-name="Synced karaoke lyrics">
-					{preset.lyricLines.map((line) => {
+					{(source.lyricLines?.length ?? 0) === 0 ? <p>{translator.t("stageLyricsUnavailable")}</p> : null}
+					{(source.lyricLines ?? []).map((line) => {
 						const isCurrent = activeLine?.id === line.id;
 						const localizedChords = transposeChordLine(line.chords, mixerSnap.semitones, i18n);
 
@@ -388,7 +383,7 @@ export function VocalKaraokeStage({
 								data-tom-lyric-line={line.id}
 								data-active={isCurrent ? "true" : "false"}
 								onClick={() => {
-									setCurrentTimeSec(line.startSec + 0.15);
+									setCurrentTimeSec(line.startSec);
 									mixer.seek(line.startSec);
 								}}
 							>
@@ -417,6 +412,8 @@ export function VocalKaraokeStage({
 				</section>
 
 				<StemMixerBar
+					translator={translator}
+					media={media}
 					mixer={mixer}
 					speedRamp={speedRamp}
 					title="Karaoke Stems"
@@ -439,14 +436,6 @@ export function VocalKaraokeStage({
 						>
 							{micActive ? "Stop Mic" : "Start Mic"}
 						</button>
-						<button
-							type="button"
-							className="tom-layer-btn"
-							data-tom-pitch-test-tone="true"
-							onClick={handleInjectTestTone}
-						>
-							Test Tone
-						</button>
 						{micError !== null ? <span className="tom-muted">{micError}</span> : null}
 					</div>
 
@@ -458,10 +447,10 @@ export function VocalKaraokeStage({
 					>
 						{(() => {
 							if (latestPitch === null || latestPitch.noteName === null) {
-								return `${formatMidiNoteName(shiftedTargets[1]?.midi ?? 60, i18n, { preferFlats: true })} · +4 cents (ready)`;
+								return translator.t("stagePitchWaiting");
 							}
 
-							let tuningHint = "on target";
+							let tuningHint = "nearest note";
 
 							if (latestPitch.cents > 20) {
 								tuningHint = "sharp";

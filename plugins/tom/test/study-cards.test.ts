@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, owner } from "@earendil-works/pi-roam/v1/testing";
 import type { LearnerUpdateData, StudyItemData } from "../src/agent/schemas.ts";
-import { canDecideLearnerUpdate, practiceRouteSegment, studyCardState } from "../src/web/session/study-card-state.ts";
+import { canDecideLearnerUpdate, practiceRoute, studyCardState } from "../src/web/session/study-card-state.ts";
 
 const TOM_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const SHA = "a".repeat(64);
@@ -94,9 +94,23 @@ describe("study card state", () => {
 		assert.equal(canDecideLearnerUpdate(base), true);
 		assert.equal(canDecideLearnerUpdate({ ...base, state: "accepted" }), false);
 		assert.equal(canDecideLearnerUpdate({ ...base, state: "dropped" }), false);
-		assert.equal(practiceRouteSegment("rhythm-lab"), "~rhythm");
-		assert.equal(practiceRouteSegment("guitar-stage"), "~stage");
-		assert.equal(practiceRouteSegment("vocal-stage"), "~stage");
+		assert.deepEqual(practiceRoute("rhythm-lab", "groove", "rev-2"), ["~rhythm", "groove"]);
+
+		assert.deepEqual(practiceRoute("guitar-stage", "arpeggio", "rev-1"), [
+			"~stage",
+			"guitar",
+			"study",
+			"arpeggio",
+			"rev-1",
+		]);
+
+		assert.deepEqual(practiceRoute("vocal-stage", "breath", "rev-3"), [
+			"~stage",
+			"vocal",
+			"study",
+			"breath",
+			"rev-3",
+		]);
 	});
 });
 
@@ -435,7 +449,7 @@ describe("study proposal cards in Chromium", { skip: BROWSER_SKIP }, () => {
 			action: "accept",
 		});
 
-		assert.deepEqual(recorded.find((call) => call.method === "open")?.input, "~rhythm");
+		assert.deepEqual(recorded.find((call) => call.method === "open")?.input, ["~rhythm", "fresh"]);
 
 		await page.browser.click('[data-test-theme="dark"]');
 		await page.browser.wait(`document.querySelector('[data-tom-study-card="fresh"]').dataset.tomTheme === "dark"`);

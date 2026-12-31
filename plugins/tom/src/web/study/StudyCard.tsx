@@ -76,6 +76,7 @@ export interface StudyCardProps {
 	readonly titleOf: (studyId: string) => string | undefined;
 	readonly onAnswer: BlockContext["onAnswer"];
 	readonly onOpenLink: BlockContext["onOpenLink"];
+	readonly onPractise?: () => void;
 }
 
 function filesOf(item: StudySpaceItem): ReadonlyMap<string, string> {
@@ -444,6 +445,18 @@ export function StudyCard(props: StudyCardProps): JSX.Element {
 						</div>
 					</section>
 				))}
+				{props.onPractise !== undefined ? (
+					<div className="tom-study-row">
+						<button
+							type="button"
+							className="tom-btn small"
+							data-tom-study-practise={item.id}
+							onClick={props.onPractise}
+						>
+							{t("stagePractise")}
+						</button>
+					</div>
+				) : null}
 				<footer className="tom-study-prov tom-study-foot">
 					{item.accepted?.uncertainty !== undefined ? (
 						<span data-tom-uncertainty="true">{item.accepted.uncertainty} · </span>

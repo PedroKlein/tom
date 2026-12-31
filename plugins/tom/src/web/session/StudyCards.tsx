@@ -23,7 +23,7 @@ import {
 } from "../../session/entries.ts";
 import { createTomTranslator, type TomTranslator } from "../i18n.ts";
 import { TOPIC_CHAT } from "../route.ts";
-import { canDecideLearnerUpdate, practiceRouteSegment, studyCardState } from "./study-card-state.ts";
+import { canDecideLearnerUpdate, practiceRoute, studyCardState } from "./study-card-state.ts";
 import "./music-session.css";
 import "./study-cards.css";
 
@@ -623,7 +623,7 @@ export function LearnerUpdateCard({
 
 export interface PracticeOpenCardProps {
 	readonly data: PracticeOpenEntryData;
-	readonly onOpen: (segment: string) => void;
+	readonly onOpen: (segments: readonly string[]) => void;
 	readonly i18n?: TomMusicI18nConfig;
 	readonly theme?: Theme;
 }
@@ -659,7 +659,7 @@ export function PracticeOpenCard({
 					className="tom-s-btn main"
 					data-tom-practice-open="true"
 					onClick={() => {
-						onOpen(practiceRouteSegment(target));
+						onOpen(practiceRoute(target, data.studyId, data.revision));
 					}}
 				>
 					{tr.t("cardPracticeOpen", targetLabel)}
@@ -797,8 +797,8 @@ export function PracticeOpenEntryCard({ entry }: EntryRendererProps<PracticeOpen
 	return (
 		<PracticeOpenCard
 			data={entry.data}
-			onOpen={(segment) => {
-				navigate(homePath([segment], TomApp));
+			onOpen={(segments) => {
+				navigate(homePath([...segments], TomApp));
 			}}
 			i18n={snapshot?.config.i18n ?? DEFAULT_I18N}
 			theme={themeOf(snapshot)}
