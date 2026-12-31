@@ -89,20 +89,11 @@ import {
 	type WeeklyRoutineSummary,
 } from "./src/learnharness/index.ts";
 import { LearnerStore, type LearnerUpdate, type StudyItem, StudyStore, TopicStore } from "./src/library/index.ts";
+import { initialLibraryDir, serveActiveLibrary, TomActiveLibrary } from "./src/server/active-library.ts";
 import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
 import { studyRpc } from "./src/server/study-rpc.ts";
 import { checkTomAudioToolHealth } from "./src/server/tool-health.ts";
 import { resolveInsideDir, sanitizeSlug, TomLibraryStore } from "./src/store/index.ts";
-
-function getInitialLibraryDir(): string {
-	const envDir = process.env["TOM_LIBRARY_DIR"];
-
-	if (envDir !== undefined && envDir.trim().length > 0) {
-		return envDir.trim();
-	}
-
-	return "~/Tom/library";
-}
 
 async function hasSavedConfigFile(libraryDir: string): Promise<boolean> {
 	try {
@@ -313,7 +304,17 @@ const StudioLocal = tomPlugin.local("studio-local", {
 });
 
 export default defineFacet((host) => {
-	serveTomChat(host, async () => (await loadTomConfig(getInitialLibraryDir())).storage.libraryDir);
+	serveActiveLibrary(host);
+
+	serveTomChat(host, async (ctx) => {
+		const active = await ctx.get(TomActiveLibrary, {});
+
+		try {
+			return (await loadTomConfig(await active.libraryDir({}, ctx))).storage.libraryDir;
+		} finally {
+			active.release();
+		}
+	});
 
 	thingServer(host, MusicSessionKind, {
 		values: [MusicSessionValue],
@@ -331,7 +332,8 @@ export default defineFacet((host) => {
 	});
 
 	host.serve(StudioLocal, (_params, self) => {
-		let activeLibraryDir = getInitialLibraryDir();
+		let activeLibraryDir = initialLibraryDir();
+		const active = self.get(TomActiveLibrary, {});
 		let cachedHealth: ToolHealthReport | undefined;
 		let reloadSeq = 0;
 		let mutationQueue: Promise<unknown> = Promise.resolve();
@@ -395,15 +397,17 @@ export default defineFacet((host) => {
 			throw error;
 		};
 
-		self.onLive(async () => {
+		self.onLive(async (ctx) => {
+			activeLibraryDir = await active.libraryDir({}, ctx);
 			await reload();
 		});
 
 		return {
 			snapshot: self.derive([snapshot], ([current]) => current),
-			saveConfig: async (nextConfig: TomConfig) =>
+			saveConfig: async (nextConfig: TomConfig, ctx) =>
 				runSerialized(async () => {
 					const saved = await saveTomConfig(nextConfig);
+					await active.choose({ libraryDir: saved.storage.libraryDir }, ctx);
 					activeLibraryDir = saved.storage.libraryDir;
 
 					return reload();
