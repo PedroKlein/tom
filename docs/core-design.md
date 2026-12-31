@@ -4,7 +4,7 @@ Tom is a standalone Pi Roam music harness. The agent makes study material tailor
 
 ## Product boundary
 
-Tom starts with an empty library. A conversation, import or human edit adds material, never an installer, starter tree or visible preset catalog. Ask for a style, a difficulty or a practice goal in the app. Tom can research it, propose material, and revise it after actual practice. Genre names and study paths are not a finite product taxonomy.
+Tom starts with an empty library. A conversation, an Obsidian import or a human edit adds material, never an installer, starter tree or visible preset catalog. Ask for a style, a difficulty or a practice goal in the app. Tom can research it, propose material, and revise it after actual practice. Genre names and study paths are not a finite product taxonomy.
 
 **Human-only authorship for compositions stays unchanged.** Tom never writes, rewrites or suggests lyrics, melodies or harmonies for the person's compositions, in chat, tools, visuals or files. Transcribing or charting the person's own recorded takes is allowed, with the take linked and no invented material. Human composition versions and original v1 remain protected. Recording, organization, descriptive analysis and measured mix diagnostics remain allowed.
 
@@ -18,25 +18,27 @@ The agent reads a scoped learner snapshot before proposing material:
 - Goals: what the person asked to play or understand, their priorities and optional deadlines. No mandatory curriculum.
 - Probes: generated checks with item revision, question, response, date, instrument and evaluation. Unknown ability stays unknown until observed; no fixed level questionnaire or self-rating gate.
 - Practice: append-only sessions, actual clean and failed BPMs, repetitions, timing results, check responses, duration, rusty repertoire and the person's notes.
-- Skills: a proposed dependency path with evidence, not an installed starter tree. Accepting an item is not evidence of mastery. Held requires a recorded check or teacher verification.
+- Skills: a generated skill path is a study item like any other. What the person has actually mastered lives in the learner record (`learner/skills.json`): each held skill with its evidence. Accepting an item is not evidence of mastery. Held requires a recorded check or teacher verification.
 
-Persist editable profile and goals at `libraryDir/learner/profile.json` and `goals.json`, probe results in `learner/probes/YYYY-MM.jsonl`, and practice in the existing `practice/YYYY-MM.jsonl`. Snapshot references include timestamps and revisions so each proposal explains why it exists. Measured, human-reported and agent-inferred evidence remain distinguishable. Never invent achieved BPMs or treat missing data as failure. Ask for a short probe when no baseline exists.
+Persist editable profile and goals at `libraryDir/learner/profile.json` and `goals.json`, probe results in `learner/probes/YYYY-MM.jsonl`, held skills with evidence in `learner/skills.json`, and practice in the existing `practice/YYYY-MM.jsonl`. Snapshot references include timestamps and revisions so each proposal explains why it exists. Measured, human-reported and agent-inferred evidence remain distinguishable. Never invent achieved BPMs or treat missing data as failure. Ask for a short probe when no baseline exists.
+
+Probes are graded by whoever can grade them reliably. The app grades objective answers: notes played (MIDI or mic pitch), timing offsets and multiple choice. The agent grades open answers, such as think-aloud explanations, and writes its reasoning with the grade. The person can always override a grade; the override is recorded beside the original.
 
 ## Portable study library
 
 Keep three storage tiers: canonical editable files in `libraryDir`, irreplaceable audio in `recordingsDir`, and regenerable downloads/stems/clips in `cacheDir`. Recordings and cache are excluded from library Git sync. Machine configuration holds paths; tracked examples use `~/Music/Tom`. No credentials or personal audio in the public repository.
 
-A **topic** is an editable collection named for a request, such as “Partido alto on nylon guitar”. It is not a new domain room. `topics/<id>/topic.json` stores title, request/session references, instrument IDs and ordered study-item IDs. An item can belong to several topics without duplicating its content.
+A **topic** is an editable collection named for a request, such as “Partido alto on nylon guitar”. It is not a new domain room. `topics/<id>/topic.json` stores title, request, its session ID, instrument IDs and ordered study-item IDs. Research sources (links with a short note and access date) live in `topics/<id>/sources.json` for as long as the topic exists, and items cite them by ID. An item can belong to several topics without duplicating its content.
 
 A **study item** is a versioned envelope around reusable domain content. `studies/<id>/item.json` stores:
 
 - `schemaVersion`, `id`, `kind`, title, instrument/skill references and timestamps;
-- `purpose: study`, creator (`agent`, `human` or `import`) and creator reference;
-- originating request text/reference, Pi session/conversation IDs, research sources with URLs and access dates, learner evidence references and uncertainty notes;
+- `purpose: study`, creator (`agent` or `human`) and creator reference;
+- originating request text/reference, Pi session/conversation IDs, cited source IDs from the topic, learner evidence references and uncertainty notes;
 - immutable revision IDs, current accepted revision, pending revision, and per-revision state (`proposed`, `accepted`, `dropped`, `superseded`), decision author/time and adaptation reason;
 - typed payload reference and ordered render blocks, each referencing files or entity IDs rather than copying authoritative content.
 
-The payload lives in the same folder (`studies/<id>/rev-<n>/`) and is validated by the existing entity parser for its kind (`parseRhythmPattern`, `parseDrill`, `parseEarDrill`, `parseMotif`, `parseGenre`, `parseSkill`). The top-level collections `genres`, `rhythm-patterns`, `drills`, `ear-drills`, `motifs` and `skills` retire; items that already exist there are migrated into envelopes with `creator: import`. Explanation, probe and plan payloads are new and live in the same folder. Scores use `.alphatex` or `.musicxml`, explanations `.md`, structured blocks `.json`, and bespoke visuals `.html`. Each revision records its payload paths. Acceptance switches the accepted pointer atomically; an update never overwrites the accepted revision. A dropped proposal stays out of normal library browsing and playback, with its decision retained. Human edits retain original provenance and add a human revision. External edits are validated before use; conflicts produce a diff, not silent replacement. Multiple-file proposals must be recoverable and must not expose half-written accepted items.
+The payload lives in the same folder (`studies/<id>/rev-<n>/`) and is validated by the existing entity parser for its kind (`parseRhythmPattern`, `parseDrill`, `parseEarDrill`, `parseMotif`, `parseGenre`, `parseSkill`). The top-level collections `genres`, `rhythm-patterns`, `drills`, `ear-drills`, `motifs` and `skills` are deleted. There is no migration, import, compatibility layer or backup for v1 items. Explanation, probe and plan payloads are new and live in the same folder. Scores use `.alphatex` or `.musicxml`, explanations `.md`, structured blocks `.json`, and bespoke visuals `.html`. Each revision records its payload paths. Acceptance switches the accepted pointer atomically; an update never overwrites the accepted revision. A dropped item stays on disk marked `dropped`, out of normal browsing and playback, so Tom reads it and does not propose the same thing again. The person can still delete its folder. Human edits retain original provenance and add a human revision. External edits are validated before use; conflicts produce a diff, not silent replacement. Multiple-file proposals must be recoverable and must not expose half-written accepted items.
 
 | Kind / existing entity | Payload retained | Shared presentation |
 | --- | --- | --- |
@@ -45,13 +47,13 @@ The payload lives in the same folder (`studies/<id>/rev-<n>/`) and is validated 
 | Technique / `Drill` | Instrument, tempo ladder, key cycle and rep history | Score, fretboard/keyboard, ladder controls and audio |
 | Ear exercise / `EarDrill` | Exercise kind, stimulus/answer data and attempt history | Audio and check question; answer hidden until response |
 | Vocabulary / `Motif` | Study notation, harmonic context, source and practiced keys | Score, fretboard/keyboard and loop audio |
-| Skill path / `Skill` | Prerequisites, terms, evidence and status | Linked steps, check questions; optional graph visual |
+| Skill path / `Skill` | Ordered steps, prerequisites and terms; mastery evidence stays in `learner/skills.json` | Linked steps, check questions; optional graph visual |
 | Probe | Generated task, response schema and rubric | Check question, score, audio or instrument input |
 | Explanation, plan, custom visual | Markdown, ordered study links or sandboxed HTML | Text, linked blocks or Tom Visual SDK host |
 
 Blocks are score, rhythm grid, keyboard/fretboard, audio player, check question, explanation text and practice controls (tempo ladder/key cycle). Compose these in one flexible study space. Only use bespoke Visual SDK HTML when these blocks cannot express the interaction. Pin visuals to study items as well as existing entities. The SDK keeps notation, synth, transport, stems and opt-in MIDI/mic access; it does not gain filesystem or composition-writing powers. Render untrusted HTML in the existing isolated host, with explicit hardware consent and constrained bridge methods.
 
-Songs, references, instruments, human compositions and measured Mix Reports remain first-class records. They can be linked from topics without becoming agent-authored art. Existing library files are preserved, not reclassified as AI output. Migration creates imported envelopes only where useful and records unknown provenance honestly.
+Songs, references, instruments, human compositions and measured Mix Reports remain first-class records. They can be linked from topics without becoming agent-authored art.
 
 ## Agent tools and decisions
 
@@ -74,13 +76,13 @@ All mutating entry points share path confinement, workspace permissions, domain 
 
 ## In-app conversation and proposals
 
-`tom.app` hosts a real Pi Roam session that carries a `MusicSessionKind` thing, not a separate chat database or a simulated assistant. Use native `Transcript` and `SessionComposer` bound to the same session/conversation. The Music Session thing keeps Tom tools and music chrome are scoped to that session, not every Pi conversation. Store the session link on its topic; the initial empty-home conversation creates a topic when a request needs saved material. Native session permissions, model choices, cancellation, history and tool output continue to apply. Opening the conversation outside Tom shows the same messages. Topic switches restore their linked conversations; do not merge unrelated histories. Open point: whether `tom.app` keeps one long Tom session per library or one session per topic; the first build uses one session per topic plus a home session, and confirms that a plugin app can make a session and embed `Transcript`/`SessionComposer` with Tom's tool cards.
+`tom.app` hosts a real Pi Roam session that carries a `MusicSessionKind` thing, not a separate chat database or a simulated assistant. Use native `Transcript` and `SessionComposer` bound to the same session/conversation. The Music Session thing scopes Tom tools and music chrome to that session, not to every Pi conversation. Native session permissions, model choices, cancellation, history and tool output continue to apply. Opening the conversation outside Tom shows the same messages. There is one home session plus one session per topic, so each subject keeps its own history; switching topics switches sessions. When a home request needs saved material, Tom creates the topic and its session and continues there. Phase 2 first confirms that a plugin app can make a session and embed `Transcript`/`SessionComposer` with Tom's tool cards.
 
-Home's main entry is the conversation. First run shows “Your library is empty”, a composer, setup/import links and no example songs, skills or grooves. Setup collects only relevant paths, instruments, goals and language; a probe is optional and generated from the request.
+Home's main entry is the conversation. First run shows “Your library is empty”, a composer, setup and Obsidian import links and no example songs, skills or grooves. Setup collects only relevant paths, instruments, goals and language; a probe is optional and generated from the request.
 
 During conversation, proposals appear as preview cards with creator, request, evidence, source/uncertainty, files and Accept / Edit / Drop. Partial acceptance is normal. Accepted cards link to the topic's study space; pending revisions show a diff beside the currently accepted material. Generation failures leave the accepted item usable and offer retry. No background adaptation silently changes tomorrow's work.
 
-After practice, Tom cites the log: for example, 56 and 60 BPM clean, 64 uneven. It proposes a revised 60/62/64 ladder and next syncopation check, with the old ladder visible. These are illustrative values, never defaults or claims about a new user. Weekly plans, key rotation and rusty-song reminders are generated from goals and history, with human acceptance; scheduling uses opt-in Routines rather than fixed daily templates.
+After practice, Tom cites the log: for example, 56 and 60 BPM clean, 64 uneven. It proposes a revised 60/62/64 ladder and next syncopation check, with the old ladder visible. These are illustrative values, never defaults or claims about a new user. After each logged practice Tom may propose adaptations; they are only proposals until the person accepts them. Weekly plans, key rotation and rusty-song reminders are generated from goals and history, with human acceptance. Weekly scheduling through Routines is off until the person turns it on.
 
 ## Screens that remain
 
@@ -103,21 +105,21 @@ Keep cover fetch, beat/section analysis, six-stem separation, transcription with
 
 ## Hidden format examples
 
-The agent reads them with `tom_format_examples` before its first proposal of a kind (few-shot), and the tool descriptions point to it. Keep one or two small examples per kind in `plugins/tom/src/examples/` as private-to-the-agent repository resources, not library seeds or UI choices. They demonstrate schemas, block composition and safe Visual SDK use, with study provenance. They are never auto-imported, suggested as a default curriculum or counted as user content. Retire the visible curated genre registry, starter skills, fixed probe bank, default drills/motifs and demo Stage material. Keep generic rhythm arithmetic, scoring, transposition, key-cycle and tempo-ladder engines. A format example is not musical authority; style claims need sources or an uncertainty label.
+The agent reads them with `tom_format_examples` before its first proposal of a kind (few-shot), and the tool descriptions point to it. Keep one or two small examples per kind in `plugins/tom/src/examples/` as private-to-the-agent repository resources, not library seeds or UI choices. They demonstrate schemas, block composition and safe Visual SDK use, with study provenance. They are never copied into the library, suggested as a default curriculum or counted as user content. Retire the visible curated genre registry, starter skills, fixed probe bank, default drills/motifs and demo Stage material. Keep generic rhythm arithmetic, scoring, transposition, key-cycle and tempo-ladder engines. A format example is not musical authority; style claims need sources or an uncertainty label.
 
 ## Roadmap from main
 
 Main through PR #19 already starts empty. This roadmap replaces the completed v1 phases; none of the new proposal/session persistence contracts should be treated as implemented.
 
-1. **Library contract and safety.** Add learner/topic/study envelopes, revisioned proposals, block schemas and validated file access. Reuse entity parsers, atomic store writes and authorship rules. Preserve existing libraries and human art. Prove create/read/edit/reject/conflict/reload behavior and composition-write rejection before exposing generation.
+1. **Library contract and safety.** Add learner/topic/study envelopes, revisioned proposals, block schemas and validated file access. Reuse entity parsers, atomic store writes and authorship rules. Delete the v1 collections; no migration or backups. Human art (songs, compositions, recordings, mix reports) is untouched. Prove create/read/edit/reject/conflict/reload behavior and composition-write rejection before exposing generation.
 2. **Agent write loop and embedded chat.** Add scoped context/propose/update tools, human decision RPCs and native embedded Music Session. Reuse entry/tool cards. Prove a fresh install has no content and a real request produces editable files; accepting some and dropping others survives restart. Add source-linked learner/probe and practice evidence.
 3. **One flexible study space.** Build shared blocks and topic composition, port existing drill/ear/genre/skill functionality to data-driven renderers, add study pinning to Visual SDK. Remove catalog routes and runtime content registries; retain only a few hidden format fixtures. Preserve human repertoire/composition/mix detail flows without dedicated catalog rooms. Test EN/PT-BR, dark/light and keyboard access.
 4. **Library-fed live practice and adaptation.** Replace Stage demo sources and Rhythm Lab presets with accepted library bindings, reuse transport, MIDI/pitch and timing engines. Wire append-only practice evidence to proposed next steps and weekly plans. Verify real hardware/media paths separately from mocks, acceptance before adaptation, and no fabricated measurements. Retain optional DSP tooling and asynchronous review.
 
-**Delete:** `CURATED_GENRE_LENSES` and `createStarterGenres`, `createStarterSkills`, `LEVEL_PROBE_ITEMS`, `PRESET_GROOVES` and `getPresetGroove`, `createDefaultTechniqueDrill`, `createDefaultVocabularyMotifs`, `createDefaultByEarSnippets`, the demo `GUITAR/PIANO/VOCAL_STAGE_PRESET` content, and the routes `GenreLensView`, `SkillsMapView`, `DrillsEarLabView`, `LevelProbeView` as fixed rooms. Two or three of these move to `src/examples/` as format examples.
+**Delete:** `CURATED_GENRE_LENSES` and `createStarterGenres`, `createStarterSkills`, `LEVEL_PROBE_ITEMS`, `PRESET_GROOVES` and `getPresetGroove`, `createDefaultTechniqueDrill`, `createDefaultVocabularyMotifs`, `createDefaultByEarSnippets`, the demo `GUITAR/PIANO/VOCAL_STAGE_PRESET` content, and the routes `GenreLensView`, `SkillsMapView`, `DrillsEarLabView`, `LevelProbeView` as fixed rooms. Two or three of these move to `src/examples/` as format examples. Also delete the `genres`, `rhythm-patterns`, `drills`, `ear-drills`, `motifs` and `skills` library collections with their store code and filters. No migration, import, compatibility layer or backups.
 
 **Keep:** domain parsers and authorship guards, `library-store` and `fs-utils`, config, i18n, importer, notation and audio engines, Stages, rhythm grid/timing/smart metronome, tempo ladder and key cycle, transposition, ear prompt generators, skills graph layout (as a renderer), Visual SDK, collab, Repertoire, Composition Room, Mix Lab, onboarding, `tom-audio`.
 
-**Build:** learner files, topics and study envelopes with revisions, the agent tools above, the decision RPCs, the embedded session, the study space with shared blocks, and library-fed Stages and Rhythm Lab.
+**Build:** learner files (profile, goals, probes, skills), topics and study envelopes with revisions, the agent tools above, the decision RPCs, the embedded session, the study space with shared blocks, and library-fed Stages and Rhythm Lab.
 
 Each phase needs bounded automated tests and a comparison against the revised Tom mockup before delivery. No plugin code changes are part of this design revision.
