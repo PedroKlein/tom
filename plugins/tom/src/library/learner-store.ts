@@ -3,22 +3,33 @@ import { appendFile, mkdir, readdir } from "node:fs/promises";
 import { expandHomePath } from "../config/config.ts";
 import type { Skill } from "../domain/index.ts";
 import { expectIsoDateString, expectRecord, expectString } from "../domain/validate.ts";
-import { isEnoent, PathSafetyError, readJsonIfExists, readTextIfExists, writeJsonAtomic } from "../store/fs-utils.ts";
+import {
+	assertSafeSegment,
+	isEnoent,
+	PathSafetyError,
+	readJsonIfExists,
+	readTextIfExists,
+	writeJsonAtomic,
+} from "../store/fs-utils.ts";
 import { resolveConfined, withLock } from "./fs.ts";
 import {
 	asStudyError,
 	parseLearnerGoals,
 	parseLearnerProfile,
 	parseLearnerSkills,
+	parseLearnerUpdate,
 	parseProbeEvaluation,
 	parseProbeResult,
 } from "./records.ts";
 import { StudyConflictError, StudyStateError } from "./study-store.ts";
 import type {
+	EvidenceRef,
 	LearnerGoal,
 	LearnerGoals,
 	LearnerProfile,
 	LearnerSkills,
+	LearnerUpdate,
+	LearnerUpdateChange,
 	ProbeEvaluation,
 	ProbeResult,
 } from "./types.ts";
@@ -112,6 +123,108 @@ export class LearnerStore {
 			await writeJsonAtomic(await this.path("goals.json"), next);
 
 			return next;
+		});
+	}
+
+	async proposeUpdate(input: {
+		readonly change: LearnerUpdateChange;
+		readonly expectedRevision: number;
+		readonly reason: string;
+		readonly evidenceRefs?: readonly EvidenceRef[];
+		readonly agentRef: string;
+	}): Promise<LearnerUpdate> {
+		const update = parseLearnerUpdate({
+			schemaVersion: 1,
+			id: `update-${randomUUID()}`,
+			change: input.change,
+			expectedRevision: input.expectedRevision,
+			reason: input.reason,
+			evidenceRefs: input.evidenceRefs ?? [],
+			agentRef: input.agentRef,
+			state: "proposed",
+			createdAt: this.now(),
+		});
+
+		const current = update.change.target === "profile" ? await this.readProfile() : await this.readGoals();
+
+		if (current.revision !== update.expectedRevision) {
+			throw conflict(`learner/${update.change.target}.json`, update.expectedRevision, current.revision);
+		}
+
+		await writeJsonAtomic(await this.path("updates", `${update.id}.json`), update);
+
+		return update;
+	}
+
+	async getUpdate(id: string): Promise<LearnerUpdate | undefined> {
+		const raw = await readJsonIfExists(await this.path("updates", `${assertSafeSegment(id, "update.id")}.json`));
+
+		return raw === undefined ? undefined : parseLearnerUpdate(raw);
+	}
+
+	async listUpdates(): Promise<LearnerUpdate[]> {
+		let names: string[];
+
+		try {
+			names = (await readdir(await this.path("updates"))).filter((name) => name.endsWith(".json"));
+		} catch (error) {
+			if (isEnoent(error)) {
+				return [];
+			}
+
+			throw error;
+		}
+
+		const updates: LearnerUpdate[] = [];
+
+		for (const name of names) {
+			const update = await this.getUpdate(name.slice(0, -5));
+
+			if (update !== undefined) {
+				updates.push(update);
+			}
+		}
+
+		return updates.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+	}
+
+	async decideUpdate(id: string, action: "accept" | "drop", by: string): Promise<LearnerUpdate> {
+		return this.lock("updates", async () => {
+			const update = await this.getUpdate(id);
+
+			if (update === undefined) {
+				throw new StudyStateError(`learner update "${id}" does not exist`);
+			}
+
+			if (update.state !== "proposed") {
+				throw new StudyStateError(`learner update "${id}" was already ${update.state}`);
+			}
+
+			if (action === "accept") {
+				if (update.change.target === "profile") {
+					await this.saveProfile(update.change.profile, update.expectedRevision, by);
+				} else {
+					const changed = new Map(update.change.goals.map((goal) => [goal.id, goal]));
+					const current = (await this.readGoals()).goals;
+
+					const merged = [
+						...current.map((goal) => changed.get(goal.id) ?? goal),
+						...update.change.goals.filter((goal) => !current.some((known) => known.id === goal.id)),
+					];
+
+					await this.saveGoals(merged, update.expectedRevision, by);
+				}
+			}
+
+			const decided = parseLearnerUpdate({
+				...update,
+				state: action === "accept" ? "accepted" : "dropped",
+				decision: { by, at: this.now() },
+			});
+
+			await writeJsonAtomic(await this.path("updates", `${id}.json`), decided);
+
+			return decided;
 		});
 	}
 

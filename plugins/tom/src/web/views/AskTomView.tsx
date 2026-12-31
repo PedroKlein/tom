@@ -6,6 +6,7 @@ import type { StudioSnapshot } from "../../../contract.ts";
 import { TomConversation } from "../chat/TomConversation.tsx";
 import { type TomTopicRef, useTomSession } from "../chat/useTomSession.ts";
 import type { TomTranslator } from "../i18n.ts";
+import { StudyProposalCard } from "../session/StudyCards.tsx";
 import { TomLogo } from "../theme/TomLogo.tsx";
 import type { StudioActions } from "../types.ts";
 import "./ask-tom.css";
@@ -267,15 +268,55 @@ function TodayPane({
 	);
 }
 
-function TopicPane({ translator }: { readonly translator: TomTranslator }): JSX.Element {
+function TopicPane({
+	snapshot,
+	actions,
+	translator,
+	topicId,
+}: {
+	readonly snapshot: StudioSnapshot;
+	readonly actions: StudioActions;
+	readonly translator: TomTranslator;
+	readonly topicId: string;
+}): JSX.Element {
 	const { t } = translator;
+	const ids = snapshot.topics.find((entry) => entry.id === topicId)?.studyIds ?? [];
+	const items = snapshot.studies.filter((study) => ids.includes(study.id));
+	const pending = items.filter((study) => study.pendingRevision !== undefined);
+	const accepted = items.filter((study) => study.pendingRevision === undefined && study.status === "accepted");
+	const study = actions.study;
+	const theme = snapshot.config.theme === "dark" ? "dark" : "light";
 
 	return (
-		<aside className="tom-chat-pane" data-name="Proposal details">
+		<aside className="tom-chat-pane" data-name="Proposal details" data-tom-topic-pane={topicId}>
 			<div className="tom-chat-pane-head">
 				<span>{t("topicDetailsTitle")}</span>
 			</div>
-			<p className="tom-chat-hint">{t("topicDetailsEmpty")}</p>
+			{pending.length === 0 ? <p className="tom-chat-hint">{t("topicDetailsEmpty")}</p> : null}
+			{study !== undefined
+				? pending.map((item) => (
+						<StudyProposalCard
+							key={item.id}
+							study={item}
+							revisionId={item.pendingRevision ?? ""}
+							actions={study}
+							i18n={snapshot.config.i18n}
+							theme={theme}
+						/>
+					))
+				: null}
+			{accepted.length > 0 ? (
+				<div data-tom-topic-accepted="true">
+					<div className="tom-chat-pane-head">
+						<span>{t("topicDetailsAccepted")}</span>
+					</div>
+					<ul className="tom-chat-hint">
+						{accepted.map((item) => (
+							<li key={item.id}>{item.title}</li>
+						))}
+					</ul>
+				</div>
+			) : null}
 		</aside>
 	);
 }
@@ -350,7 +391,7 @@ export function AskTomView({ snapshot, actions, translator, topic }: AskTomViewP
 	} else if (topic === undefined) {
 		pane = <TodayPane snapshot={snapshot} actions={actions} translator={translator} />;
 	} else {
-		pane = <TopicPane translator={translator} />;
+		pane = <TopicPane snapshot={snapshot} actions={actions} translator={translator} topicId={topic.id} />;
 	}
 
 	return (

@@ -1,6 +1,7 @@
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { MusicSessionKind } from "./contract.ts";
+import { studyTools } from "./src/session/study-tools.ts";
 import { musicSessionTools } from "./src/session/tools.ts";
 
 export default defineFacet((_host, self) => {
@@ -11,8 +12,8 @@ export default defineFacet((_host, self) => {
 
 		return {
 			description:
-				"Tom Music Session: cover pipeline progress, playable chord cards, LearnHarness checks, and mix diagnostics.",
-			tools: [...musicSessionTools],
+				"Tom Music Session: study material tailored to the person (read their context, propose and update study items the person accepts, log what they practised, open practice screens), plus cover pipeline progress, chord cards, checks and mix diagnostics.",
+			tools: [...studyTools, ...musicSessionTools],
 		};
 	});
 });

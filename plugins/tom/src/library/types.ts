@@ -230,3 +230,29 @@ export interface LearnerSkills {
 	readonly revision: number;
 	readonly skills: readonly Skill[];
 }
+
+export const LEARNER_UPDATE_TARGETS = ["profile", "goals"] as const;
+export type LearnerUpdateTarget = (typeof LEARNER_UPDATE_TARGETS)[number];
+
+export const LEARNER_UPDATE_STATES = ["proposed", "accepted", "dropped"] as const;
+export type LearnerUpdateState = (typeof LEARNER_UPDATE_STATES)[number];
+
+export type LearnerUpdateChange =
+	| {
+			readonly target: "profile";
+			readonly profile: Omit<LearnerProfile, "schemaVersion" | "revision" | "updatedAt" | "updatedBy">;
+	  }
+	| { readonly target: "goals"; readonly goals: readonly LearnerGoal[] };
+
+export interface LearnerUpdate {
+	readonly schemaVersion: 1;
+	readonly id: string;
+	readonly change: LearnerUpdateChange;
+	readonly expectedRevision: number;
+	readonly reason: string;
+	readonly evidenceRefs: readonly EvidenceRef[];
+	readonly agentRef: string;
+	readonly state: LearnerUpdateState;
+	readonly createdAt: string;
+	readonly decision?: { readonly by: string; readonly at: string };
+}

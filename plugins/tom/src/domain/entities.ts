@@ -999,6 +999,7 @@ export const PRACTICE_BLOCK_KINDS = [
 	"composition",
 	"motif",
 	"skill",
+	"study",
 	"free",
 ] as const;
 
@@ -1007,12 +1008,19 @@ export type PracticeBlockKind = (typeof PRACTICE_BLOCK_KINDS)[number];
 export interface PracticeLogBlock {
 	readonly kind: PracticeBlockKind;
 	readonly itemId?: string;
+	readonly revisionId?: string;
 	readonly label: string;
 	readonly durationMin: number;
 	readonly bpmAchieved?: number;
+	readonly cleanBpms?: readonly number[];
+	readonly failedBpms?: readonly number[];
+	readonly reps?: number;
 	readonly checkPassed?: boolean;
 	readonly notes?: string;
 }
+
+export const PRACTICE_SOURCES = ["measured", "human-reported"] as const;
+export type PracticeSource = (typeof PRACTICE_SOURCES)[number];
 
 export interface PracticeLogEntry {
 	readonly id: string;
@@ -1022,7 +1030,14 @@ export interface PracticeLogEntry {
 	readonly weeklyKey?: string;
 	readonly blocks: readonly PracticeLogBlock[];
 	readonly endedOnEnjoyablePiece: boolean;
+	readonly source?: PracticeSource;
 	readonly notes?: string;
+}
+
+function parseOptionalBpmList(value: unknown, field: string): number[] | undefined {
+	return value === undefined
+		? undefined
+		: expectArray(value, field, (item, itemField) => expectNumber(item, itemField, { min: 1, max: 400 }));
 }
 
 export function parsePracticeLogEntry(value: unknown, field = "practiceLogEntry"): PracticeLogEntry {
@@ -1039,6 +1054,10 @@ export function parsePracticeLogEntry(value: unknown, field = "practiceLogEntry"
 		blocks: expectArray(rec["blocks"], `${field}.blocks`, (item, itemField) => {
 			const block = expectRecord(item, itemField);
 			const itemId = expectOptionalString(block["itemId"], `${itemField}.itemId`);
+			const revisionId = expectOptionalString(block["revisionId"], `${itemField}.revisionId`);
+			const cleanBpms = parseOptionalBpmList(block["cleanBpms"], `${itemField}.cleanBpms`);
+			const failedBpms = parseOptionalBpmList(block["failedBpms"], `${itemField}.failedBpms`);
+			const reps = expectOptionalNumber(block["reps"], `${itemField}.reps`, { integer: true, min: 0 });
 
 			const bpmAchieved = expectOptionalNumber(block["bpmAchieved"], `${itemField}.bpmAchieved`, {
 				min: 1,
@@ -1051,14 +1070,21 @@ export function parsePracticeLogEntry(value: unknown, field = "practiceLogEntry"
 			return {
 				kind: expectEnum(block["kind"], PRACTICE_BLOCK_KINDS, `${itemField}.kind`),
 				...(itemId !== undefined ? { itemId } : {}),
+				...(revisionId !== undefined ? { revisionId } : {}),
 				label: expectString(block["label"], `${itemField}.label`),
 				durationMin: expectNumber(block["durationMin"], `${itemField}.durationMin`, { min: 0 }),
 				...(bpmAchieved !== undefined ? { bpmAchieved } : {}),
+				...(cleanBpms !== undefined ? { cleanBpms } : {}),
+				...(failedBpms !== undefined ? { failedBpms } : {}),
+				...(reps !== undefined ? { reps } : {}),
 				...(checkPassed !== undefined ? { checkPassed } : {}),
 				...(blockNotes !== undefined ? { notes: blockNotes } : {}),
 			};
 		}),
 		endedOnEnjoyablePiece: expectBoolean(rec["endedOnEnjoyablePiece"], `${field}.endedOnEnjoyablePiece`),
+		...(rec["source"] !== undefined
+			? { source: expectEnum(rec["source"], PRACTICE_SOURCES, `${field}.source`) }
+			: {}),
 		...(notes !== undefined ? { notes } : {}),
 	};
 }
