@@ -58,6 +58,8 @@ export const NewSourceSchema = obj({
 	accessedAt: Stamp,
 });
 
+const InstrumentFamilyWire = oneOf("guitar", "piano", "vocal", "bass", "percussion", "strings", "winds", "other");
+
 const CreatorSchema = obj({ kind: oneOf("agent", "human"), ref: Id });
 
 export const StudyRevisionSchema = obj({
@@ -94,6 +96,7 @@ export const StudyItemSchema = obj({
 });
 
 export const TopicSchema = obj({
+	continued: opt(bool()),
 	schemaVersion: lit(1),
 	id: Id,
 	title: str({ min: 1, max: 300 }),
@@ -128,6 +131,15 @@ export const LearnerUpdateSchema = obj({
 	schemaVersion: lit(1),
 	id: Id,
 	change: union([
+		obj({
+			target: lit("instrument"),
+			instrument: obj({
+				id: Id,
+				name: str({ min: 1, max: 160 }),
+				family: InstrumentFamilyWire,
+				tuning: opt(str({ max: 120 })),
+			}),
+		}),
 		obj({ target: lit("profile"), profile: ProfileFieldsSchema }),
 		obj({ target: lit("goals"), goals: arr(GoalSchema, { max: 100 }) }),
 	]),
@@ -203,7 +215,14 @@ export const AgentUpdateStudyResultSchema = obj({
 	cardPlaced: bool(),
 });
 
+export const ProposedInstrumentSchema = obj({
+	name: str({ min: 1, max: 160 }),
+	family: InstrumentFamilyWire,
+	tuning: opt(str({ max: 120 })),
+});
+
 export const AgentLearnerUpdateInputSchema = obj({
+	instrument: opt(ProposedInstrumentSchema),
 	profile: opt(ProfileFieldsSchema),
 	goals: opt(arr(GoalSchema, { max: 100 })),
 	expectedRevision: int({ min: 0 }),
@@ -266,11 +285,31 @@ export const TopicSourceSchema = obj({
 	accessedAt: Stamp,
 });
 
+export const MadeFromSchema = obj({
+	kind: oneOf("practice", "probe", "skill", "profile", "goal", "study", "song"),
+	id: Id,
+	source: oneOf("measured", "human-reported", "agent-inferred"),
+	label: str({ max: 1000 }),
+	detail: opt(str({ max: 1000 })),
+	found: bool(),
+});
+
 export const StudyRevisionContentSchema = obj({
 	files: arr(StudyFileSchema, { max: 24 }),
 	sources: arr(TopicSourceSchema, { max: 100 }),
+	madeFrom: arr(MadeFromSchema, { max: 100 }),
+	writesTo: arr(str({ max: 400 }), { max: 30 }),
 	changedFiles: arr(str(), { max: 24 }),
 	diffFromAccepted: arr(FileDiffSchema, { max: 24 }),
+});
+
+export const StudyBatchDecisionInputSchema = obj({
+	action: oneOf("accept", "drop"),
+	items: arr(StudyDecisionInputSchema, { min: 1, max: 50 }),
+});
+
+export const StudyBatchDecisionResultSchema = obj({
+	results: arr(obj({ id: Id, ok: bool(), message: opt(str({ max: 2000 })) }), { max: 50 }),
 });
 
 export const LearnerUpdateDecisionInputSchema = obj({ id: Id, action: oneOf("accept", "drop") });

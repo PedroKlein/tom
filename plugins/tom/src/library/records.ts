@@ -1,4 +1,4 @@
-import { parseSkill } from "../domain/index.ts";
+import { INSTRUMENT_FAMILIES, parseSkill } from "../domain/index.ts";
 import {
 	DomainValidationError,
 	expectArray,
@@ -31,6 +31,7 @@ import {
 	PROBE_GRADERS,
 	type ProbeEvaluation,
 	type ProbeResult,
+	type ProposedInstrument,
 	STUDY_KINDS,
 	STUDY_REVISION_STATES,
 	STUDY_STATUSES,
@@ -348,40 +349,53 @@ export function parseLearnerSkills(value: unknown, field = "skills"): LearnerSki
 	});
 }
 
+function parseProposedInstrument(value: unknown, field: string): ProposedInstrument {
+	const rec = expectRecord(value, field);
+	const id = expectString(rec["id"], `${field}.id`);
+
+	if (!/^[a-z0-9][a-z0-9-]{0,80}$/.test(id)) {
+		throw new DomainValidationError(`${field}.id`, "expected a lowercase slug like nylon-guitar");
+	}
+
+	return {
+		id,
+		name: expectString(rec["name"], `${field}.name`),
+		family: expectEnum(rec["family"], INSTRUMENT_FAMILIES, `${field}.family`),
+		...optional("tuning", expectOptionalString(rec["tuning"], `${field}.tuning`)),
+	};
+}
+
 export function parseLearnerUpdate(value: unknown, field = "learnerUpdate"): LearnerUpdate {
 	return asStudyError(() => {
 		const rec = expectRecord(value, field);
 		const changeRec = expectRecord(rec["change"], `${field}.change`);
 		const target = expectEnum(changeRec["target"], LEARNER_UPDATE_TARGETS, `${field}.change.target`);
 
-		const change: LearnerUpdateChange =
-			target === "profile"
-				? {
-						target,
-						profile: (() => {
-							const {
-								schemaVersion: _v,
-								revision: _r,
-								...fields
-							} = parseLearnerProfile(
-								{
-									...expectRecord(changeRec["profile"], `${field}.change.profile`),
-									schemaVersion: 1,
-									revision: 0,
-								},
-								`${field}.change.profile`,
-							);
+		let change: LearnerUpdateChange;
 
-							return fields;
-						})(),
-					}
-				: {
-						target,
-						goals: parseLearnerGoals(
-							{ schemaVersion: 1, revision: 0, goals: changeRec["goals"] },
-							`${field}.change`,
-						).goals,
-					};
+		if (target === "instrument") {
+			change = {
+				target,
+				instrument: parseProposedInstrument(changeRec["instrument"], `${field}.change.instrument`),
+			};
+		} else if (target === "profile") {
+			const {
+				schemaVersion: _v,
+				revision: _r,
+				...profile
+			} = parseLearnerProfile(
+				{ ...expectRecord(changeRec["profile"], `${field}.change.profile`), schemaVersion: 1, revision: 0 },
+				`${field}.change.profile`,
+			);
+
+			change = { target, profile };
+		} else {
+			change = {
+				target,
+				goals: parseLearnerGoals({ schemaVersion: 1, revision: 0, goals: changeRec["goals"] }, `${field}.change`)
+					.goals,
+			};
+		}
 
 		let decision: LearnerUpdate["decision"];
 

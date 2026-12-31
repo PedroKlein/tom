@@ -18,8 +18,11 @@ import {
 	type PracticeOpenEntryData,
 	StudyProposalEntry,
 	type StudyProposalEntryData,
+	type TopicContinuationData,
+	TopicContinuationEntry,
 } from "../../session/entries.ts";
 import { createTomTranslator, type TomTranslator } from "../i18n.ts";
+import { TOPIC_CHAT } from "../route.ts";
 import { canDecideLearnerUpdate, practiceRouteSegment, studyCardState } from "./study-card-state.ts";
 import "./music-session.css";
 import "./study-cards.css";
@@ -483,6 +486,27 @@ function LearnerChange({
 		);
 	}
 
+	if (change.target === "instrument") {
+		return (
+			<dl className="tom-sc-kv" data-tom-learner-instrument="true">
+				<div>
+					<dt>{tr.t("proposalInstrument")}</dt>
+					<dd>{change.instrument.name}</dd>
+				</div>
+				<div>
+					<dt>{tr.t("proposalInstrumentFamily")}</dt>
+					<dd>{tr.t(`proposalFamily${change.instrument.family}`)}</dd>
+				</div>
+				{change.instrument.tuning === undefined ? null : (
+					<div>
+						<dt>{tr.t("proposalInstrumentTuning")}</dt>
+						<dd>{change.instrument.tuning}</dd>
+					</div>
+				)}
+			</dl>
+		);
+	}
+
 	const { profile } = change;
 
 	const fields: [string, string | undefined][] = [
@@ -541,7 +565,13 @@ export function LearnerUpdateCard({
 			aria-busy={busy}
 		>
 			<header className="tom-s-card-head">
-				<span>{tr.t(update.change.target === "goals" ? "cardLearnerGoals" : "cardLearnerProfile")}</span>
+				<span>
+					{tr.t(
+						{ goals: "cardLearnerGoals", profile: "cardLearnerProfile", instrument: "proposalLearnerInstrument" }[
+							update.change.target
+						],
+					)}
+				</span>
 				<span className="tom-sc-status" data-state={update.state}>
 					{update.decision !== undefined ? tr.t("cardLearnerDecided", stateLabel, update.decision.at) : stateLabel}
 				</span>
@@ -633,6 +663,45 @@ export function PracticeOpenCard({
 					}}
 				>
 					{tr.t("cardPracticeOpen", targetLabel)}
+				</button>
+			</header>
+		</article>
+	);
+}
+
+export interface TopicContinuationCardProps {
+	readonly data: TopicContinuationData;
+	readonly onOpen: (topicId: string) => void;
+	readonly i18n?: TomMusicI18nConfig;
+	readonly theme?: Theme;
+}
+
+export function TopicContinuationCard({
+	data,
+	onOpen,
+	i18n = DEFAULT_I18N,
+	theme = "light",
+}: TopicContinuationCardProps): JSX.Element {
+	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
+
+	return (
+		<article
+			className="tom-session-surface tom-s-card tom-sc-card"
+			data-tom-theme={theme}
+			data-tom-topic-continuation={data.topicId}
+		>
+			<header className="tom-s-card-head">
+				<span>{tr.t("cardTopicContinued", data.title)}</span>
+				<button
+					type="button"
+					className="tom-s-btn main"
+					data-tom-topic-continuation-open="true"
+					aria-label={tr.t("cardTopicOpenNamed", data.title)}
+					onClick={() => {
+						onOpen(data.topicId);
+					}}
+				>
+					{tr.t("cardTopicOpen")}
 				</button>
 			</header>
 		</article>
@@ -737,8 +806,25 @@ export function PracticeOpenEntryCard({ entry }: EntryRendererProps<PracticeOpen
 	);
 }
 
+export function TopicContinuationEntryCard({ entry }: EntryRendererProps<TopicContinuationData>): JSX.Element {
+	const hold = useHeld(TomStudio, {}, SNAPSHOT_READ);
+	const snapshot = hold.kind === "ready" ? hold.held.data.snapshot : null;
+
+	return (
+		<TopicContinuationCard
+			data={entry.data}
+			onOpen={(topicId) => {
+				navigate(homePath(["~topic", topicId, TOPIC_CHAT], TomApp));
+			}}
+			i18n={snapshot?.config.i18n ?? DEFAULT_I18N}
+			theme={themeOf(snapshot)}
+		/>
+	);
+}
+
 export function registerStudyEntryRenderers(self: FacetSelf): void {
 	entryRenderer(self, StudyProposalEntry, StudyProposalEntryCard);
 	entryRenderer(self, LearnerUpdateEntry, LearnerUpdateEntryCard);
 	entryRenderer(self, PracticeOpenEntry, PracticeOpenEntryCard);
+	entryRenderer(self, TopicContinuationEntry, TopicContinuationEntryCard);
 }

@@ -26,6 +26,7 @@ import type {
 } from "../domain/index.ts";
 import type { StageKind } from "../stages/index.ts";
 import type { TomViewId } from "./route.ts";
+import type { DecideStudies } from "./session/ProposalList.tsx";
 import type { StudyCardActions } from "./session/StudyCards.tsx";
 
 export interface StudioActions {
@@ -136,5 +137,6 @@ export interface StudioActions {
 	readonly scanObsidian: (vaultDir: string) => Promise<ObsidianPreviewSummary>;
 	readonly importObsidian: (vaultDir: string) => Promise<ObsidianImportSummary>;
 	readonly runHealthCheck: () => Promise<ToolHealthReport>;
+	readonly decideStudies?: DecideStudies;
 	readonly study?: StudyCardActions;
 }

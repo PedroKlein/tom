@@ -22,6 +22,7 @@ import {
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { MusicSessionKind, TomStudio } from "../contract.ts";
 import { assertStudyIntent } from "../src/agent/study-guard.ts";
+import { TomChatStore } from "../src/chat/store.ts";
 import { createDefaultTomConfig, saveTomConfig } from "../src/config/index.ts";
 import { HumanAuthorshipError, type RhythmPattern } from "../src/domain/index.ts";
 import { LearnerStore, type StudyItem, StudyStore, TopicStore } from "../src/library/index.ts";
@@ -459,5 +460,59 @@ describe("Tom agent tools in a Music Session", () => {
 		assert.match(opened.text, /"cardPlaced":true/);
 		assert.deepEqual(h.errors, []);
 		assert.deepEqual(server.errors, []);
+	});
+
+	it("proposes an instrument the person accepts before practice is logged", async () => {
+		const proposed = await callTool(STUDY_TOOL_NAMES.proposeLearnerUpdate, {
+			instrument: { name: "Steel string guitar", family: "guitar", tuning: "EADGBE" },
+			expectedRevision: 0,
+			reason: "You said you also play steel string guitar",
+		});
+
+		assert.equal(proposed.isError, false, proposed.text);
+		assert.equal(await new TomLibraryStore(libraryDir).getInstrument("steel-string-guitar"), undefined);
+
+		const update = (await new LearnerStore(libraryDir).listUpdates()).find(
+			(entry) => entry.change.target === "instrument",
+		);
+
+		assert.ok(update !== undefined);
+		await studio("person", async (ref, ctx) => ref.decideLearnerUpdate({ id: update.id, action: "accept" }, ctx));
+		assert.equal((await new TomLibraryStore(libraryDir).getInstrument("steel-string-guitar"))?.tuning, "EADGBE");
+	});
+
+	it("continues a home request in the topic's own session and stops home from proposing", async () => {
+		await server.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const pi = await things.pi({}, ctx);
+
+			await (await ctx.get(TomChatStore, {})).keep(
+				{ person: person.person, slot: "home", workspace: h.workspace, place: pi },
+				ctx,
+			);
+		}, context);
+
+		const created = await callTool(STUDY_TOOL_NAMES.createTopic, {
+			title: "Choro on nylon guitar",
+			request: "Teach me choro accompaniment",
+			instrumentIds: ["nylon"],
+		});
+
+		assert.equal(created.isError, false, created.text);
+		assert.match(created.text, /"continued":true/);
+		const topic = await new TopicStore(libraryDir).getTopic("choro-on-nylon-guitar");
+		assert.ok(topic?.sessionId !== undefined && topic.sessionId !== h.workspace);
+
+		const refused = await callTool(STUDY_TOOL_NAMES.proposeStudy, {
+			topicId: "choro-on-nylon-guitar",
+			kind: "rhythm",
+			title: "Choro groove",
+			request: "Teach me choro accompaniment",
+			...rhythmProposal(80),
+			uncertainty: "One example only",
+		});
+
+		assert.equal(refused.isError, true);
+		assert.match(refused.text, /continued in its topic session/);
 	});
 });

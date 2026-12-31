@@ -1,4 +1,4 @@
-import type { Skill } from "../domain/index.ts";
+import type { InstrumentFamily, Skill } from "../domain/index.ts";
 
 export const STUDY_KINDS = [
 	"genre",
@@ -231,13 +231,21 @@ export interface LearnerSkills {
 	readonly skills: readonly Skill[];
 }
 
-export const LEARNER_UPDATE_TARGETS = ["profile", "goals"] as const;
+export const LEARNER_UPDATE_TARGETS = ["profile", "goals", "instrument"] as const;
 export type LearnerUpdateTarget = (typeof LEARNER_UPDATE_TARGETS)[number];
 
 export const LEARNER_UPDATE_STATES = ["proposed", "accepted", "dropped"] as const;
 export type LearnerUpdateState = (typeof LEARNER_UPDATE_STATES)[number];
 
+export interface ProposedInstrument {
+	readonly id: string;
+	readonly name: string;
+	readonly family: InstrumentFamily;
+	readonly tuning?: string;
+}
+
 export type LearnerUpdateChange =
+	| { readonly target: "instrument"; readonly instrument: ProposedInstrument }
 	| {
 			readonly target: "profile";
 			readonly profile: Omit<LearnerProfile, "schemaVersion" | "revision" | "updatedAt" | "updatedBy">;

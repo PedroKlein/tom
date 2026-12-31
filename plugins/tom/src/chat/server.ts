@@ -1,7 +1,18 @@
-import { type Ctx, type FacetHost, invalid, type PiRoamPrincipal, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	type Ctx,
+	type FacetHost,
+	invalid,
+	method,
+	obj,
+	opt,
+	PersonId,
+	type PiRoamPrincipal,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { admitOwner, makeThing, makeWorkspace, Things, workspaceServer } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { MusicSessionKind, TomApp, TomChat, TomPlace } from "../../contract.ts";
+import { MusicSessionKind, TomApp, TomChat, TomPlace, TopicIdSchema } from "../../contract.ts";
+import { tomPlugin } from "../../plugin.ts";
 import { StudyConflictError, TopicStore } from "../library/index.ts";
 import { serveTomChatStore, TomChatStore } from "./store.ts";
 
@@ -40,6 +51,12 @@ async function noteSession(topics: TopicStore, id: string, sessionId: string): P
 	}
 }
 
+export const TomChatOpener = tomPlugin.local("chat-opener", {
+	version: 1,
+	params: { person: PersonId },
+	members: { open: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId) },
+});
+
 export function serveTomChat(
 	host: FacetHost<PiRoamPrincipal>,
 	libraryDir: (ctx: Ctx<PiRoamPrincipal>) => Promise<string>,
@@ -50,92 +67,98 @@ export function serveTomChat(
 		making: async () => Promise.resolve({ opensWith: { kind: "app", app: TomApp } }),
 	});
 
+	host.serve(TomChatOpener, ({ person }, self) => {
+		const by = { kind: "person", person } as const;
+		const store = self.get(TomChatStore, {});
+		// One open at a time for this person: two at once would each find nothing stored and make a place or session.
+		let queue: Promise<unknown> = Promise.resolve();
+
+		const oneAtATime = async <T>(fn: () => Promise<T>): Promise<T> => {
+			const run = queue.then(fn);
+
+			queue = run.then(
+				() => undefined,
+				() => undefined,
+			);
+
+			return run;
+		};
+
+		const placeOf = async (ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId> => {
+			const kept = await store.workspaceOf({ person, slot: PLACE_SLOT }, ctx);
+
+			if (kept !== null && (await isLive(kept.workspace, ctx))) {
+				return kept.workspace;
+			}
+
+			const things = await ctx.get(Things, {});
+			const pi = await things.pi({}, ctx);
+
+			const { workspace } = await makeWorkspace(
+				things,
+				TomPlace,
+				{ workspace: pi, name: HOME_NAME, input: {}, by },
+				ctx,
+			);
+
+			await makeThing(things, MusicSessionKind, { workspace, name: HOME_NAME, input: {}, by }, ctx);
+			await store.keep({ person, slot: PLACE_SLOT, workspace, place: pi }, ctx);
+
+			return workspace;
+		};
+
+		const open = async (slot: string, name: string, ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId> => {
+			const place = await placeOf(ctx);
+			const kept = await store.workspaceOf({ person, slot }, ctx);
+
+			if (kept?.place === place && (await isLive(kept.workspace, ctx))) {
+				return kept.workspace;
+			}
+
+			const things = await ctx.get(Things, {});
+
+			const { workspace } = await makeWorkspace(
+				things,
+				SessionWorkspace,
+				{ workspace: place, name, input: {}, by },
+				ctx,
+			);
+
+			await store.keep({ person, slot, workspace, place }, ctx);
+
+			return workspace;
+		};
+
+		return {
+			open: async ({ topic }, ctx) =>
+				oneAtATime(async () => {
+					if (topic === undefined) {
+						return open(HOME_SLOT, HOME_NAME, ctx);
+					}
+
+					const topics = new TopicStore(await libraryDir(ctx));
+					const found = await topics.getTopic(topic);
+
+					if (found === undefined) {
+						throw invalid("args", `Tom has no topic "${topic}".`);
+					}
+
+					const workspace = await open(topicSlot(found.id), found.title, ctx);
+
+					await noteSession(topics, found.id, workspace);
+
+					return workspace;
+				}),
+		};
+	});
+
 	host.serve(
 		TomChat,
 		(_params, principal, _admitted, self) => {
-			const { person } = principal as Extract<PiRoamPrincipal, { kind: "person" }>;
-			const by = { kind: "person", person } as const;
-			const store = self.get(TomChatStore, {});
-			// One open at a time for this person: two at once would each find nothing stored and make a place or session.
-			let queue: Promise<unknown> = Promise.resolve();
+			const person = (principal as Extract<PiRoamPrincipal, { kind: "person" }>).person;
+			const opener = self.get(TomChatOpener, { person });
 
-			const oneAtATime = async <T>(fn: () => Promise<T>): Promise<T> => {
-				const run = queue.then(fn);
-
-				queue = run.then(
-					() => undefined,
-					() => undefined,
-				);
-
-				return run;
-			};
-
-			const placeOf = async (ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId> => {
-				const kept = await store.workspaceOf({ person, slot: PLACE_SLOT }, ctx);
-
-				if (kept !== null && (await isLive(kept.workspace, ctx))) {
-					return kept.workspace;
-				}
-
-				const things = await ctx.get(Things, {});
-				const pi = await things.pi({}, ctx);
-
-				const { workspace } = await makeWorkspace(
-					things,
-					TomPlace,
-					{ workspace: pi, name: HOME_NAME, input: {}, by },
-					ctx,
-				);
-
-				await makeThing(things, MusicSessionKind, { workspace, name: HOME_NAME, input: {}, by }, ctx);
-				await store.keep({ person, slot: PLACE_SLOT, workspace, place: pi }, ctx);
-
-				return workspace;
-			};
-
-			const open = async (slot: string, name: string, ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId> => {
-				const place = await placeOf(ctx);
-				const kept = await store.workspaceOf({ person, slot }, ctx);
-
-				if (kept?.place === place && (await isLive(kept.workspace, ctx))) {
-					return kept.workspace;
-				}
-
-				const things = await ctx.get(Things, {});
-
-				const { workspace } = await makeWorkspace(
-					things,
-					SessionWorkspace,
-					{ workspace: place, name, input: {}, by },
-					ctx,
-				);
-
-				await store.keep({ person, slot, workspace, place }, ctx);
-
-				return workspace;
-			};
-
-			return {
-				open: async ({ topic }, ctx) =>
-					oneAtATime(async () => {
-						if (topic === undefined) {
-							return open(HOME_SLOT, HOME_NAME, ctx);
-						}
-
-						const topics = new TopicStore(await libraryDir(ctx));
-						const found = await topics.getTopic(topic);
-
-						if (found === undefined) {
-							throw invalid("args", `Tom has no topic "${topic}".`);
-						}
-
-						const workspace = await open(topicSlot(found.id), found.title, ctx);
-
-						await noteSession(topics, found.id, workspace);
-
-						return workspace;
-					}),
-			};
+			return { open: async (input, ctx) => opener.open(input, ctx) };
 		},
 		{ admit: admitOwner },
 	);

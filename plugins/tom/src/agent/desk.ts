@@ -7,6 +7,7 @@ import {
 	type LearnerProfileFields,
 	LearnerStore,
 	type LearnerUpdate,
+	type LearnerUpdateChange,
 	type RenderBlock,
 	type StudyFile,
 	type StudyItem,
@@ -61,6 +62,7 @@ export interface UpdateInput {
 }
 
 export interface LearnerUpdateInput {
+	readonly instrument?: { readonly name: string; readonly family: Instrument["family"]; readonly tuning?: string };
 	readonly profile?: LearnerProfileFields;
 	readonly goals?: readonly LearnerGoal[];
 	readonly expectedRevision: number;
@@ -506,24 +508,33 @@ export async function updateStudy(
 export async function proposeLearnerUpdate(scope: DeskScope, input: LearnerUpdateInput): Promise<LearnerUpdate> {
 	const s = stores(scope);
 
-	if ((input.profile === undefined) === (input.goals === undefined)) {
-		invalid(
-			"give either profile or goals: call tom_propose_learner_update once for the profile and once more for the goals",
-		);
+	if ([input.profile, input.goals, input.instrument].filter((part) => part !== undefined).length !== 1) {
+		invalid("give one of instrument, profile or goals: call tom_propose_learner_update once for each change");
 	}
 
 	await guard(s.library, [
 		{ field: "reason", text: input.reason },
 		...(input.goals ?? []).map((goal) => ({ field: `goal ${goal.id}`, text: goal.text })),
+		{ field: "instrument", text: input.instrument?.name },
 	]);
 
 	await assertEvidence(s, input.evidenceRefs ?? []);
 
+	let change: LearnerUpdateChange;
+
+	if (input.instrument !== undefined) {
+		change = {
+			target: "instrument",
+			instrument: { ...input.instrument, id: sanitizeSlug(input.instrument.name).slice(0, 80) },
+		};
+	} else if (input.profile !== undefined) {
+		change = { target: "profile", profile: input.profile };
+	} else {
+		change = { target: "goals", goals: input.goals ?? [] };
+	}
+
 	return s.learner.proposeUpdate({
-		change:
-			input.profile !== undefined
-				? { target: "profile", profile: input.profile }
-				: { target: "goals", goals: input.goals ?? [] },
+		change,
 		expectedRevision: input.expectedRevision,
 		reason: input.reason,
 		evidenceRefs: input.evidenceRefs ?? [],
