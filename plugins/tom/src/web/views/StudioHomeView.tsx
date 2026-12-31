@@ -131,13 +131,13 @@ export function StudioHomeView({ snapshot, actions, translator }: StudioHomeView
 							</div>
 						</div>
 					) : (
-						<div className="tom-hero lead">
+						<div className="tom-hero lead" data-tom-home-empty="true">
 							<div>
 								<h2 className="tom-display" style={{ fontSize: "17px", margin: 0 }}>
-									{t("weeklyKeyLabel", translator.keyLabel(snapshot.weeklyKey))}
+									{t("homeEmptyTitle")}
 								</h2>
 								<p className="tom-muted" style={{ margin: "4px 0 0" }}>
-									{t("noSongsYet")}
+									{t("homeEmptySubtitle")}
 								</p>
 							</div>
 							<div className="tom-tools">
@@ -148,8 +148,19 @@ export function StudioHomeView({ snapshot, actions, translator }: StudioHomeView
 										actions.navigate("repertoire");
 									}}
 								>
-									{t("addSong")}
+									{t("homeAddFirstSong")}
 								</button>
+								{snapshot.config.modules.compositions ? (
+									<button
+										type="button"
+										className="tom-btn small"
+										onClick={() => {
+											actions.navigate("compositions");
+										}}
+									>
+										{t("homeStartComposition")}
+									</button>
+								) : null}
 								<button
 									type="button"
 									className="tom-btn small"
@@ -157,7 +168,7 @@ export function StudioHomeView({ snapshot, actions, translator }: StudioHomeView
 										actions.navigate("onboarding");
 									}}
 								>
-									{t("onboarding")}
+									{t("homeRunOnboarding")}
 								</button>
 							</div>
 						</div>

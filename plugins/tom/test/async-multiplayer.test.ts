@@ -24,6 +24,7 @@ import {
 import { createDefaultTomConfig, saveTomConfig } from "../src/config/index.ts";
 import { HumanAuthorshipError } from "../src/domain/index.ts";
 import { createStarterSkills } from "../src/learnharness/index.ts";
+import { TomLibraryStore } from "../src/store/index.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PREV_LIBRARY_DIR = process.env["TOM_LIBRARY_DIR"];
@@ -278,6 +279,12 @@ describe("tom.app ~collab (AsyncCollabView) and ~drills (DrillsEarLabView) in Ch
 
 		const config = createDefaultTomConfig({
 			storage: { libraryDir },
+			modules: {
+				drills: true,
+				earTraining: true,
+				motifs: true,
+				skills: true,
+			},
 			i18n: {
 				locale: "en",
 				noteConvention: "letter",
@@ -288,6 +295,17 @@ describe("tom.app ~collab (AsyncCollabView) and ~drills (DrillsEarLabView) in Ch
 		});
 
 		await saveTomConfig(config);
+
+		const store = new TomLibraryStore(libraryDir);
+		const collabStore = new CollabStore(libraryDir);
+
+		for (const skill of createStarterSkills()) {
+			await store.saveSkill(skill);
+		}
+
+		for (const thread of createDefaultCollabThreads()) {
+			await collabStore.saveThread(thread);
+		}
 
 		process.env["TOM_LIBRARY_DIR"] = libraryDir;
 		page = await openPage({ plugins: [ROOT], as: owner, viewport: DESKTOP }, context);
@@ -359,6 +377,12 @@ describe("tom.app ~collab (AsyncCollabView) and ~drills (DrillsEarLabView) in Ch
 		);
 
 		await page.browser.wait(`document.querySelector('[data-tom-verify-skill-btn="true"]') !== null`);
+
+		await page.browser.type(
+			'[data-tom-verify-summary-input="true"]',
+			"Take 03 bars 1–12 clean at 84 BPM with relaxed thumb pulse.",
+		);
+
 		await page.browser.click('[data-tom-verify-skill-btn="true"]');
 
 		await page.browser.wait(

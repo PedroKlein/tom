@@ -11,6 +11,7 @@ import {
 	CreateCompositionInputSchema,
 	CreateReferenceInputSchema,
 	CreateSongInputSchema,
+	GenreSchema,
 	InstrumentFamilySchema,
 	LinkMixStudyInputSchema,
 	MixReportSchema,
@@ -43,7 +44,6 @@ import {
 	CollabStore,
 	type CollabThread,
 	CollabValidationError,
-	createDefaultCollabThreads,
 	proposeTabEditInThread,
 	resolveTabEditInThread,
 	shareBandBundleInThread,
@@ -72,7 +72,6 @@ import {
 	applyProbeSubmission,
 	applySkillTransition,
 	buildWeeklyRoutineSummary,
-	createStarterGenres,
 	createStarterSkills,
 	recomputeSkillStatuses,
 	recordPracticeSession,
@@ -117,10 +116,7 @@ function emptyHealthReport(): ToolHealthReport {
 }
 
 function createInitialSnapshot(libraryDir: string): StudioSnapshot {
-	const starterSkills = createStarterSkills();
-	const starterGenres = createStarterGenres();
-	const starterCollabThreads = createDefaultCollabThreads();
-	const weeklyPlan = buildWeeklyRoutineSummary({ songs: [], skills: starterSkills });
+	const weeklyPlan = buildWeeklyRoutineSummary({ songs: [], skills: [] });
 
 	return {
 		config: createDefaultTomConfig({ storage: { libraryDir } }),
@@ -131,11 +127,11 @@ function createInitialSnapshot(libraryDir: string): StudioSnapshot {
 		songs: [],
 		compositions: [],
 		references: [],
-		skills: structuredClone(starterSkills) as StudioSnapshot["skills"],
-		genres: structuredClone(starterGenres) as StudioSnapshot["genres"],
+		skills: [],
+		genres: [],
 		practiceLogs: [],
 		mixReports: [],
-		collabThreads: structuredClone(starterCollabThreads) as StudioSnapshot["collabThreads"],
+		collabThreads: [],
 		toolHealth: emptyHealthReport(),
 	};
 }
@@ -208,9 +204,9 @@ async function loadStudioSnapshot(
 		collabStore.listThreads(),
 	]);
 
-	const skills = recomputeSkillStatuses(storedSkills.length > 0 ? storedSkills : createStarterSkills());
-	const genres = storedGenres.length > 0 ? storedGenres : createStarterGenres();
-	const collabThreads = storedCollabThreads.length > 0 ? storedCollabThreads : createDefaultCollabThreads();
+	const skills = recomputeSkillStatuses(storedSkills);
+	const genres = storedGenres;
+	const collabThreads = storedCollabThreads;
 	const weeklyPlan = buildWeeklyRoutineSummary({ songs, skills });
 
 	return toMutableSnapshot({
@@ -254,6 +250,7 @@ const StudioLocal = tomPlugin.local("studio-local", {
 		),
 		createSong: method(CreateSongInputSchema, StudioSnapshotSchema),
 		createReference: method(CreateReferenceInputSchema, StudioSnapshotSchema),
+		saveGenre: method(GenreSchema, StudioSnapshotSchema),
 		createComposition: method(CreateCompositionInputSchema, StudioSnapshotSchema),
 		saveCompositionVersion: method(SaveCompositionVersionInputSchema, StudioSnapshotSchema),
 		addCompositionTake: method(AddCompositionTakeInputSchema, StudioSnapshotSchema),
@@ -335,9 +332,7 @@ export default defineFacet((host) => {
 				return stored;
 			}
 
-			const fallback =
-				snapshot.value.collabThreads.find((t) => t.itemId === itemId) ??
-				createDefaultCollabThreads().find((t) => t.itemId === itemId);
+			const fallback = snapshot.value.collabThreads.find((t) => t.itemId === itemId);
 
 			if (fallback === undefined) {
 				throw invalid("args", `Collab thread "${itemId}" not found.`);
@@ -448,6 +443,12 @@ export default defineFacet((host) => {
 				};
 
 				await store.saveReference(reference);
+
+				return reload();
+			},
+			saveGenre: async (genre) => {
+				const store = getStore();
+				await store.saveGenre(genre);
 
 				return reload();
 			},
@@ -692,12 +693,11 @@ export default defineFacet((host) => {
 			updateSkillStatus: async (input) => {
 				const store = getStore();
 				const existing = await store.listSkills();
-				const base = existing.length > 0 ? existing : createStarterSkills();
 
 				let nextSkills: readonly Skill[];
 
 				try {
-					nextSkills = applySkillTransition(base, input);
+					nextSkills = applySkillTransition(existing, input);
 				} catch (error) {
 					if (error instanceof SkillTransitionError) {
 						throw invalid("args", error.message);
@@ -809,10 +809,9 @@ export default defineFacet((host) => {
 					const collabStore = getCollabStore();
 					const thread = await loadOrInitCollabThread(input.itemId);
 					const existingSkills = await store.listSkills();
-					const baseSkills = existingSkills.length > 0 ? existingSkills : createStarterSkills();
 
 					try {
-						const result = verifySkillAsTeacherInThread(thread, baseSkills, input);
+						const result = verifySkillAsTeacherInThread(thread, existingSkills, input);
 
 						for (const skill of result.skills) {
 							await store.saveSkill(skill);
@@ -912,6 +911,7 @@ export default defineFacet((host) => {
 					local.saveInstrument({ id: id ?? "", name, family, tuning: tuning ?? "" }, ctx),
 				createSong: async (input, ctx) => local.createSong(input, ctx),
 				createReference: async (input, ctx) => local.createReference(input, ctx),
+				saveGenre: async (input, ctx) => local.saveGenre(input, ctx),
 				createComposition: async (input, ctx) => local.createComposition(input, ctx),
 				saveCompositionVersion: async (input, ctx) => local.saveCompositionVersion(input, ctx),
 				addCompositionTake: async (input, ctx) => local.addCompositionTake(input, ctx),

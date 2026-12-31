@@ -904,6 +904,7 @@ export const TomStudio = tomPlugin.remote("studio", {
 		),
 		createSong: method(CreateSongInputSchema, StudioSnapshotSchema),
 		createReference: method(CreateReferenceInputSchema, StudioSnapshotSchema),
+		saveGenre: method(GenreSchema, StudioSnapshotSchema),
 		createComposition: method(CreateCompositionInputSchema, StudioSnapshotSchema),
 		saveCompositionVersion: method(SaveCompositionVersionInputSchema, StudioSnapshotSchema),
 		addCompositionTake: method(AddCompositionTakeInputSchema, StudioSnapshotSchema),

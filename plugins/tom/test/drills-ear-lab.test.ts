@@ -354,6 +354,11 @@ import { Translations, defineFacet } from "@earendil-works/pi-roam/v1";
 import { MenuBookIcon, appView } from "@earendil-works/pi-roam/v1/web";
 import { testPlugin } from "./plugin.ts";
 import "./src/web/theme/tokens.css";
+import {
+	createDefaultByEarSnippets,
+	createDefaultTechniqueDrill,
+	createDefaultVocabularyMotifs,
+} from "./src/drills/index.ts";
 import { DrillsEarLabView } from "./src/web/views/DrillsEarLabView.tsx";
 
 const DrillsTestApp = testPlugin.app("app");
@@ -374,7 +379,11 @@ function DrillsHarness(): JSX.Element {
 					Theme: {theme}
 				</button>
 			</div>
-			<DrillsEarLabView />
+			<DrillsEarLabView
+				initialDrill={createDefaultTechniqueDrill()}
+				initialMotifs={createDefaultVocabularyMotifs()}
+				initialSnippets={createDefaultByEarSnippets()}
+			/>
 		</div>
 	);
 }

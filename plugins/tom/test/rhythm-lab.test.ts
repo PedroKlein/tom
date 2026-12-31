@@ -510,8 +510,15 @@ export default defineFacet((_host, self) => {
 			assert.deepEqual(page.server.errors, []);
 		});
 
-		it("evaluates timed keyboard Space taps into live ms rush/drag feedback and updates the 12-take SVG curve", async () => {
+		it("starts with an empty timing curve, evaluates timed keyboard Space taps into live ms feedback, and plots takes", async () => {
 			await page.browser.wait(`document.querySelector('[data-tom-offset-curve="true"]') !== null`);
+			await page.browser.wait(`document.querySelector('[data-tom-curve-empty="true"]') !== null`);
+
+			const initialCurvePoints = await page.browser.evaluate<number>(
+				`document.querySelectorAll('[data-tom-offset-curve="true"] [data-tom-curve-point]').length`,
+			);
+
+			assert.equal(initialCurvePoints, 0);
 
 			// At 92 BPM (Bossa Nova batida), 16th step = 60000 / 92 / 4 = 163.043478ms
 			// Active targets include step 0 (0ms), step 2 (326.087ms), step 5 (815.217ms), step 6 (978.261ms)
@@ -542,17 +549,31 @@ export default defineFacet((_host, self) => {
 
 			assert.equal(rowCount, 3);
 
-			// Verify 12-take SVG curve polyline & latest point updated
-			const lastPointMsBeforeSave = await page.browser.evaluate<string>(
-				`document.querySelector('[data-tom-curve-point="12"]')?.getAttribute("data-tom-curve-ms") ?? ""`,
+			// Verify live SVG curve point 1 updated
+			const firstPointMsBeforeSave = await page.browser.evaluate<string>(
+				`document.querySelector('[data-tom-curve-point="1"]')?.getAttribute("data-tom-curve-ms") ?? ""`,
 			);
 
 			assert.ok(
-				Number(lastPointMsBeforeSave) > 10,
-				`expected live curve point > 10ms, got ${lastPointMsBeforeSave}`,
+				Number(firstPointMsBeforeSave) > 10,
+				`expected live curve point > 10ms, got ${firstPointMsBeforeSave}`,
 			);
 
-			// Commit take via Save take button -> curve retains 12 points with committed mean
+			// Commit take 1 via Save take button
+			await page.browser.click('[data-tom-finish-take="true"]');
+			await page.browser.wait(`document.querySelector('[data-tom-hit-count="true"]')?.textContent === "0"`);
+
+			// Record and commit take 2 so polyline connects 2 real takes
+			await page.browser.evaluate(`(() => {
+			const dispatchSpace = (ts) => {
+				globalThis.__TOM_TEST_NOW_MS = ts;
+				globalThis.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " ", bubbles: true }));
+			};
+			dispatchSpace(5000);
+			dispatchSpace(5334.1);
+		})()`);
+
+			await page.browser.wait(`document.querySelector('[data-tom-hit-count="true"]')?.textContent === "2"`);
 			await page.browser.click('[data-tom-finish-take="true"]');
 			await page.browser.wait(`document.querySelector('[data-tom-hit-count="true"]')?.textContent === "0"`);
 
@@ -560,7 +581,7 @@ export default defineFacet((_host, self) => {
 				`document.querySelectorAll('[data-tom-offset-curve="true"] [data-tom-curve-point]').length`,
 			);
 
-			assert.equal(curvePointCount, 12);
+			assert.equal(curvePointCount, 2);
 
 			const polylineExists = await page.browser.evaluate<boolean>(
 				`document.querySelector('[data-tom-curve-line="true"]') !== null`,

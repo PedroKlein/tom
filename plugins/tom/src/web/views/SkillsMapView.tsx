@@ -225,6 +225,39 @@ export function SkillsMapView({ snapshot, actions, translator }: SkillsMapViewPr
 	const linkedSongs = snapshot.songs.slice(0, 3);
 	const linkedComposition = snapshot.compositions[0];
 
+	if (allSkills.length === 0) {
+		return (
+			<div className="tom-box" data-tom-view="skills" data-tom-skills-empty="true">
+				<div className="tom-box-head">
+					<span>{t("skillsMapTitle")}</span>
+				</div>
+				<div
+					className="tom-box-body"
+					style={{ display: "flex", flexDirection: "column", gap: "12px", padding: "28px 24px" }}
+				>
+					<h2 className="tom-display" style={{ fontSize: "19px", margin: 0 }}>
+						{t("skillsEmptyTitle")}
+					</h2>
+					<p className="tom-muted" style={{ margin: 0, maxWidth: "520px", lineHeight: 1.55 }}>
+						{t("skillsEmptySubtitle")}
+					</p>
+					<div className="tom-tools">
+						<button
+							type="button"
+							className="tom-btn main small"
+							data-tom-skills-run-probe="true"
+							onClick={() => {
+								actions.navigate("probe");
+							}}
+						>
+							{t("skillsRunLevelProbe")}
+						</button>
+					</div>
+				</div>
+			</div>
+		);
+	}
+
 	return (
 		<div className="tom-sm-layout" data-tom-view="skills">
 			<aside className="tom-sm-side" data-name="Skills domain filter">
