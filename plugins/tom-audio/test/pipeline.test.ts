@@ -128,7 +128,26 @@ describe("tom-audio local cacheDir media pipeline", () => {
 					return { exitCode: 0, stdout: SAMPLE_FFPROBE_JSON, stderr: "" };
 				}
 
-				if (spec.command === "uvx" && spec.args[0] === "allin1") {
+				if (spec.command === "uvx" && spec.args.includes("allin1")) {
+					assert.deepEqual(spec.args.slice(0, spec.args.indexOf("--out-dir")), [
+						"--from",
+						"allin1",
+						"--python",
+						"3.11",
+						"--with",
+						"git+https://github.com/CPJKU/madmom",
+						"--with",
+						"natten==0.17.4",
+						"--with",
+						"torch==2.7.1",
+						"--with",
+						"setuptools",
+						"--no-build-isolation-package",
+						"natten",
+						"allin1",
+					]);
+
+					assert.deepEqual(spec.env, { CXXFLAGS: "-Wno-invalid-specialization" });
 					const outDirIdx = spec.args.indexOf("--out-dir");
 					const outDir = spec.args[outDirIdx + 1];
 					assert.ok(outDir !== undefined);

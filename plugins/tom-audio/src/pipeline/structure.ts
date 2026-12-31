@@ -1,5 +1,6 @@
 import path from "node:path";
 import { fileExists, readJsonIfExists, resolveInsideDir, writeJsonAtomic } from "../fs-utils.ts";
+import { ALLIN1_BUILD_ENV, ALLIN1_UV_ARGS } from "../health/registry.ts";
 import { type CommandSpec, execCommandRunner } from "../runner.ts";
 import { ensureMediaCacheDirs, getMediaCacheLayout, readManifest, updateManifest } from "./cache.ts";
 import type {
@@ -161,7 +162,8 @@ function buildAllin1Command(audioPath: string, outDir: string, useUvx: boolean):
 	if (useUvx) {
 		return {
 			command: "uvx",
-			args: ["allin1", ...args],
+			args: ["--from", "allin1", ...ALLIN1_UV_ARGS, "allin1", ...args],
+			env: ALLIN1_BUILD_ENV,
 			timeoutMs: 600_000,
 		};
 	}
