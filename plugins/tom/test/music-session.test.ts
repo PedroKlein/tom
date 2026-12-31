@@ -8,8 +8,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, owner } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, type SessionId, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	type OpenedPage,
+	openPage,
+	owner,
+	Place,
+	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
+	targetPath,
+	testHarness,
+	testServer,
+} from "@earendil-works/pi-roam/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { MusicSessionKind } from "../contract.ts";
 import { HumanAuthorshipError, type MixReport } from "../src/domain/index.ts";
 import { renderScoreSvg } from "../src/notation/index.ts";
 import {
@@ -242,6 +258,355 @@ describe("Phase 4 unit tests: Music Session payloads, grading, provenance & guar
 			LEARNHARNESS_CHECK_TOOL_NAME,
 			MIX_DIAGNOSTIC_TOOL_NAME,
 		]);
+	});
+});
+
+describe("MusicSessionKind worker gating (thingHarness)", () => {
+	it("offers tom_* worker tools only when MusicSessionKind is held in the session or above it", async () => {
+		const server = await testServer({ plugins: [TOM_ROOT, TEST_MODEL_PROVIDER], bases: "installed" }, context);
+
+		try {
+			const me = await owner(server, context);
+			const h = await testHarness(server, { plugins: [TOM_ROOT], settings: "agent thing" }, context);
+
+			try {
+				const chordCall = fauxToolCall(CHORD_CARD_TOOL_NAME, {
+					id: "card-gate-test",
+					title: "Wave Intro",
+					chords: [{ symbol: "Dmaj7" }, { symbol: "Bbdim7" }],
+				});
+
+				// 1. Without MusicSessionKind: tom_* tool is not offered, so calling it fails.
+				h.respond([
+					fauxAssistantMessage([chordCall], { stopReason: "toolUse" }),
+					fauxAssistantMessage([fauxText("No music tools here.")]),
+				]);
+
+				await h.ask("Show chords in a normal session.", context);
+				const withoutThing = h.results();
+				assert.equal(withoutThing.length, 1);
+				assert.equal(withoutThing[0]?.isError, true);
+
+				// 2. Add MusicSessionKind to the session: tom_* tools become available and execute cleanly.
+				const by = { kind: "person", person: me.person } as const;
+
+				const thingId = await server.host.root(async (ctx) => {
+					const things = await ctx.get(Things, {});
+
+					return (
+						await makeThing(
+							things,
+							MusicSessionKind,
+							{
+								workspace: h.workspace,
+								name: "Wave Practice",
+								input: { songTitle: "Wave", songKey: "D", bpm: 116, stageTarget: "guitar" },
+								by,
+							},
+							ctx,
+						)
+					).thing;
+				}, context);
+
+				await h.held(thingId, () => true, context);
+
+				// Verify persisted MusicSessionKind context state and update method.
+				await server.host.root(async (ctx) => {
+					const ref = await ctx.get(MusicSessionKind.contract, { workspace: h.workspace, thing: thingId });
+
+					try {
+						const editable = withTicks(ref, "edit");
+						assert.ok(editable !== undefined);
+						assert.equal(editable.context.value.songTitle, "Wave");
+						assert.equal(editable.context.value.bpm, 116);
+						await editable.update({ bpm: 120, songKey: "F" }, ctx);
+						assert.equal(editable.context.value.bpm, 120);
+						assert.equal(editable.context.value.songKey, "F");
+						assert.equal(editable.context.value.songTitle, "Wave");
+					} finally {
+						ref.release();
+					}
+				}, context);
+
+				h.respond([
+					fauxAssistantMessage([chordCall], { stopReason: "toolUse" }),
+					fauxAssistantMessage([fauxText("Chord card shown.")]),
+				]);
+
+				await h.ask("Show chords in a music session.", context);
+				const withThing = h.results();
+				assert.equal(withThing.length, 2);
+				const latest = withThing.at(-1);
+				assert.ok(latest !== undefined);
+				assert.equal(latest.isError, false);
+				assert.ok(latest.text.includes("Wave Intro"));
+				assert.deepEqual(h.errors, []);
+			} finally {
+				await h.close(context);
+			}
+
+			assert.deepEqual(server.errors, []);
+		} finally {
+			await server.close(context);
+		}
+	});
+});
+
+describe("Real Pi Roam session chrome gating (openPage)", { skip: BROWSER_SKIP }, () => {
+	let page: OpenedPage;
+	let headerHarnessDir = "";
+	let normalSessionId: SessionId;
+	let directMusicSessionId: SessionId;
+	let inheritedMusicSessionId: SessionId;
+	let normalSessionPath = "";
+	let directMusicSessionPath = "";
+	let inheritedMusicSessionPath = "";
+
+	before(async () => {
+		headerHarnessDir = await realpath(await mkdtemp(join(tmpdir(), "tom-header-gate-harness-")));
+
+		await writeFile(
+			join(headerHarnessDir, "package.json"),
+			JSON.stringify({ name: "tom-header-gate-harness", version: "0.1.0", private: true, type: "module" }, null, 2),
+			"utf8",
+		);
+
+		await writeFile(join(headerHarnessDir, "README.md"), "# Header Gate Harness\n", "utf8");
+
+		await writeFile(
+			join(headerHarnessDir, "plugin.json"),
+			JSON.stringify(
+				{
+					name: "pedroklein.tom-header-gate-test",
+					title: "Tom Header Gate Test",
+					description: "Mounts registered SessionParts header items for real sessions.",
+					version: "0.1.0",
+				},
+				null,
+				2,
+			),
+			"utf8",
+		);
+
+		await writeFile(
+			join(headerHarnessDir, "web.tsx"),
+			`import { defineFacet, plugin, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { appView, MenuBookIcon, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
+import type { JSX } from "react";
+
+const testPlugin = plugin("pedroklein.tom-header-gate-test");
+const HeaderProbeApp = testPlugin.app("header-probe");
+const testMessages = testPlugin.messages({ en: { app: "Header Probe" } });
+
+function HeaderProbeView(): JSX.Element {
+	const parts = useRegistry(SessionParts);
+	const params = new URLSearchParams(window.location.search);
+	const session = params.get("session") as SessionId | null;
+	const headerParts = (parts ?? []).filter((part) => part.slot === "header");
+
+	return (
+		<div data-header-probe-ready="true" style={{ padding: "16px" }}>
+			{session === null
+				? null
+				: headerParts.map(({ part, component: Item }) => (
+						<div key={part} data-probed-header-part={part}>
+							<Item session={session} conversation={"main" as ConversationKey} />
+						</div>
+					))}
+		</div>
+	);
+}
+
+export default defineFacet((_host, self) => {
+	appView(self, {
+		id: HeaderProbeApp,
+		title: testMessages.message("app"),
+		icon: MenuBookIcon,
+		component: HeaderProbeView,
+	});
+
+	self.contribute(Translations, testMessages.translations);
+});
+`,
+			"utf8",
+		);
+
+		page = await openPage(
+			{
+				plugins: [TOM_ROOT, TEST_PLACES, headerHarnessDir],
+				as: owner,
+				viewport: DESKTOP,
+			},
+			context,
+		);
+
+		const by = { kind: "person", person: page.as.person } as const;
+
+		await page.server.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const pi = await things.pi({}, ctx);
+
+			const codingPlace = (
+				await makeWorkspace(things, Place, { workspace: pi, name: "Coding Place", input: {}, by }, ctx)
+			).workspace;
+
+			const normalSession: WorkspaceId = (
+				await makeWorkspace(
+					things,
+					SessionWorkspace,
+					{ workspace: codingPlace, name: "Normal Coding Session", input: { shared: true }, by },
+					ctx,
+				)
+			).workspace;
+
+			normalSessionId = normalSession as string as SessionId;
+
+			normalSessionPath = targetPath([pi, codingPlace, normalSession], {
+				kind: "workspace",
+				workspace: normalSession,
+			});
+
+			const directMusicSession: WorkspaceId = (
+				await makeWorkspace(
+					things,
+					SessionWorkspace,
+					{ workspace: codingPlace, name: "Direct Music Session", input: { shared: true }, by },
+					ctx,
+				)
+			).workspace;
+
+			directMusicSessionId = directMusicSession as string as SessionId;
+
+			directMusicSessionPath = targetPath([pi, codingPlace, directMusicSession], {
+				kind: "workspace",
+				workspace: directMusicSession,
+			});
+
+			await makeThing(
+				things,
+				MusicSessionKind,
+				{
+					workspace: directMusicSession,
+					name: "Wave Practice",
+					input: { songTitle: "Wave", songKey: "D", bpm: 116, stageTarget: "guitar" },
+					by,
+				},
+				ctx,
+			);
+
+			const musicPlace = (
+				await makeWorkspace(things, Place, { workspace: pi, name: "Music Studio Place", input: {}, by }, ctx)
+			).workspace;
+
+			await makeThing(
+				things,
+				MusicSessionKind,
+				{
+					workspace: musicPlace,
+					name: "Music Place Marker",
+					input: { songTitle: "Garota de Ipanema", songKey: "F", bpm: 124, stageTarget: "piano" },
+					by,
+				},
+				ctx,
+			);
+
+			const inheritedMusicSession: WorkspaceId = (
+				await makeWorkspace(
+					things,
+					SessionWorkspace,
+					{ workspace: musicPlace, name: "Child Music Session", input: { shared: true }, by },
+					ctx,
+				)
+			).workspace;
+
+			inheritedMusicSessionId = inheritedMusicSession as string as SessionId;
+
+			inheritedMusicSessionPath = targetPath([pi, musicPlace, inheritedMusicSession], {
+				kind: "workspace",
+				workspace: inheritedMusicSession,
+			});
+		}, context);
+	});
+
+	after(async () => {
+		await page.close(context);
+
+		if (headerHarnessDir.length > 0) {
+			await rm(headerHarnessDir, { recursive: true, force: true });
+		}
+	});
+
+	it("renders zero Tom session chrome in a normal session without MusicSessionKind", async () => {
+		await page.open(normalSessionPath);
+		await page.browser.wait(`document.querySelector('[contenteditable="true"]') !== null`);
+
+		const composerCounts = await page.browser.evaluate<{ header: number; record: number; chips: number }>(
+			`({
+				header: document.querySelectorAll('[data-tom-session-header="true"]').length,
+				record: document.querySelectorAll('[data-tom-record-riff="true"]').length,
+				chips: document.querySelectorAll('[data-tom-quick-chips="true"]').length,
+			})`,
+		);
+
+		assert.deepEqual(composerCounts, { header: 0, record: 0, chips: 0 });
+
+		// Also check SessionMusicTransportHeader directly via registered SessionParts header slot.
+		await page.open(`/?app=pedroklein.tom-header-gate-test.header-probe&session=${normalSessionId}`);
+		await page.browser.wait(`document.querySelector('[data-header-probe-ready="true"]') !== null`);
+
+		const headerCount = await page.browser.evaluate<number>(
+			`document.querySelectorAll('[data-tom-session-header="true"]').length`,
+		);
+
+		assert.equal(headerCount, 0);
+		assert.deepEqual(page.browser.errors, []);
+		assert.deepEqual(page.server.errors, []);
+	});
+
+	it("renders Tom transport header, record riff button, and quick-chips when MusicSessionKind is on the session", async () => {
+		await page.open(directMusicSessionPath);
+		await page.browser.wait(`document.querySelector('[data-tom-record-riff="true"]') !== null`);
+		await page.browser.wait(`document.querySelector('[data-tom-quick-chips="true"]') !== null`);
+
+		await page.open(`/?app=pedroklein.tom-header-gate-test.header-probe&session=${directMusicSessionId}`);
+		await page.browser.wait(`document.querySelector('[data-tom-session-header="true"]') !== null`);
+
+		const headerSong = await page.browser.evaluate<string>(
+			`document.querySelector('[data-tom-header-song="true"]')?.textContent ?? ""`,
+		);
+
+		const headerBpm = await page.browser.evaluate<string>(
+			`document.querySelector('[data-tom-metro-bpm="true"]')?.textContent ?? ""`,
+		);
+
+		assert.equal(headerSong, "Wave");
+		assert.equal(headerBpm, "116 BPM");
+		assert.deepEqual(page.browser.errors, []);
+		assert.deepEqual(page.server.errors, []);
+	});
+
+	it("inherits MusicSessionKind from a parent Music workspace in child sessions", async () => {
+		await page.open(inheritedMusicSessionPath);
+		await page.browser.wait(`document.querySelector('[data-tom-record-riff="true"]') !== null`);
+		await page.browser.wait(`document.querySelector('[data-tom-quick-chips="true"]') !== null`);
+
+		await page.open(`/?app=pedroklein.tom-header-gate-test.header-probe&session=${inheritedMusicSessionId}`);
+		await page.browser.wait(`document.querySelector('[data-tom-session-header="true"]') !== null`);
+
+		const headerSong = await page.browser.evaluate<string>(
+			`document.querySelector('[data-tom-header-song="true"]')?.textContent ?? ""`,
+		);
+
+		const headerBpm = await page.browser.evaluate<string>(
+			`document.querySelector('[data-tom-metro-bpm="true"]')?.textContent ?? ""`,
+		);
+
+		assert.equal(headerSong, "Garota de Ipanema");
+		assert.equal(headerBpm, "124 BPM");
+		assert.deepEqual(page.browser.errors, []);
+		assert.deepEqual(page.server.errors, []);
 	});
 });
 

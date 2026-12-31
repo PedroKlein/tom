@@ -1,24 +1,68 @@
 import {
 	arr,
 	bool,
+	editor,
+	type IdOf,
 	int,
 	lit,
 	map,
 	method,
+	nul,
 	num,
 	obj,
 	oneOf,
 	opt,
 	PersonId,
+	participant,
 	Server,
 	type Static,
 	str,
 	union,
+	viewer,
 	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
+import { messages } from "./messages.ts";
 import { tomPlugin } from "./plugin.ts";
 
 export const TomApp = tomPlugin.app("app");
+
+export const StageTargetSchema = oneOf("guitar", "piano", "vocal");
+
+export const MusicSessionContextSchema = obj({
+	songId: opt(str({ max: 120 })),
+	songTitle: opt(str({ max: 200 })),
+	songKey: opt(str({ max: 32 })),
+	bpm: opt(num({ min: 20, max: 320 })),
+	stageTarget: opt(StageTargetSchema),
+});
+
+export type MusicSessionContext = Static<typeof MusicSessionContextSchema>;
+
+export const MusicSessionKind = tomPlugin.thing("music-session", {
+	version: 1,
+	make: { atLeast: editor },
+	state: {
+		context: MusicSessionContextSchema,
+	},
+	methods: {
+		update: method(MusicSessionContextSchema, nul()),
+	},
+	ticks: {
+		read: {
+			label: messages.message("musicSessionTickRead"),
+			gives: ["context"],
+			atLeast: viewer,
+		},
+		edit: {
+			label: messages.message("musicSessionTickEdit"),
+			gives: ["read", "update"],
+			atLeast: participant,
+		},
+	},
+	input: MusicSessionContextSchema,
+});
+
+export type MusicSessionThing = IdOf<typeof MusicSessionKind>;
 
 export const NoteConventionSchema = oneOf("letter", "solfege", "german");
 export const ChordConventionSchema = oneOf("international", "brazilian");

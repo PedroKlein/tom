@@ -1,6 +1,7 @@
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { allow, constant, defineFacet, deny, invalid, method, obj, str } from "@earendil-works/pi-roam/v1";
+import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
 	AddCompositionTakeInputSchema,
 	AddPinnedCommentInputSchema,
@@ -13,6 +14,8 @@ import {
 	InstrumentFamilySchema,
 	LinkMixStudyInputSchema,
 	MixReportSchema,
+	MusicSessionContextSchema,
+	MusicSessionKind,
 	ObsidianImportSummarySchema,
 	ObsidianPreviewSchema,
 	ProposeTabEditInputSchema,
@@ -228,6 +231,12 @@ async function loadStudioSnapshot(
 	});
 }
 
+const MusicSessionValue = tomPlugin.thingValue(MusicSessionKind, "context", {
+	version: 1,
+	schema: MusicSessionContextSchema,
+	empty: {},
+});
+
 const StudioLocal = tomPlugin.local("studio-local", {
 	version: 1,
 	params: {},
@@ -270,6 +279,21 @@ const StudioLocal = tomPlugin.local("studio-local", {
 });
 
 export default defineFacet((host) => {
+	thingServer(host, MusicSessionKind, {
+		values: [MusicSessionValue],
+		making: async ({ thing, input }, ctx) => {
+			await MusicSessionValue.start(thing, input, ctx);
+		},
+		implement: ({ thing, self }) => {
+			const stored = MusicSessionValue.at(self, thing);
+
+			return {
+				context: () => stored.value,
+				update: async (next, ctx) => stored.update((current) => ({ ...current, ...next }), ctx),
+			};
+		},
+	});
+
 	host.serve(StudioLocal, (_params, self) => {
 		let activeLibraryDir = getInitialLibraryDir();
 		let cachedHealth: ToolHealthReport | undefined;
