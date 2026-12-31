@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pedroklein.tom",
+	"version": "0.1.0",
+	"title": "Tom",
+	"description": "Personal music studio, practice stages, and learning environment for Pi Roam."
+}

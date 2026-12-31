@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pedroklein.tom-audio",
+	"version": "0.1.0",
+	"title": "Tom Audio",
+	"description": "Optional local media and DSP harness for Tom (YouTube covers, stems, transcription, and measured mix analysis)."
+}

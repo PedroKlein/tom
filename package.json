@@ -1,0 +1,36 @@
+{
+	"name": "tom-dev",
+	"private": true,
+	"type": "module",
+	"chord": {
+		"plugins": [
+			"./plugins/tom",
+			"./plugins/tom-audio"
+		]
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"scripts": {
+		"setup": "npm install --ignore-scripts && npm install --prefix plugins/tom --ignore-scripts && npm install --prefix plugins/tom-audio --ignore-scripts",
+		"format": "eslint . --fix --max-warnings 0; biome check --write .",
+		"format:check": "biome format .",
+		"lint": "biome lint --error-on-warnings . && eslint . --max-warnings 0",
+		"typecheck": "tsc -p .",
+		"check:plugin": "pi-roam plugin check plugins/tom && pi-roam plugin check plugins/tom-audio",
+		"test": "PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"plugins/*/test/**/*.test.ts\"",
+		"verify": "npm run format:check && npm run lint && npm run typecheck && npm run check:plugin && npm test"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.12.0",
+		"@eslint/js": "10.0.1",
+		"@stylistic/eslint-plugin": "6.1.1",
+		"@testing-library/dom": "10.4.2",
+		"@types/node": "22.20.8",
+		"eslint": "10.17.0",
+		"eslint-plugin-react-hooks": "7.1.1",
+		"typescript": "6.0.3",
+		"typescript-eslint": "8.77.0"
+	}
+}
