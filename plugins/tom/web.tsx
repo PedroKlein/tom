@@ -1,9 +1,17 @@
 import { BACKGROUND_CONTEXT, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { type AppProps, appView, MenuBookIcon, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type JSX, useMemo } from "react";
 import { TomApp, TomStudio } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { tomPlugin } from "./plugin.ts";
 import { type TomViewId, tomRoute } from "./src/web/route.ts";
+import {
+	registerCoverPipelineToolCard,
+	registerMusicComposerParts,
+	registerMusicEntryRenderers,
+	SessionMusicTransportHeader,
+} from "./src/web/session/index.ts";
 import { TomShell } from "./src/web/TomShell.tsx";
 import type { StudioActions } from "./src/web/types.ts";
 
@@ -79,6 +87,18 @@ export default defineFacet((_host, self) => {
 		component: TomAppView,
 		route: tomRoute,
 	});
+
+	self.contribute(SessionParts, [
+		{
+			slot: "header",
+			part: tomPlugin.id("music-transport-header"),
+			component: SessionMusicTransportHeader,
+		},
+	]);
+
+	registerCoverPipelineToolCard(self);
+	registerMusicEntryRenderers(self);
+	registerMusicComposerParts(self);
 
 	self.contribute(Translations, messages.translations);
 });

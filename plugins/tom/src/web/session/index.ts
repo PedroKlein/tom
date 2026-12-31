@@ -1,0 +1,31 @@
+export {
+	CoverPipelineCard,
+	type CoverPipelineCardProps,
+	registerCoverPipelineToolCard,
+} from "./CoverPipelineToolCard.tsx";
+export {
+	ComposerQuickChipsPart,
+	ComposerRecordRiffPart,
+	PracticeQuickChips,
+	type PracticeQuickChipsProps,
+	RecordRiffButton,
+	type RecordRiffButtonProps,
+	registerMusicComposerParts,
+} from "./MusicComposerParts.tsx";
+export {
+	ChordProgressionCard,
+	type ChordProgressionCardProps,
+	ChordProgressionEntryCard,
+	LearnHarnessCheckCard,
+	type LearnHarnessCheckCardProps,
+	LearnHarnessCheckEntryCard,
+	MixDiagnosticCard,
+	type MixDiagnosticCardProps,
+	MixDiagnosticEntryCard,
+	registerMusicEntryRenderers,
+} from "./MusicEntryCards.tsx";
+export {
+	MusicTransportHeader,
+	type MusicTransportHeaderProps,
+	SessionMusicTransportHeader,
+} from "./MusicTransportHeader.tsx";
