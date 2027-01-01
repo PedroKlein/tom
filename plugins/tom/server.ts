@@ -87,8 +87,8 @@ import {
 } from "./src/learnharness/index.ts";
 import { LearnerStore, type LearnerUpdate, type StudyItem, StudyStore, TopicStore } from "./src/library/index.ts";
 import { initialLibraryDir, serveActiveLibrary, TomActiveLibrary } from "./src/server/active-library.ts";
-import { livePracticeRpc } from "./src/server/live-practice.ts";
 import { adaptationRpc, runScheduledRoutines } from "./src/server/adaptation.ts";
+import { livePracticeRpc } from "./src/server/live-practice.ts";
 import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
 import { studyRpc } from "./src/server/study-rpc.ts";
 import { studySpaceRpc } from "./src/server/study-space.ts";

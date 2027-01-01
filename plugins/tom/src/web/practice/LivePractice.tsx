@@ -45,7 +45,7 @@ function StageChat({
 	readonly topicId: string | undefined;
 }): JSX.Element | null {
 	const topic = snapshot.topics.find((entry) => entry.id === topicId);
-	const session = useTomSession(topic);
+	const session = useTomSession(topic, true).state;
 	const composer = useRef<SessionComposerHandle>(null);
 	const noop = useCallback(() => undefined, []);
 

@@ -146,6 +146,7 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 			topic={topic}
 			topicMode={route.inner[1] === TOPIC_CHAT ? "chat" : "study"}
 			routeInner={route.inner}
+			missingTopic={topicId !== undefined && topic === undefined ? topicId : undefined}
 		/>
 	);
 }

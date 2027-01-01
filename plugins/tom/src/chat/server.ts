@@ -7,7 +7,9 @@ import {
 	opt,
 	PersonId,
 	type PiRoamPrincipal,
+	Workspace,
 	WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner, makeThing, makeWorkspace, Things, workspaceServer } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -54,7 +56,10 @@ async function noteSession(topics: TopicStore, id: string, sessionId: string): P
 export const TomChatOpener = tomPlugin.local("chat-opener", {
 	version: 1,
 	params: { person: PersonId },
-	members: { open: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId) },
+	members: {
+		open: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId),
+		reset: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId),
+	},
 });
 
 export function serveTomChat(
@@ -131,26 +136,59 @@ export function serveTomChat(
 			return workspace;
 		};
 
+		const archive = async (slot: string, ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
+			const kept = await store.workspaceOf({ person, slot }, ctx);
+
+			if (kept === null || !(await isLive(kept.workspace, ctx))) {
+				return;
+			}
+
+			const parent = await ctx.get(Workspace, { workspace: kept.place });
+
+			try {
+				const move = withTicks(parent, "move");
+
+				if (move === undefined) {
+					throw invalid("args", "Tom can't archive this chat here.");
+				}
+
+				await move.archiveWorkspace({ workspace: kept.workspace, archived: true }, ctx);
+			} finally {
+				parent.release();
+			}
+		};
+
+		const openChat = async (topic: string | undefined, fresh: boolean, ctx: Ctx<PiRoamPrincipal>) =>
+			oneAtATime(async () => {
+				if (topic === undefined) {
+					if (fresh) {
+						await archive(HOME_SLOT, ctx);
+					}
+
+					return open(HOME_SLOT, HOME_NAME, ctx);
+				}
+
+				const topics = new TopicStore(await libraryDir(ctx));
+				const found = await topics.getTopic(topic);
+
+				if (found === undefined) {
+					throw invalid("args", `Tom has no topic "${topic}".`);
+				}
+
+				if (fresh) {
+					await archive(topicSlot(found.id), ctx);
+				}
+
+				const workspace = await open(topicSlot(found.id), found.title, ctx);
+
+				await noteSession(topics, found.id, workspace);
+
+				return workspace;
+			});
+
 		return {
-			open: async ({ topic }, ctx) =>
-				oneAtATime(async () => {
-					if (topic === undefined) {
-						return open(HOME_SLOT, HOME_NAME, ctx);
-					}
-
-					const topics = new TopicStore(await libraryDir(ctx));
-					const found = await topics.getTopic(topic);
-
-					if (found === undefined) {
-						throw invalid("args", `Tom has no topic "${topic}".`);
-					}
-
-					const workspace = await open(topicSlot(found.id), found.title, ctx);
-
-					await noteSession(topics, found.id, workspace);
-
-					return workspace;
-				}),
+			open: async ({ topic }, ctx) => openChat(topic, false, ctx),
+			reset: async ({ topic }, ctx) => openChat(topic, true, ctx),
 		};
 	});
 
@@ -160,7 +198,10 @@ export function serveTomChat(
 			const person = (principal as Extract<PiRoamPrincipal, { kind: "person" }>).person;
 			const opener = self.get(TomChatOpener, { person });
 
-			return { open: async (input, ctx) => opener.open(input, ctx) };
+			return {
+				open: async (input, ctx) => opener.open(input, ctx),
+				reset: async (input, ctx) => opener.reset(input, ctx),
+			};
 		},
 		{ admit: admitOwner },
 	);

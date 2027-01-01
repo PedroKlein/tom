@@ -76,6 +76,7 @@ export const TomChat = tomPlugin.remote("chat", {
 	state: {},
 	methods: {
 		open: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId),
+		reset: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId),
 	},
 });
 
