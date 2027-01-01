@@ -59,14 +59,12 @@ function provenanceLabel(provenance: MetricProvenance, t: (key: string) => strin
 export interface ChordProgressionCardProps {
 	readonly data: ChordProgressionCardData;
 	readonly i18n?: TomMusicI18nConfig;
-	readonly theme?: "light" | "dark";
 	readonly onPlayChord?: (symbol: string) => void;
 }
 
 export function ChordProgressionCard({
 	data,
 	i18n = DEFAULT_I18N,
-	theme = "light",
 	onPlayChord,
 }: ChordProgressionCardProps): JSX.Element {
 	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
@@ -107,13 +105,12 @@ export function ChordProgressionCard({
 				},
 				width: 640,
 				scale: 0.78,
-				theme,
 				i18n: toMusicI18nPreferences(i18n),
 			});
 		} catch {
 			return null;
 		}
-	}, [data.alphaTex, data.chords, data.tempoBpm, theme, i18n]);
+	}, [data.alphaTex, data.chords, data.tempoBpm, i18n]);
 
 	const handlePlaySingle = async (idx: number): Promise<void> => {
 		const item = data.chords[idx];
@@ -179,7 +176,6 @@ export function ChordProgressionCard({
 			className="tom-session-surface tom-s-card"
 			data-tom-chord-card={data.id}
 			data-tom-play-count={String(playCount)}
-			data-tom-theme={theme}
 		>
 			<div className="tom-s-card-head">
 				<div>
@@ -245,14 +241,12 @@ export function ChordProgressionCard({
 export interface LearnHarnessCheckCardProps {
 	readonly data: LearnHarnessCheckCardData;
 	readonly i18n?: TomMusicI18nConfig;
-	readonly theme?: "light" | "dark";
 	readonly onMarkHeld?: (skillId: string | undefined, cardId: string) => void;
 }
 
 export function LearnHarnessCheckCard({
 	data,
 	i18n = DEFAULT_I18N,
-	theme = "light",
 	onMarkHeld,
 }: LearnHarnessCheckCardProps): JSX.Element {
 	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
@@ -303,7 +297,6 @@ export function LearnHarnessCheckCard({
 			data-tom-check-card={data.id}
 			data-tom-check-held={held ? "true" : "false"}
 			data-tom-listen-count={String(listenCount)}
-			data-tom-theme={theme}
 		>
 			<div className="tom-s-card-head">
 				<span>{data.title}</span>
@@ -383,14 +376,13 @@ export function LearnHarnessCheckCard({
 export interface MixDiagnosticCardProps {
 	readonly data: MixDiagnosticCardData;
 	readonly i18n?: TomMusicI18nConfig;
-	readonly theme?: "light" | "dark";
 }
 
-export function MixDiagnosticCard({ data, i18n = DEFAULT_I18N, theme = "light" }: MixDiagnosticCardProps): JSX.Element {
+export function MixDiagnosticCard({ data, i18n = DEFAULT_I18N }: MixDiagnosticCardProps): JSX.Element {
 	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
 
 	return (
-		<article className="tom-session-surface tom-s-card" data-tom-mix-card={data.id} data-tom-theme={theme}>
+		<article className="tom-session-surface tom-s-card" data-tom-mix-card={data.id}>
 			<div className="tom-s-card-head">
 				<div>
 					<span>{data.title ?? tr.t("sessionMixDiagnosticTitle")}</span>

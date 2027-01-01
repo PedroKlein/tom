@@ -1,42 +1,28 @@
 import type { FacetSelf } from "@earendil-works/pi-roam/v1";
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import { mentionType } from "@earendil-works/pi-roam/v1/web/mentions";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type JSX, useEffect, useMemo, useRef, useState } from "react";
+import { type JSX, useEffect, useRef, useState } from "react";
+import { messages } from "../../../messages.ts";
 import { tomPlugin } from "../../../plugin.ts";
-import type { TomMusicI18nConfig } from "../../config/index.ts";
-import {
-	formatTakeAttachmentNote,
-	type QuickChipItem,
-	type RecordedTakeContext,
-	validateQuickChipsGuardrail,
-} from "../../session/index.ts";
-import { createTomTranslator } from "../i18n.ts";
+import { TakeMention, type TakeSubject } from "../../session/take-mention.ts";
 import { useMusicSession } from "./useMusicSession.ts";
 import "./music-session.css";
 
-const DEFAULT_I18N: TomMusicI18nConfig = {
-	locale: "en",
-	noteConvention: "letter",
-	chordConvention: "international",
-	bilingualMode: { enabled: false },
-};
-
 export interface RecordRiffButtonProps {
-	readonly onAttachTake: (take: RecordedTakeContext, formattedText: string) => void;
-	readonly i18n?: TomMusicI18nConfig;
-	readonly theme?: "light" | "dark";
+	readonly onTake: (take: TakeSubject) => void;
 }
 
-interface ActiveRecorderHandle {
-	readonly startedAt: number;
-	readonly mimeType: string;
+interface ActiveRecorder {
 	readonly stop: () => void;
 }
 
-export function RecordRiffButton({ onAttachTake, i18n = DEFAULT_I18N, theme }: RecordRiffButtonProps): JSX.Element {
-	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
+const MIC_WAIT_MS = 250;
+
+export function RecordRiffButton({ onTake }: RecordRiffButtonProps): JSX.Element {
+	const { t } = useMessages(messages);
 	const [recording, setRecording] = useState<boolean>(false);
-	const [lastTake, setLastTake] = useState<RecordedTakeContext | null>(null);
-	const recorderRef = useRef<ActiveRecorderHandle | null>(null);
+	const recorderRef = useRef<ActiveRecorder | null>(null);
 	const counterRef = useRef<number>(0);
 
 	useEffect(() => {
@@ -46,98 +32,87 @@ export function RecordRiffButton({ onAttachTake, i18n = DEFAULT_I18N, theme }: R
 		};
 	}, []);
 
-	const finishTake = (startedAt: number, mimeType: string, note: string): void => {
+	const finishTake = (startedAt: number, mimeType: string, microphone: boolean): void => {
 		counterRef.current += 1;
 		const elapsedSec = Math.max(0.2, (Date.now() - startedAt) / 1000);
 
-		const take: RecordedTakeContext = {
-			id: `take-${String(counterRef.current)}`,
+		setRecording(false);
+
+		onTake({
+			take: `take-${String(counterRef.current)}`,
 			durationSec: Math.round(elapsedSec * 10) / 10,
 			mimeType,
 			recordedAt: new Date().toISOString(),
-			note,
-		};
+			microphone,
+		});
+	};
 
-		setLastTake(take);
-		setRecording(false);
-		onAttachTake(take, formatTakeAttachmentNote(take));
+	const openMicrophone = async (): Promise<MediaStream | null> => {
+		const mediaDevices = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+
+		if (
+			mediaDevices === undefined ||
+			typeof mediaDevices.getUserMedia !== "function" ||
+			typeof MediaRecorder === "undefined"
+		) {
+			return null;
+		}
+
+		try {
+			return await Promise.race<MediaStream | null>([
+				mediaDevices.getUserMedia({ audio: true }),
+				new Promise<null>((resolve) => {
+					globalThis.setTimeout(() => {
+						resolve(null);
+					}, MIC_WAIT_MS);
+				}),
+			]);
+		} catch {
+			return null;
+		}
 	};
 
 	const handleToggle = async (): Promise<void> => {
-		if (recording && recorderRef.current !== null) {
-			const handle = recorderRef.current;
+		if (recorderRef.current !== null) {
+			const recorder = recorderRef.current;
 			recorderRef.current = null;
-			handle.stop();
+			recorder.stop();
 
 			return;
 		}
 
 		const startedAt = Date.now();
+		const stream = await openMicrophone();
 
-		const mediaDevices = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+		if (stream === null) {
+			recorderRef.current = {
+				stop: () => {
+					finishTake(startedAt, "audio/webm", false);
+				},
+			};
 
-		const hasMediaDevices =
-			mediaDevices !== undefined &&
-			typeof mediaDevices.getUserMedia === "function" &&
-			typeof MediaRecorder !== "undefined";
+			setRecording(true);
 
-		if (hasMediaDevices) {
-			try {
-				const stream = await Promise.race<MediaStream | null>([
-					mediaDevices.getUserMedia({ audio: true }),
-					new Promise<null>((resolve) => {
-						globalThis.setTimeout(() => {
-							resolve(null);
-						}, 250);
-					}),
-				]);
-
-				if (stream !== null) {
-					const mimeType =
-						typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported("audio/webm")
-							? "audio/webm"
-							: "audio/wav";
-
-					const mediaRecorder = new MediaRecorder(stream);
-
-					mediaRecorder.onstop = () => {
-						for (const track of stream.getTracks()) {
-							track.stop();
-						}
-
-						finishTake(startedAt, mediaRecorder.mimeType || mimeType, tr.t("sessionTakeTranscribeNote"));
-					};
-
-					mediaRecorder.start();
-
-					recorderRef.current = {
-						startedAt,
-						mimeType,
-						stop: () => {
-							try {
-								if (mediaRecorder.state !== "inactive") {
-									mediaRecorder.stop();
-								}
-							} catch {
-								finishTake(startedAt, mimeType, tr.t("sessionTakeTranscribeNote"));
-							}
-						},
-					};
-
-					setRecording(true);
-
-					return;
-				}
-			} catch {
-				// Headless / denied mic: fall back cleanly to local take capture timer.
-			}
+			return;
 		}
 
+		const mediaRecorder = new MediaRecorder(stream);
+
+		mediaRecorder.onstop = () => {
+			for (const track of stream.getTracks()) {
+				track.stop();
+			}
+
+			finishTake(startedAt, mediaRecorder.mimeType || "audio/webm", true);
+		};
+
+		mediaRecorder.start();
+
 		recorderRef.current = {
-			startedAt,
-			mimeType: "audio/webm",
 			stop: () => {
-				finishTake(startedAt, "audio/webm", tr.t("sessionTakeFallbackNote"));
+				if (mediaRecorder.state !== "inactive") {
+					mediaRecorder.stop();
+				}
 			},
 		};
 
@@ -145,11 +120,7 @@ export function RecordRiffButton({ onAttachTake, i18n = DEFAULT_I18N, theme }: R
 	};
 
 	return (
-		<span
-			className="tom-session-surface"
-			style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
-			{...(theme !== undefined ? { "data-tom-theme": theme } : {})}
-		>
+		<span className="tom-session-surface tom-s-record">
 			<button
 				type="button"
 				className={`tom-s-btn${recording ? " recording" : ""}`}
@@ -158,88 +129,14 @@ export function RecordRiffButton({ onAttachTake, i18n = DEFAULT_I18N, theme }: R
 				aria-pressed={recording}
 				onClick={() => void handleToggle()}
 			>
-				{recording ? tr.t("sessionStopTake") : tr.t("sessionRecordRiff")}
+				{recording ? t("sessionStopTake") : t("sessionRecordRiff")}
 			</button>
-			{lastTake !== null && !recording ? (
-				<span className="tom-s-hdr-key" data-tom-last-take={lastTake.id}>
-					{lastTake.id} ({lastTake.durationSec.toFixed(1)}s)
-				</span>
-			) : null}
 		</span>
 	);
 }
 
-export interface PracticeQuickChipsProps {
-	readonly chips?: readonly QuickChipItem[];
-	readonly onPickChip: (chip: QuickChipItem) => void;
-	readonly i18n?: TomMusicI18nConfig;
-	readonly theme?: "light" | "dark";
-}
-
-function buildLocalizedQuickChips(t: (key: string) => string): readonly QuickChipItem[] {
-	return [
-		{
-			id: "slow-75",
-			label: t("sessionChipSlow75Label"),
-			prompt: t("sessionChipSlow75Prompt"),
-		},
-		{
-			id: "loop-12-16",
-			label: t("sessionChipLoop1216Label"),
-			prompt: t("sessionChipLoop1216Prompt"),
-		},
-		{
-			id: "check-timing",
-			label: t("sessionChipCheckTimingLabel"),
-			prompt: t("sessionChipCheckTimingPrompt"),
-		},
-		{
-			id: "explain-turnaround",
-			label: t("sessionChipExplainTurnaroundLabel"),
-			prompt: t("sessionChipExplainTurnaroundPrompt"),
-		},
-		{
-			id: "transcribe-take",
-			label: t("sessionChipTranscribeTakeLabel"),
-			prompt: t("sessionChipTranscribeTakePrompt"),
-		},
-	];
-}
-
-export function PracticeQuickChips({
-	chips,
-	onPickChip,
-	i18n = DEFAULT_I18N,
-	theme,
-}: PracticeQuickChipsProps): JSX.Element {
-	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
-	const resolvedChips = useMemo(() => chips ?? buildLocalizedQuickChips(tr.t), [chips, tr]);
-	validateQuickChipsGuardrail(resolvedChips);
-
-	return (
-		<div
-			className="tom-session-surface tom-s-chips"
-			data-tom-quick-chips="true"
-			{...(theme !== undefined ? { "data-tom-theme": theme } : {})}
-		>
-			{resolvedChips.map((chip) => (
-				<button
-					key={chip.id}
-					type="button"
-					className="tom-s-chip"
-					data-tom-quick-chip={chip.id}
-					onClick={() => {
-						onPickChip(chip);
-					}}
-				>
-					{chip.label}
-				</button>
-			))}
-		</div>
-	);
-}
-
 export function ComposerRecordRiffPart({ where, insert, focus }: ComposerButtonProps): JSX.Element | null {
+	const { t } = useMessages(messages);
 	const { active } = useMusicSession(where.workspace);
 
 	if (!active) {
@@ -248,41 +145,41 @@ export function ComposerRecordRiffPart({ where, insert, focus }: ComposerButtonP
 
 	return (
 		<RecordRiffButton
-			onAttachTake={(_take, formatted) => {
-				insert(`${formatted} `);
+			onTake={(take) => {
+				insert([
+					{
+						kind: "mention",
+						id: crypto.randomUUID(),
+						label: t("sessionTakeLabel", take.take.replace(/^take-/, ""), take.durationSec),
+						type: TakeMention.name,
+						subject: take,
+					},
+				]);
+
 				focus();
 			}}
 		/>
 	);
 }
 
-export function ComposerQuickChipsPart({ where, insert, focus }: ComposerButtonProps): JSX.Element | null {
-	const { active } = useMusicSession(where.workspace);
-
-	if (!active) {
-		return null;
-	}
-
+function TakeIcon(): JSX.Element {
 	return (
-		<PracticeQuickChips
-			onPickChip={(chip) => {
-				insert(chip.prompt);
-				focus();
-			}}
-		/>
+		<svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true">
+			<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z" />
+		</svg>
 	);
 }
 
 export function registerMusicComposerParts(self: FacetSelf): void {
+	mentionType(self, TakeMention, {
+		title: messages.message("sessionTakeTitle"),
+		icon: TakeIcon,
+		describe: () => messages.message("sessionTakeDescribe"),
+	});
+
 	composerPart(self, {
 		slot: "controls",
 		part: tomPlugin.id("record-riff"),
 		component: ComposerRecordRiffPart,
-	});
-
-	composerPart(self, {
-		slot: "below",
-		part: tomPlugin.id("practice-quick-chips"),
-		component: ComposerQuickChipsPart,
 	});
 }

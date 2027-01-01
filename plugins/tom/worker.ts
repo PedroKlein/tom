@@ -2,9 +2,12 @@ import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { MusicSessionKind } from "./contract.ts";
 import { studyTools } from "./src/session/study-tools.ts";
+import { registerTakeExpansion } from "./src/session/take-expansion.ts";
 import { musicSessionTools } from "./src/session/tools.ts";
 
 export default defineFacet((_host, self) => {
+	registerTakeExpansion(self);
+
 	thingHarness(self, MusicSessionKind, (things) => {
 		if (things.length === 0) {
 			return {};

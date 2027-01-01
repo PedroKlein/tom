@@ -2,7 +2,7 @@ import { BACKGROUND_CONTEXT, type FacetSelf, type Static } from "@earendil-works
 import { homePath, navigate, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { type EntryRendererProps, entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type JSX, useMemo, useState } from "react";
-import { type StudioSnapshot, TomApp, TomStudio } from "../../../contract.ts";
+import { TomApp, TomStudio } from "../../../contract.ts";
 import type {
 	EditStudyInputSchema,
 	LearnerUpdateData,
@@ -27,7 +27,6 @@ import { canDecideLearnerUpdate, practiceRoute, studyCardState } from "./study-c
 import "./music-session.css";
 import "./study-cards.css";
 
-type Theme = "light" | "dark";
 type EvidenceRef = StudyItemData["revisions"][number]["evidenceRefs"][number];
 type RevisionContent = Static<typeof StudyRevisionContentSchema>;
 type EditStudyInput = Static<typeof EditStudyInputSchema>;
@@ -212,7 +211,6 @@ export interface StudyProposalCardProps {
 	readonly revisionId: string;
 	readonly actions: StudyCardActions;
 	readonly i18n?: TomMusicI18nConfig;
-	readonly theme?: Theme;
 }
 
 export function StudyProposalCard({
@@ -220,7 +218,6 @@ export function StudyProposalCard({
 	revisionId,
 	actions,
 	i18n = DEFAULT_I18N,
-	theme = "light",
 }: StudyProposalCardProps): JSX.Element {
 	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
 	const state = studyCardState(study, revisionId);
@@ -286,7 +283,6 @@ export function StudyProposalCard({
 	return (
 		<article
 			className="tom-session-surface tom-s-card tom-sc-card"
-			data-tom-theme={theme}
 			data-tom-study-card={study.id}
 			data-tom-study-revision={revisionId}
 			data-tom-study-state={state.revisionState}
@@ -460,7 +456,6 @@ export interface LearnerUpdateCardProps {
 	readonly update: LearnerUpdateData;
 	readonly decide: (input: { id: string; action: "accept" | "drop" }) => Promise<unknown>;
 	readonly i18n?: TomMusicI18nConfig;
-	readonly theme?: Theme;
 }
 
 function LearnerChange({
@@ -546,12 +541,7 @@ function LearnerChange({
 	);
 }
 
-export function LearnerUpdateCard({
-	update,
-	decide,
-	i18n = DEFAULT_I18N,
-	theme = "light",
-}: LearnerUpdateCardProps): JSX.Element {
+export function LearnerUpdateCard({ update, decide, i18n = DEFAULT_I18N }: LearnerUpdateCardProps): JSX.Element {
 	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
 	const { busy, error, run } = useRunner();
 	const stateLabel = tr.t(STATE_KEYS[update.state]);
@@ -559,7 +549,6 @@ export function LearnerUpdateCard({
 	return (
 		<article
 			className="tom-session-surface tom-s-card tom-sc-card"
-			data-tom-theme={theme}
 			data-tom-learner-card={update.id}
 			data-tom-learner-state={update.state}
 			aria-busy={busy}
@@ -625,15 +614,9 @@ export interface PracticeOpenCardProps {
 	readonly data: PracticeOpenEntryData;
 	readonly onOpen: (segments: readonly string[]) => void;
 	readonly i18n?: TomMusicI18nConfig;
-	readonly theme?: Theme;
 }
 
-export function PracticeOpenCard({
-	data,
-	onOpen,
-	i18n = DEFAULT_I18N,
-	theme = "light",
-}: PracticeOpenCardProps): JSX.Element {
+export function PracticeOpenCard({ data, onOpen, i18n = DEFAULT_I18N }: PracticeOpenCardProps): JSX.Element {
 	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
 	const target = data.target as PracticeTargetData;
 	const targetLabel = tr.t(TARGET_KEYS[target]);
@@ -641,7 +624,6 @@ export function PracticeOpenCard({
 	return (
 		<article
 			className="tom-session-surface tom-s-card tom-sc-card"
-			data-tom-theme={theme}
 			data-tom-practice-card={data.studyId}
 			data-tom-practice-target={data.target}
 		>
@@ -673,23 +655,13 @@ export interface TopicContinuationCardProps {
 	readonly data: TopicContinuationData;
 	readonly onOpen: (topicId: string) => void;
 	readonly i18n?: TomMusicI18nConfig;
-	readonly theme?: Theme;
 }
 
-export function TopicContinuationCard({
-	data,
-	onOpen,
-	i18n = DEFAULT_I18N,
-	theme = "light",
-}: TopicContinuationCardProps): JSX.Element {
+export function TopicContinuationCard({ data, onOpen, i18n = DEFAULT_I18N }: TopicContinuationCardProps): JSX.Element {
 	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
 
 	return (
-		<article
-			className="tom-session-surface tom-s-card tom-sc-card"
-			data-tom-theme={theme}
-			data-tom-topic-continuation={data.topicId}
-		>
+		<article className="tom-session-surface tom-s-card tom-sc-card" data-tom-topic-continuation={data.topicId}>
 			<header className="tom-s-card-head">
 				<span>{tr.t("cardTopicContinued", data.title)}</span>
 				<button
@@ -710,13 +682,9 @@ export function TopicContinuationCard({
 
 const SNAPSHOT_READ = ["snapshot"] as const;
 
-function themeOf(snapshot: StudioSnapshot | null): Theme {
-	return snapshot?.config.theme === "dark" ? "dark" : "light";
-}
-
-function MissingCard({ text, theme }: { readonly text: string; readonly theme: Theme }): JSX.Element {
+function MissingCard({ text }: { readonly text: string }): JSX.Element {
 	return (
-		<article className="tom-session-surface tom-s-card tom-sc-card" data-tom-theme={theme}>
+		<article className="tom-session-surface tom-s-card tom-sc-card">
 			<p className="tom-sc-muted">{text}</p>
 		</article>
 	);
@@ -749,17 +717,11 @@ export function StudyProposalEntryCard({ entry }: EntryRendererProps<StudyPropos
 	if (study === undefined) {
 		const tr = createTomTranslator(snapshot.config.i18n);
 
-		return <MissingCard text={`${entry.data.title}: ${tr.t("cardStudyMissing")}`} theme={themeOf(snapshot)} />;
+		return <MissingCard text={`${entry.data.title}: ${tr.t("cardStudyMissing")}`} />;
 	}
 
 	return (
-		<StudyProposalCard
-			study={study}
-			revisionId={entry.data.revision}
-			actions={actions}
-			i18n={snapshot.config.i18n}
-			theme={themeOf(snapshot)}
-		/>
+		<StudyProposalCard study={study} revisionId={entry.data.revision} actions={actions} i18n={snapshot.config.i18n} />
 	);
 }
 
@@ -777,7 +739,7 @@ export function LearnerUpdateEntryCard({ entry }: EntryRendererProps<LearnerUpda
 	if (update === undefined) {
 		const tr = createTomTranslator(snapshot.config.i18n);
 
-		return <MissingCard text={tr.t("cardLearnerMissing")} theme={themeOf(snapshot)} />;
+		return <MissingCard text={tr.t("cardLearnerMissing")} />;
 	}
 
 	return (
@@ -785,7 +747,6 @@ export function LearnerUpdateEntryCard({ entry }: EntryRendererProps<LearnerUpda
 			update={update}
 			decide={async (input) => plain.decideLearnerUpdate(input, BACKGROUND_CONTEXT)}
 			i18n={snapshot.config.i18n}
-			theme={themeOf(snapshot)}
 		/>
 	);
 }
@@ -801,7 +762,6 @@ export function PracticeOpenEntryCard({ entry }: EntryRendererProps<PracticeOpen
 				navigate(homePath([...segments], TomApp));
 			}}
 			i18n={snapshot?.config.i18n ?? DEFAULT_I18N}
-			theme={themeOf(snapshot)}
 		/>
 	);
 }
@@ -817,7 +777,6 @@ export function TopicContinuationEntryCard({ entry }: EntryRendererProps<TopicCo
 				navigate(homePath(["~topic", topicId, TOPIC_CHAT], TomApp));
 			}}
 			i18n={snapshot?.config.i18n ?? DEFAULT_I18N}
-			theme={themeOf(snapshot)}
 		/>
 	);
 }

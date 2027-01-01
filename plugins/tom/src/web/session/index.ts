@@ -4,10 +4,7 @@ export {
 	registerCoverPipelineToolCard,
 } from "./CoverPipelineToolCard.tsx";
 export {
-	ComposerQuickChipsPart,
 	ComposerRecordRiffPart,
-	PracticeQuickChips,
-	type PracticeQuickChipsProps,
 	RecordRiffButton,
 	type RecordRiffButtonProps,
 	registerMusicComposerParts,

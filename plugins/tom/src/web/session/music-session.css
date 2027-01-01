@@ -1,69 +1,42 @@
+/* Inside tom.app the surface inherits Bossa Studio from .tom-root; elsewhere it takes Pi Roam's theme. */
 .tom-session-surface {
-	--tom-main: #a84420;
-	--tom-main-strong: #8c3618;
-	--tom-on-main: #ffffff;
-	--tom-ink: #1c1915;
-	--tom-ink-2: #5c5449;
-	--tom-ink-3: #665d51;
-	--tom-canvas: #f8f4ec;
-	--tom-surface: #fffdf8;
-	--tom-raised: #fffdf8;
-	--tom-sunken: #f1ebe0;
-	--tom-sunken-2: #e7dfd1;
-	--tom-line: #e4dbcd;
-	--tom-line-2: #d0c4b2;
-	--tom-line-3: #a79a88;
-	--tom-good: #1c6e49;
-	--tom-warn: #b5630a;
-	--tom-bad: #b83227;
-	--tom-main-soft: color-mix(in oklab, var(--tom-main) 11%, var(--tom-surface));
-	--tom-good-text: color-mix(in oklab, var(--tom-good) 88%, black);
-	--tom-good-soft: color-mix(in oklab, var(--tom-good) 12%, var(--tom-surface));
-	--tom-warn-text: color-mix(in oklab, var(--tom-warn) 88%, black);
-	--tom-warn-soft: color-mix(in oklab, var(--tom-warn) 12%, var(--tom-surface));
-	--tom-bad-text: color-mix(in oklab, var(--tom-bad) 88%, black);
-	--tom-bad-soft: color-mix(in oklab, var(--tom-bad) 12%, var(--tom-surface));
-	--tom-hover: rgb(28 22 14 / 0.045);
-	--tom-shadow-1: 0 1px 2px rgb(28 22 14 / 0.06);
-	--tom-font: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-	--tom-font-display: "Fraunces", Georgia, serif;
-	--tom-font-mono: "JetBrains Mono", "Geist Mono", ui-monospace, monospace;
-	--tom-corner: 12px;
-	--tom-corner-s: 8px;
-
 	font-family: var(--tom-font);
 	color: var(--tom-ink);
 	box-sizing: border-box;
 }
 
-.tom-root[data-tom-theme="dark"] .tom-session-surface,
-.tom-session-surface[data-tom-theme="dark"] {
-	--tom-main: #e67e55;
-	--tom-main-strong: #f09572;
-	--tom-on-main: #141210;
-	--tom-ink: #f4efe6;
-	--tom-ink-2: #b8aea1;
-	--tom-ink-3: #8f8578;
-	--tom-canvas: #141210;
-	--tom-surface: #1d1a17;
-	--tom-raised: #24201c;
-	--tom-sunken: #181512;
-	--tom-sunken-2: #28231e;
-	--tom-line: #2e2923;
-	--tom-line-2: #403830;
-	--tom-line-3: #5a5046;
-	--tom-good: #4bb280;
-	--tom-good-text: #6ad19f;
-	--tom-good-soft: #1f3329;
-	--tom-warn: #e09a42;
-	--tom-warn-text: #f0b66a;
-	--tom-warn-soft: #332718;
-	--tom-bad: #e3675b;
-	--tom-bad-text: #f28d84;
-	--tom-bad-soft: #351d1b;
-	--tom-main-soft: color-mix(in oklab, var(--tom-main) 15%, var(--tom-surface));
-	--tom-hover: rgb(244 239 230 / 0.06);
-	--tom-shadow-1: 0 1px 2px rgb(0 0 0 / 0.35);
+.tom-session-surface:not(.tom-root, .tom-root *) {
+	--tom-main: var(--semantic-color-background-fill-primary);
+	--tom-main-strong: var(--semantic-color-background-fill-primary-hover);
+	--tom-on-main: var(--semantic-color-text-on-primary-fill);
+	--tom-ink: var(--semantic-color-text-primary);
+	--tom-ink-2: var(--semantic-color-text-secondary);
+	--tom-ink-3: var(--semantic-color-text-secondary);
+	--tom-canvas: var(--semantic-color-background-canvas);
+	--tom-surface: var(--semantic-color-background-surface);
+	--tom-raised: var(--semantic-color-background-surface);
+	--tom-sunken: var(--semantic-color-background-fill-secondary);
+	--tom-sunken-2: var(--semantic-color-background-fill-secondary-hover);
+	--tom-line: var(--semantic-color-border-secondary);
+	--tom-line-2: var(--semantic-color-border-primary);
+	--tom-line-3: var(--semantic-color-border-primary);
+	--tom-good: var(--semantic-color-text-positive);
+	--tom-good-text: var(--semantic-color-text-positive);
+	--tom-good-soft: var(--semantic-color-background-fill-secondary-positive);
+	--tom-warn: var(--semantic-color-text-warning);
+	--tom-warn-text: var(--semantic-color-text-warning);
+	--tom-warn-soft: var(--semantic-color-background-fill-secondary-warning);
+	--tom-bad: var(--semantic-color-text-negative);
+	--tom-bad-text: var(--semantic-color-text-negative);
+	--tom-bad-soft: var(--semantic-color-background-fill-secondary-negative);
+	--tom-main-soft: color-mix(in oklab, var(--tom-main) 12%, var(--tom-surface));
+	--tom-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--tom-shadow-1: none;
+	--tom-font: var(--semantic-font-family-ui);
+	--tom-font-display: var(--semantic-font-family-ui);
+	--tom-font-mono: var(--semantic-font-family-code);
+	--tom-corner: var(--semantic-dimension-radius-large);
+	--tom-corner-s: var(--semantic-dimension-radius-medium);
 }
 
 .tom-session-surface *,
@@ -377,8 +350,9 @@
 	color: var(--tom-ink-2);
 }
 
+/* alphaTab bakes its light glyph colours into the SVG, so the staff keeps a paper sheet in every theme. */
 .tom-s-staff-box {
-	background: var(--tom-canvas);
+	background: #fffdf8;
 	border: 1px solid var(--tom-line);
 	border-radius: 8px;
 	padding: 8px 10px;
@@ -547,29 +521,9 @@
 }
 
 /* 4. Music Composer Parts */
-.tom-s-chips {
-	display: flex;
-	gap: 6px;
-	flex-wrap: wrap;
+.tom-s-record {
+	display: inline-flex;
 	align-items: center;
-}
-
-.tom-s-chip {
-	padding: 4px 10px;
-	border-radius: 99px;
-	border: 1px solid var(--tom-line);
-	background: var(--tom-sunken);
-	color: var(--tom-ink-2);
-	font-family: var(--tom-font);
-	font-size: 12px;
-	cursor: pointer;
-	white-space: nowrap;
-}
-
-.tom-s-chip:hover {
-	border-color: var(--tom-main);
-	color: var(--tom-ink);
-	background: var(--tom-main-soft);
 }
 
 @media (max-width: 720px) {

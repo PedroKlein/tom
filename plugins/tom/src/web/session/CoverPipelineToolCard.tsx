@@ -26,16 +26,10 @@ const DEFAULT_I18N: TomMusicI18nConfig = {
 export interface CoverPipelineCardProps {
 	readonly payload: CoverPipelinePayload;
 	readonly i18n?: TomMusicI18nConfig;
-	readonly theme?: "light" | "dark";
 	readonly onOpenStage?: (target: StageTarget, payload: CoverPipelinePayload) => void;
 }
 
-export function CoverPipelineCard({
-	payload,
-	i18n = DEFAULT_I18N,
-	theme,
-	onOpenStage,
-}: CoverPipelineCardProps): JSX.Element {
+export function CoverPipelineCard({ payload, i18n = DEFAULT_I18N, onOpenStage }: CoverPipelineCardProps): JSX.Element {
 	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
 	const summary = summarizeCoverPipeline(payload);
 	const stageTarget: StageTarget = payload.stageTarget ?? "guitar";
@@ -55,7 +49,6 @@ export function CoverPipelineCard({
 			className="tom-session-surface tom-s-card"
 			data-tom-cover-pipeline-card={payload.jobId}
 			data-tom-pipeline-status={payload.status}
-			{...(theme !== undefined ? { "data-tom-theme": theme } : {})}
 		>
 			<div className="tom-s-card-head">
 				<div>

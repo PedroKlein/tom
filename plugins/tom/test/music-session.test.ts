@@ -1,7 +1,7 @@
 // Unit tests and real Chromium openPage tests for Phase 4 Custom Music-First Session chrome:
 // MusicTransportHeader (SessionParts), CoverPipelineToolCard (ToolCards),
 // MusicEntryCards (ChordProgressionCard with real alphaTab SVG + Web Audio, LearnHarnessCheckCard, MixDiagnosticCard),
-// and MusicComposerParts (Record riff / hum + contextual practice quick-chips) in light & dark Bossa Studio themes.
+// and MusicComposerParts (Record riff / hum as a removable take chip); Bossa Studio inside tom.app, Pi Roam's theme outside.
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -34,10 +34,8 @@ import {
 	CHORD_CARD_TOOL_NAME,
 	COVER_PIPELINE_TOOL_NAME,
 	type CoverPipelinePayload,
-	DEFAULT_QUICK_CHIPS,
 	formatCoverPipelineStep,
 	formatSessionTimer,
-	formatTakeAttachmentNote,
 	gradeLearnHarnessCheck,
 	LEARNHARNESS_CHECK_TOOL_NAME,
 	type LearnHarnessCheckCardData,
@@ -45,11 +43,14 @@ import {
 	parseCoverPipelinePayload,
 	summarizeCoverPipeline,
 	toMixDiagnosticCardData,
-	validateQuickChipsGuardrail,
 } from "../src/session/index.ts";
 import { musicSessionTools } from "../src/session/tools.ts";
 
 const TOM_ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+const MENTIONS_PLUGIN = fileURLToPath(
+	new URL("../../../node_modules/@earendil-works/pi-roam/plugins/mentions/", import.meta.url),
+);
 
 function sampleCoverPipeline(): CoverPipelinePayload {
 	return {
@@ -192,20 +193,10 @@ describe("Phase 4 unit tests: Music Session payloads, grading, provenance & guar
 		assert.equal(card.topCallout.provenance, "measured");
 	});
 
-	it("formats session timers, recorded take notes, and generates valid alphaTex SVG", () => {
+	it("formats session timers and generates valid alphaTex SVG", () => {
 		assert.equal(formatSessionTimer(0), "0m 00s");
 		assert.equal(formatSessionTimer(1085), "18m 05s");
 		assert.equal(formatSessionTimer(3840), "1h 04m");
-
-		const takeNote = formatTakeAttachmentNote({
-			id: "take-1",
-			durationSec: 4.2,
-			mimeType: "audio/webm",
-			recordedAt: "2026-06-01T12:00:00.000Z",
-			note: "Transcribe my recorded take",
-		});
-
-		assert.equal(takeNote, "[Recorded take take-1 · 4.2s · audio/webm — Transcribe my recorded take]");
 
 		const alphaTex = buildDefaultAlphaTexForChords([{ symbol: "Cmaj7" }, { symbol: "Dm7" }, { symbol: "G7" }], 96);
 
@@ -215,10 +206,6 @@ describe("Phase 4 unit tests: Music Session payloads, grading, provenance & guar
 	});
 
 	it("enforces human-only composition authorship guardrail while permitting own-take transcription", () => {
-		assert.doesNotThrow(() => {
-			validateQuickChipsGuardrail(DEFAULT_QUICK_CHIPS);
-		});
-
 		assert.doesNotThrow(() => {
 			assertMusicSessionGuardrail("Transcribe my recorded take into chords");
 		});
@@ -267,7 +254,12 @@ describe("MusicSessionKind worker gating (thingHarness)", () => {
 
 		try {
 			const me = await owner(server, context);
-			const h = await testHarness(server, { plugins: [TOM_ROOT], settings: "agent thing" }, context);
+
+			const h = await testHarness(
+				server,
+				{ plugins: [TOM_ROOT, MENTIONS_PLUGIN], settings: "agent thing" },
+				context,
+			);
 
 			try {
 				const chordCall = fauxToolCall(CHORD_CARD_TOOL_NAME, {
@@ -542,15 +534,14 @@ export default defineFacet((_host, self) => {
 		await page.open(normalSessionPath);
 		await page.browser.wait(`document.querySelector('[contenteditable="true"]') !== null`);
 
-		const composerCounts = await page.browser.evaluate<{ header: number; record: number; chips: number }>(
+		const composerCounts = await page.browser.evaluate<{ header: number; record: number }>(
 			`({
 				header: document.querySelectorAll('[data-tom-session-header="true"]').length,
 				record: document.querySelectorAll('[data-tom-record-riff="true"]').length,
-				chips: document.querySelectorAll('[data-tom-quick-chips="true"]').length,
 			})`,
 		);
 
-		assert.deepEqual(composerCounts, { header: 0, record: 0, chips: 0 });
+		assert.deepEqual(composerCounts, { header: 0, record: 0 });
 
 		// Also check SessionMusicTransportHeader directly via registered SessionParts header slot.
 		await page.open(`/?app=pedroklein.tom-header-gate-test.header-probe&session=${normalSessionId}`);
@@ -565,10 +556,9 @@ export default defineFacet((_host, self) => {
 		assert.deepEqual(page.server.errors, []);
 	});
 
-	it("renders Tom transport header, record riff button, and quick-chips when MusicSessionKind is on the session", async () => {
+	it("renders Tom transport header and record riff button when MusicSessionKind is on the session", async () => {
 		await page.open(directMusicSessionPath);
 		await page.browser.wait(`document.querySelector('[data-tom-record-riff="true"]') !== null`);
-		await page.browser.wait(`document.querySelector('[data-tom-quick-chips="true"]') !== null`);
 
 		await page.open(`/?app=pedroklein.tom-header-gate-test.header-probe&session=${directMusicSessionId}`);
 		await page.browser.wait(`document.querySelector('[data-tom-session-header="true"]') !== null`);
@@ -587,10 +577,89 @@ export default defineFacet((_host, self) => {
 		assert.deepEqual(page.server.errors, []);
 	});
 
+	it("puts a recorded take in the composer as a chip Backspace removes, with no fixed prompt chips", async () => {
+		await page.open(directMusicSessionPath);
+		await page.browser.wait(`document.querySelector('[data-tom-record-riff="true"]') !== null`);
+
+		assert.equal(await page.browser.evaluate<boolean>(`document.body.textContent.includes("Slow to 75%")`), false);
+
+		const takeChips = `Array.from(document.querySelectorAll('[data-composer-field] [data-chip-kind="mention"]')).filter((chip) => chip.textContent.includes("Take 1")).length`;
+
+		await page.browser.click('[data-tom-record-riff="true"]');
+
+		await page.browser.wait(
+			`document.querySelector('[data-tom-record-riff="true"]')?.getAttribute("data-recording") === "true"`,
+		);
+
+		await page.browser.click('[data-tom-record-riff="true"]');
+		await page.browser.wait(`${takeChips} === 1`);
+
+		assert.equal(await page.browser.evaluate<number>(`document.querySelectorAll("[data-tom-last-take]").length`), 0);
+
+		for (let press = 0; press < 3 && (await page.browser.evaluate<number>(takeChips)) > 0; press += 1) {
+			await page.browser.call("Input.dispatchKeyEvent", {
+				type: "keyDown",
+				key: "Backspace",
+				code: "Backspace",
+				windowsVirtualKeyCode: 8,
+			});
+
+			await page.browser.call("Input.dispatchKeyEvent", {
+				type: "keyUp",
+				key: "Backspace",
+				code: "Backspace",
+				windowsVirtualKeyCode: 8,
+			});
+		}
+
+		await page.browser.wait(`${takeChips} === 0`);
+		assert.deepEqual(page.browser.errors, []);
+		assert.deepEqual(page.server.errors, []);
+	});
+
+	it("draws the composer part with Pi Roam's light and dark theme outside tom.app", async () => {
+		await page.open(directMusicSessionPath);
+		await page.browser.wait(`document.querySelector('[data-tom-record-riff="true"]') !== null`);
+
+		const colors = `(() => {
+			const resolve = (parent, tokens) => {
+				const probe = document.createElement("span");
+				probe.style.color = tokens[0];
+				probe.style.borderColor = tokens[1];
+				parent.append(probe);
+				const style = getComputedStyle(probe);
+				const found = { surface: style.color, ink: style.borderTopColor };
+				probe.remove();
+				return found;
+			};
+			const part = document.querySelector('[data-tom-record-riff="true"]').parentElement;
+			return {
+				tom: resolve(part, ["var(--tom-surface)", "var(--tom-ink)"]),
+				roam: resolve(document.body, ["var(--semantic-color-background-surface)", "var(--semantic-color-text-primary)"]),
+			};
+		})()`;
+
+		const read = async (scheme: "light" | "dark") => {
+			await page.browser.evaluate(`document.documentElement.setAttribute("data-color-scheme", "${scheme}")`);
+
+			return page.browser.evaluate<{
+				tom: { surface: string; ink: string };
+				roam: { surface: string; ink: string };
+			}>(colors);
+		};
+
+		const light = await read("light");
+		const dark = await read("dark");
+
+		assert.deepEqual(light.tom, light.roam);
+		assert.deepEqual(dark.tom, dark.roam);
+		assert.notEqual(light.tom.surface, dark.tom.surface);
+		assert.deepEqual(page.browser.errors, []);
+	});
+
 	it("inherits MusicSessionKind from a parent Music workspace in child sessions", async () => {
 		await page.open(inheritedMusicSessionPath);
 		await page.browser.wait(`document.querySelector('[data-tom-record-riff="true"]') !== null`);
-		await page.browser.wait(`document.querySelector('[data-tom-quick-chips="true"]') !== null`);
 
 		await page.open(`/?app=pedroklein.tom-header-gate-test.header-probe&session=${inheritedMusicSessionId}`);
 		await page.browser.wait(`document.querySelector('[data-tom-session-header="true"]') !== null`);
@@ -693,7 +762,6 @@ import {
 	LearnHarnessCheckCard,
 	MixDiagnosticCard,
 	MusicTransportHeader,
-	PracticeQuickChips,
 	RecordRiffButton,
 } from "./src/web/session/index.ts";
 import "./src/web/theme/tokens.css";
@@ -828,30 +896,23 @@ function MusicSessionHarness(): JSX.Element {
 				initialElapsedSec={1080}
 				stageTarget="guitar"
 				i18n={i18n}
-				theme={theme}
 				onOpenStage={(target) => setStageOpens((prev) => [...prev, target])}
 			/>
 
 			<CoverPipelineCard
 				payload={PIPELINE}
-				theme={theme}
 				onOpenStage={(target) => setStageOpens((prev) => [...prev, \`pipeline:\${target}\`])}
 			/>
 
-			<ChordProgressionCard data={CHORD_CARD} i18n={i18n} theme={theme} />
+			<ChordProgressionCard data={CHORD_CARD} i18n={i18n} />
 
-			<LearnHarnessCheckCard data={CHECK_CARD} theme={theme} />
+			<LearnHarnessCheckCard data={CHECK_CARD} />
 
-			<MixDiagnosticCard data={MIX_CARD} theme={theme} />
+			<MixDiagnosticCard data={MIX_CARD} />
 
 			<div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
 				<div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-					<RecordRiffButton
-						theme={theme}
-						onAttachTake={(_take, formatted) =>
-							setComposerText((prev) => (prev.length > 0 ? \`\${prev} \${formatted}\` : formatted))
-						}
-					/>
+					<RecordRiffButton onTake={(take) => setComposerText(\`\${take.take} \${String(take.microphone)}\`)} />
 					<input
 						type="text"
 						data-test-composer-input="true"
@@ -860,10 +921,6 @@ function MusicSessionHarness(): JSX.Element {
 						style={{ flex: 1, height: "34px", padding: "0 10px" }}
 					/>
 				</div>
-				<PracticeQuickChips
-					theme={theme}
-					onPickChip={(chip) => setComposerText(chip.prompt)}
-				/>
 			</div>
 		</div>
 	);
@@ -1018,7 +1075,7 @@ export default defineFacet((_host, self) => {
 			assert.ok(provenances.includes("derived"));
 			assert.ok(provenances.includes("estimate"));
 
-			// 5. MusicComposerParts: Record riff / hum mic toggle + contextual quick-chips
+			// 5. MusicComposerParts: Record riff / hum hands the take over
 			await page.browser.click('[data-tom-record-riff="true"]');
 
 			await page.browser.wait(
@@ -1035,13 +1092,18 @@ export default defineFacet((_host, self) => {
 				`document.querySelector('[data-test-composer-input="true"]')?.value ?? ""`,
 			);
 
-			assert.ok(recordedVal.includes("[Recorded take take-1"), `expected take attachment, got: ${recordedVal}`);
+			assert.match(recordedVal, /^take-1 (true|false)$/);
 
-			await page.browser.click('[data-tom-quick-chip="slow-75"]');
+			const recordBg = `(() => {
+				const probe = document.createElement("span");
+				probe.style.color = "var(--tom-surface)";
+				document.querySelector('[data-tom-record-riff="true"]').parentElement.append(probe);
+				const color = getComputedStyle(probe).color;
+				probe.remove();
+				return color;
+			})()`;
 
-			await page.browser.wait(
-				`(document.querySelector('[data-test-composer-input="true"]')?.value ?? "").includes("75%")`,
-			);
+			assert.equal(await page.browser.evaluate<string>(recordBg), "rgb(255, 253, 248)");
 
 			// 6. Switch to Dark theme Jacarandá Night (#141210)
 			await page.browser.click('[data-test-theme="dark"]');
@@ -1049,6 +1111,14 @@ export default defineFacet((_host, self) => {
 			await page.browser.wait(
 				`getComputedStyle(document.querySelector('.tom-root')).backgroundColor === "rgb(20, 18, 16)"`,
 			);
+
+			assert.equal(await page.browser.evaluate<string>(recordBg), "rgb(29, 26, 23)");
+
+			const cardBg = await page.browser.evaluate<string>(
+				`getComputedStyle(document.querySelector('[data-tom-mix-card]')).backgroundColor`,
+			);
+
+			assert.equal(cardBg, "rgb(29, 26, 23)");
 
 			// 7. Zero console/page/server errors
 			assert.deepEqual(page.browser.errors, []);

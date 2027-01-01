@@ -27,7 +27,6 @@ export interface MusicTransportHeaderProps {
 	readonly initialElapsedSec?: number;
 	readonly stageTarget?: StageTarget;
 	readonly i18n?: TomMusicI18nConfig;
-	readonly theme?: "light" | "dark";
 	readonly onOpenStage?: (target: StageTarget) => void;
 }
 
@@ -40,7 +39,6 @@ export function MusicTransportHeader({
 	initialElapsedSec = 1080,
 	stageTarget = "guitar",
 	i18n = DEFAULT_I18N,
-	theme,
 	onOpenStage,
 }: MusicTransportHeaderProps): JSX.Element {
 	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
@@ -86,11 +84,7 @@ export function MusicTransportHeader({
 	}
 
 	return (
-		<header
-			className="tom-session-surface tom-s-header"
-			data-tom-session-header="true"
-			{...(theme !== undefined ? { "data-tom-theme": theme } : {})}
-		>
+		<header className="tom-session-surface tom-s-header" data-tom-session-header="true">
 			<div className="tom-s-hdr-left">
 				<span className="tom-s-hdr-title" data-tom-header-song="true">
 					{songTitle}
@@ -204,7 +198,6 @@ function ActiveSessionMusicTransportHeader({
 	const songKey = context?.songKey ?? activeSong?.key ?? snapshot?.weeklyKey ?? "Dm";
 	const initialBpm = Math.round(context?.bpm ?? activeSong?.bpmCurrent ?? activeSong?.bpmTarget ?? 92);
 	const stageTarget = context?.stageTarget ?? "guitar";
-	const theme = snapshot?.config.theme === "dark" ? "dark" : "light";
 
 	return (
 		<MusicTransportHeader
@@ -213,7 +206,6 @@ function ActiveSessionMusicTransportHeader({
 			initialBpm={initialBpm}
 			stageTarget={stageTarget}
 			i18n={i18n}
-			theme={theme}
 			onOpenStage={() => {
 				navigate(homePath([], TomApp));
 			}}

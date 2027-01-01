@@ -327,7 +327,6 @@ export function TopicStudyView({ snapshot, actions, translator, music, topicId }
 										revisionId={study.pendingRevision ?? ""}
 										actions={studyActions}
 										i18n={snapshot.config.i18n}
-										theme={theme}
 									/>
 								))}
 							</div>

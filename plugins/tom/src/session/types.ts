@@ -110,17 +110,3 @@ export interface MusicSessionHeaderState {
 	readonly initialElapsedSec: number;
 	readonly stageTarget: StageTarget;
 }
-
-export interface QuickChipItem {
-	readonly id: string;
-	readonly label: string;
-	readonly prompt: string;
-}
-
-export interface RecordedTakeContext {
-	readonly id: string;
-	readonly durationSec: number;
-	readonly mimeType: string;
-	readonly recordedAt: string;
-	readonly note: string;
-}
