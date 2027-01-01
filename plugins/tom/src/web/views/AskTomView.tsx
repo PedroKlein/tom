@@ -4,7 +4,7 @@ import type { SessionComposerHandle } from "@earendil-works/pi-roam/v1/web/trans
 import { type JSX, type RefObject, useCallback, useRef, useState } from "react";
 import type { StudioSnapshot } from "../../../contract.ts";
 import { TomConversation } from "../chat/TomConversation.tsx";
-import { type TomTopicRef, useTomSession } from "../chat/useTomSession.ts";
+import type { TomSessionState, TomTopicRef } from "../chat/useTomSession.ts";
 import type { TomTranslator } from "../i18n.ts";
 import { ProposalList } from "../session/ProposalList.tsx";
 import { TomLogo } from "../theme/TomLogo.tsx";
@@ -16,6 +16,7 @@ interface AskTomViewProps {
 	readonly actions: StudioActions;
 	readonly translator: TomTranslator;
 	readonly topic?: TomTopicRef | undefined;
+	readonly session: TomSessionState;
 }
 
 const DAY_MS = 86_400_000;
@@ -358,9 +359,8 @@ function OpenedPane({
 	);
 }
 
-export function AskTomView({ snapshot, actions, translator, topic }: AskTomViewProps): JSX.Element {
+export function AskTomView({ snapshot, actions, translator, topic, session }: AskTomViewProps): JSX.Element {
 	const { t } = translator;
-	const session = useTomSession(topic);
 	const composer = useRef<SessionComposerHandle>(null);
 	const [answered, setAnswered] = useState<boolean>(false);
 	const [opened, setOpened] = useState<{ readonly workspace: WorkspaceId; readonly thing: ThingId }>();

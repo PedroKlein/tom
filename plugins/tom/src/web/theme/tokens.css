@@ -803,6 +803,12 @@
 	font-size: var(--tom-text-xs);
 }
 
+.tom-notice.warn {
+	margin: 10px 24px 0;
+	background: var(--tom-warn-soft);
+	color: var(--tom-warn-text);
+}
+
 .tom-mx-body {
 	display: flex;
 	flex-direction: column;
