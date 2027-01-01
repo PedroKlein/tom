@@ -1,6 +1,6 @@
-import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type Context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { TomChat } from "../../../contract.ts";
 
 const NO_READ = [] as const;
@@ -16,9 +16,15 @@ export type TomSessionState =
 	| { readonly kind: "ready"; readonly workspace: WorkspaceId }
 	| { readonly kind: "failed"; readonly error: string };
 
-export function useTomSession(topic: TomTopicRef | undefined): TomSessionState {
+export interface TomSession {
+	readonly state: TomSessionState;
+	readonly reset: ((ctx: Context) => Promise<void>) | undefined;
+}
+
+export function useTomSession(topic: TomTopicRef | undefined, enabled: boolean): TomSession {
 	const chat = useHeld(TomChat, {}, NO_READ);
-	const open = chat.kind === "ready" ? chat.held.plain.open : undefined;
+	const open = chat.kind === "ready" && enabled ? chat.held.plain.open : undefined;
+	const remake = chat.kind === "ready" ? chat.held.plain.reset : undefined;
 	const slot = topic?.id ?? "";
 	const [made, setMade] = useState<Readonly<Record<string, WorkspaceId>>>({});
 	const [failed, setFailed] = useState<Readonly<Record<string, string>>>({});
@@ -50,15 +56,30 @@ export function useTomSession(topic: TomTopicRef | undefined): TomSessionState {
 		};
 	}, [open, slot, workspace]);
 
+	const resetSlot = useCallback(
+		async (ctx: Context) => {
+			if (remake === undefined) {
+				return;
+			}
+
+			const session = await remake(slot === "" ? {} : { topic: slot }, ctx);
+
+			setMade((known) => ({ ...known, [slot]: session }));
+		},
+		[remake, slot],
+	);
+
+	const reset = workspace === undefined || remake === undefined ? undefined : resetSlot;
+
 	if (workspace !== undefined) {
-		return { kind: "ready", workspace };
+		return { state: { kind: "ready", workspace }, reset };
 	}
 
 	const error = failed[slot] ?? (chat.kind === "failed" ? chat.error : undefined);
 
 	if (error !== undefined || chat.kind === "unavailable") {
-		return { kind: "failed", error: error ?? "" };
+		return { state: { kind: "failed", error: error ?? "" }, reset };
 	}
 
-	return { kind: "loading" };
+	return { state: { kind: "loading" }, reset };
 }

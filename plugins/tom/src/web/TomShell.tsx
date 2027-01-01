@@ -1,7 +1,8 @@
+import { ConfirmPopover } from "@earendil-works/pi-roam/v1/web";
 import { type JSX, useMemo, useState } from "react";
 import type { StudioSnapshot } from "../../contract.ts";
 import type { ThemePreference } from "../config/index.ts";
-import type { TomTopicRef } from "./chat/useTomSession.ts";
+import { type TomTopicRef, useTomSession } from "./chat/useTomSession.ts";
 import { createTomTranslator, resolveBilingualMode } from "./i18n.ts";
 import { useMetronome } from "./metronome.ts";
 import { RhythmPage, StagePage } from "./practice/LivePractice.tsx";
@@ -27,6 +28,7 @@ export interface TomShellProps {
 	readonly topic?: TomTopicRef | undefined;
 	readonly topicMode?: "study" | "chat";
 	readonly routeInner?: readonly string[];
+	readonly missingTopic?: string | undefined;
 }
 
 function nextThemePreference(current: ThemePreference): ThemePreference {
@@ -40,6 +42,7 @@ export function TomShell({
 	topic,
 	topicMode = "study",
 	routeInner = [],
+	missingTopic,
 }: TomShellProps): JSX.Element {
 	const translator = useMemo(() => createTomTranslator(snapshot.config.i18n), [snapshot.config.i18n]);
 	const { t } = translator;
@@ -48,6 +51,9 @@ export function TomShell({
 	const effectiveTheme = snapshot.config.theme;
 	const modules = snapshot.config.modules;
 	const collabCount = snapshot.collabThreads.reduce((sum, thread) => sum + thread.comments.length, 0);
+	const studyView = activeView === "topic" && topic !== undefined && topicMode === "study";
+	const chatView = activeView === "home" || (activeView === "topic" && !studyView);
+	const chat = useTomSession(topic, chatView);
 
 	const music = useMemo(
 		() => ({
@@ -66,8 +72,6 @@ export function TomShell({
 		);
 	}
 
-	const studyView = activeView === "topic" && topic !== undefined && topicMode === "study";
-	const chatView = activeView === "home" || (activeView === "topic" && !studyView);
 	const repertoireTotal = snapshot.songs.length + (modules.references ? snapshot.references.length : 0);
 
 	const handleToggleTheme = (): void => {
@@ -359,6 +363,20 @@ export function TomShell({
 						)}
 
 						<div className="tom-tools">
+							{chatView && chat.reset !== undefined ? (
+								<ConfirmPopover
+									trigger={
+										<button type="button" className="tom-btn small quiet" data-tom-chat-reset="true">
+											{t("chatReset")}
+										</button>
+									}
+									title={t("chatResetTitle")}
+									text={topic === undefined ? t("chatResetHome") : t("chatResetTopic", topic.title)}
+									act={t("chatResetAct")}
+									data={{ "data-tom-chat-reset-confirm": "true" }}
+									onConfirm={chat.reset}
+								/>
+							) : null}
 							{chatView ? (
 								<button
 									type="button"
@@ -420,14 +438,20 @@ export function TomShell({
 						</div>
 					</header>
 
+					{missingTopic === undefined ? null : (
+						<output className="tom-notice warn" data-tom-topic-missing={missingTopic}>
+							{t("topicMissing", missingTopic, snapshot.config.storage.libraryDir)}
+						</output>
+					)}
 					{chatView ? (
 						<main className="tom-chat-main">
 							<AskTomView
-								key={topic?.id ?? ""}
+								key={`${topic?.id ?? ""}:${chat.state.kind === "ready" ? chat.state.workspace : ""}`}
 								snapshot={snapshot}
 								actions={actions}
 								translator={translator}
 								topic={topic}
+								session={chat.state}
 							/>
 						</main>
 					) : null}

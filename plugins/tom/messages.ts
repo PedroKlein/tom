@@ -11,6 +11,16 @@ export const messages = tomPlugin.messages({
 		chatTopicCrumb: "topic · chat",
 		chatOpening: "Opening your conversation with Tom…",
 		chatOwnerOnly: "Tom's chat opens for an owner of this Pi.",
+		chatReset: "New chat",
+		chatResetTitle: "Start a new chat?",
+		chatResetHome:
+			"Tom archives this conversation and starts an empty one, so it forgets what was said here. Your library files stay as they are.",
+		chatResetTopic: (title: string) =>
+			`Tom archives this conversation about ${title} and starts an empty one. The topic and its library files stay as they are.`,
+		chatResetAct: "Start new chat",
+		topicMissing: (topic: string, libraryDir: string) =>
+			`Topic “${topic}” isn't in the library at ${libraryDir}. It may be in another library folder; change the folder in Settings.`,
+		cardTopicMissing: (title: string, libraryDir: string) => `Topic ${title} isn't in the library at ${libraryDir}.`,
 		chatEmptyTitle: "Your library is empty",
 		chatEmptyBody:
 			"Tom has no songs, grooves or lessons built in. Tell it what you play and what you want to get better at, and it makes study material for you: drills at your tempo, grooves for your instrument, checks for what you're unsure of. You accept or drop each piece.",
@@ -802,6 +812,17 @@ export const messages = tomPlugin.messages({
 		chatTopicCrumb: "tópico · conversa",
 		chatOpening: "Abrindo sua conversa com o Tom…",
 		chatOwnerOnly: "A conversa do Tom abre para quem é dono deste Pi.",
+		chatReset: "Nova conversa",
+		chatResetTitle: "Começar uma nova conversa?",
+		chatResetHome:
+			"O Tom arquiva esta conversa e começa uma vazia, então esquece o que foi dito aqui. Os arquivos da sua biblioteca ficam como estão.",
+		chatResetTopic: (title: string) =>
+			`O Tom arquiva esta conversa sobre ${title} e começa uma vazia. O tópico e os arquivos da biblioteca ficam como estão.`,
+		chatResetAct: "Começar nova conversa",
+		topicMissing: (topic: string, libraryDir: string) =>
+			`O tópico “${topic}” não está na biblioteca em ${libraryDir}. Ele pode estar em outra pasta de biblioteca; troque a pasta em Configurações.`,
+		cardTopicMissing: (title: string, libraryDir: string) =>
+			`O tópico ${title} não está na biblioteca em ${libraryDir}.`,
 		chatEmptyTitle: "Sua biblioteca está vazia",
 		chatEmptyBody:
 			"O Tom não traz músicas, levadas ou lições prontas. Conte o que você toca e no que quer melhorar, e ele faz material de estudo para você: exercícios no seu andamento, levadas para o seu instrumento, testes para o que você ainda não domina. Você aceita ou descarta cada peça.",

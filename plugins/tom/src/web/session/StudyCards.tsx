@@ -655,27 +655,40 @@ export interface TopicContinuationCardProps {
 	readonly data: TopicContinuationData;
 	readonly onOpen: (topicId: string) => void;
 	readonly i18n?: TomMusicI18nConfig;
+	readonly missingFrom?: string | undefined;
 }
 
-export function TopicContinuationCard({ data, onOpen, i18n = DEFAULT_I18N }: TopicContinuationCardProps): JSX.Element {
+export function TopicContinuationCard({
+	data,
+	onOpen,
+	i18n = DEFAULT_I18N,
+	missingFrom,
+}: TopicContinuationCardProps): JSX.Element {
 	const tr = useMemo(() => createTomTranslator(i18n), [i18n]);
 
 	return (
 		<article className="tom-session-surface tom-s-card tom-sc-card" data-tom-topic-continuation={data.topicId}>
 			<header className="tom-s-card-head">
 				<span>{tr.t("cardTopicContinued", data.title)}</span>
-				<button
-					type="button"
-					className="tom-s-btn main"
-					data-tom-topic-continuation-open="true"
-					aria-label={tr.t("cardTopicOpenNamed", data.title)}
-					onClick={() => {
-						onOpen(data.topicId);
-					}}
-				>
-					{tr.t("cardTopicOpen")}
-				</button>
+				{missingFrom === undefined ? (
+					<button
+						type="button"
+						className="tom-s-btn main"
+						data-tom-topic-continuation-open="true"
+						aria-label={tr.t("cardTopicOpenNamed", data.title)}
+						onClick={() => {
+							onOpen(data.topicId);
+						}}
+					>
+						{tr.t("cardTopicOpen")}
+					</button>
+				) : null}
 			</header>
+			{missingFrom === undefined ? null : (
+				<p className="tom-sc-muted" data-tom-topic-continuation-missing="true">
+					{tr.t("cardTopicMissing", data.title, missingFrom)}
+				</p>
+			)}
 		</article>
 	);
 }
@@ -777,6 +790,11 @@ export function TopicContinuationEntryCard({ entry }: EntryRendererProps<TopicCo
 				navigate(homePath(["~topic", topicId, TOPIC_CHAT], TomApp));
 			}}
 			i18n={snapshot?.config.i18n ?? DEFAULT_I18N}
+			missingFrom={
+				snapshot === null || snapshot.topics.some(({ id }) => id === entry.data.topicId)
+					? undefined
+					: snapshot.config.storage.libraryDir
+			}
 		/>
 	);
 }

@@ -6,8 +6,8 @@ import { adaptTempoLadder } from "../drills/index.ts";
 import { getWeeklyKeyForDate } from "../learnharness/index.ts";
 import {
 	LearnerStore,
-	type StudyItem,
 	StudyConflictError,
+	type StudyItem,
 	StudyStateError,
 	StudyStore,
 	StudyValidationError,
