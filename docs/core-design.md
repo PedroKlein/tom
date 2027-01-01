@@ -26,7 +26,7 @@ Probes are graded by whoever can grade them reliably. The app grades objective a
 
 ## Portable study library
 
-Keep three storage tiers: canonical editable files in `libraryDir`, irreplaceable audio in `recordingsDir`, and regenerable downloads/stems/clips in `cacheDir`. Recordings and cache are excluded from library Git sync. Machine configuration holds paths; tracked examples use `~/Music/Tom`. No credentials or personal audio in the public repository.
+Keep three storage tiers: canonical editable files in `libraryDir`, irreplaceable audio in `recordingsDir`, and regenerable downloads/stems/clips in `cacheDir`. Recordings and cache are excluded from library Git sync. Machine configuration holds paths; tracked examples use `~/Music/Tom`. No credentials or personal audio in the public repository. A take recorded with Record riff / hum in a session's composer stays in the server's memory until the message carrying its chip is sent; the send saves it to `recordingsDir/takes/` (the audio and a JSON sidecar naming the session and conversation) and gives the agent its path. A take removed from the composer or never sent is never written.
 
 A **topic** is an editable collection named for a request, such as “Partido alto on nylon guitar”. It is not a new domain room. `topics/<id>/topic.json` stores title, request, its session ID, instrument IDs and ordered study-item IDs. Research sources (links with a short note and access date) live in `topics/<id>/sources.json` for as long as the topic exists, and items cite them by ID. An item can belong to several topics without duplicating its content.
 
