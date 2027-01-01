@@ -1,8 +1,9 @@
-import type { FacetSelf } from "@earendil-works/pi-roam/v1";
-import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import { BACKGROUND_CONTEXT, type FacetSelf } from "@earendil-works/pi-roam/v1";
+import { useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { mentionType } from "@earendil-works/pi-roam/v1/web/mentions";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type JSX, useEffect, useRef, useState } from "react";
+import { type JSX, useEffect, useMemo, useRef, useState } from "react";
+import { TAKE_AUDIO_MAX_CHARS, TomTakes } from "../../../contract.ts";
 import { messages } from "../../../messages.ts";
 import { tomPlugin } from "../../../plugin.ts";
 import { TakeMention, type TakeSubject } from "../../session/take-mention.ts";
@@ -11,6 +12,7 @@ import "./music-session.css";
 
 export interface RecordRiffButtonProps {
 	readonly onTake: (take: TakeSubject) => void;
+	readonly stage?: ((audio: Blob) => Promise<string | undefined>) | undefined;
 }
 
 interface ActiveRecorder {
@@ -18,8 +20,28 @@ interface ActiveRecorder {
 }
 
 const MIC_WAIT_MS = 250;
+const TAKE_AUDIO_MAX_BYTES = Math.floor((TAKE_AUDIO_MAX_CHARS * 3) / 4);
+const NO_READ = [] as const;
 
-export function RecordRiffButton({ onTake }: RecordRiffButtonProps): JSX.Element {
+async function base64Of(audio: Blob): Promise<string> {
+	const url = await new Promise<string>((resolve, reject) => {
+		const reader = new FileReader();
+
+		reader.onload = () => {
+			resolve(typeof reader.result === "string" ? reader.result : "");
+		};
+
+		reader.onerror = () => {
+			reject(reader.error ?? new Error("the take could not be read"));
+		};
+
+		reader.readAsDataURL(audio);
+	});
+
+	return url.slice(url.indexOf(",") + 1);
+}
+
+export function RecordRiffButton({ onTake, stage }: RecordRiffButtonProps): JSX.Element {
 	const { t } = useMessages(messages);
 	const [recording, setRecording] = useState<boolean>(false);
 	const recorderRef = useRef<ActiveRecorder | null>(null);
@@ -32,18 +54,26 @@ export function RecordRiffButton({ onTake }: RecordRiffButtonProps): JSX.Element
 		};
 	}, []);
 
-	const finishTake = (startedAt: number, mimeType: string, microphone: boolean): void => {
+	const finishTake = async (startedAt: number, mimeType: string, audio: Blob | undefined): Promise<void> => {
 		counterRef.current += 1;
+		const take = `take-${String(counterRef.current)}`;
 		const elapsedSec = Math.max(0.2, (Date.now() - startedAt) / 1000);
+		const recordedAt = new Date().toISOString();
 
 		setRecording(false);
 
+		const staged =
+			audio === undefined || audio.size === 0 || stage === undefined
+				? undefined
+				: await stage(audio).catch(() => undefined);
+
 		onTake({
-			take: `take-${String(counterRef.current)}`,
+			take,
 			durationSec: Math.round(elapsedSec * 10) / 10,
 			mimeType,
-			recordedAt: new Date().toISOString(),
-			microphone,
+			recordedAt,
+			microphone: audio !== undefined,
+			...(staged === undefined ? {} : { audio: staged }),
 		});
 	};
 
@@ -87,7 +117,7 @@ export function RecordRiffButton({ onTake }: RecordRiffButtonProps): JSX.Element
 		if (stream === null) {
 			recorderRef.current = {
 				stop: () => {
-					finishTake(startedAt, "audio/webm", false);
+					void finishTake(startedAt, "audio/webm", undefined);
 				},
 			};
 
@@ -97,13 +127,20 @@ export function RecordRiffButton({ onTake }: RecordRiffButtonProps): JSX.Element
 		}
 
 		const mediaRecorder = new MediaRecorder(stream);
+		const chunks: Blob[] = [];
+
+		mediaRecorder.ondataavailable = (event) => {
+			chunks.push(event.data);
+		};
 
 		mediaRecorder.onstop = () => {
 			for (const track of stream.getTracks()) {
 				track.stop();
 			}
 
-			finishTake(startedAt, mediaRecorder.mimeType || "audio/webm", true);
+			const mimeType = mediaRecorder.mimeType || "audio/webm";
+
+			void finishTake(startedAt, mimeType, new Blob(chunks, { type: mimeType }));
 		};
 
 		mediaRecorder.start();
@@ -136,15 +173,38 @@ export function RecordRiffButton({ onTake }: RecordRiffButtonProps): JSX.Element
 }
 
 export function ComposerRecordRiffPart({ where, insert, focus }: ComposerButtonProps): JSX.Element | null {
-	const { t } = useMessages(messages);
 	const { active } = useMusicSession(where.workspace);
 
-	if (!active) {
-		return null;
-	}
+	return active ? <StagingRecordRiff insert={insert} focus={focus} /> : null;
+}
+
+function StagingRecordRiff({ insert, focus }: Omit<ComposerButtonProps, "where">): JSX.Element {
+	const { t } = useMessages(messages);
+	const takes = useHeld(TomTakes, {}, NO_READ);
+	const plain = takes.kind === "ready" ? takes.held.plain : undefined;
+
+	const stage = useMemo(
+		() =>
+			plain === undefined
+				? undefined
+				: async (audio: Blob): Promise<string | undefined> => {
+						if (audio.size > TAKE_AUDIO_MAX_BYTES) {
+							return undefined;
+						}
+
+						const { audio: staged } = await plain.stage(
+							{ audio: await base64Of(audio), mimeType: audio.type || "audio/webm" },
+							BACKGROUND_CONTEXT,
+						);
+
+						return staged;
+					},
+		[plain],
+	);
 
 	return (
 		<RecordRiffButton
+			stage={stage}
 			onTake={(take) => {
 				insert([
 					{

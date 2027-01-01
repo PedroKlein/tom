@@ -2,6 +2,7 @@ import { access } from "node:fs/promises";
 import path from "node:path";
 import {
 	allow,
+	type Ctx,
 	constant,
 	defineFacet,
 	deny,
@@ -66,6 +67,7 @@ import {
 	loadTomConfig,
 	saveTomConfig,
 	type TomConfig,
+	type TomStorageConfig,
 } from "./src/config/index.ts";
 import {
 	type Composition,
@@ -92,6 +94,7 @@ import { livePracticeRpc } from "./src/server/live-practice.ts";
 import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
 import { studyRpc } from "./src/server/study-rpc.ts";
 import { studySpaceRpc } from "./src/server/study-space.ts";
+import { serveTakes } from "./src/server/takes.ts";
 import { checkTomAudioToolHealth } from "./src/server/tool-health.ts";
 import { resolveInsideDir, sanitizeSlug, TomLibraryStore } from "./src/store/index.ts";
 
@@ -307,15 +310,18 @@ const StudioLocal = tomPlugin.local("studio-local", {
 export default defineFacet((host) => {
 	serveActiveLibrary(host);
 
-	serveTomChat(host, async (ctx) => {
+	const activeStorage = async (ctx: Ctx<PiRoamPrincipal>): Promise<TomStorageConfig> => {
 		const active = await ctx.get(TomActiveLibrary, {});
 
 		try {
-			return (await loadTomConfig(await active.libraryDir({}, ctx))).storage.libraryDir;
+			return (await loadTomConfig(await active.libraryDir({}, ctx))).storage;
 		} finally {
 			active.release();
 		}
-	});
+	};
+
+	serveTomChat(host, async (ctx) => (await activeStorage(ctx)).libraryDir);
+	serveTakes(host, async (ctx) => (await activeStorage(ctx)).recordingsDir);
 
 	thingServer(host, MusicSessionKind, {
 		values: [MusicSessionValue],

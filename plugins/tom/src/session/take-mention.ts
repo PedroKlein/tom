@@ -1,4 +1,4 @@
-import { bool, num, obj, type Static, str } from "@earendil-works/pi-roam/v1";
+import { bool, num, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
 import { tomPlugin } from "../../plugin.ts";
 
@@ -8,6 +8,7 @@ export const TakeSubject = obj({
 	mimeType: str({ min: 1, max: 100 }),
 	recordedAt: str({ min: 1, max: 40 }),
 	microphone: bool(),
+	audio: opt(str({ min: 1, max: 80 })),
 });
 
 export type TakeSubject = Static<typeof TakeSubject>;

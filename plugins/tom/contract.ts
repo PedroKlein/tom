@@ -8,6 +8,7 @@ import {
 	map,
 	method,
 	nul,
+	nullable,
 	num,
 	obj,
 	oneOf,
@@ -77,6 +78,32 @@ export const TomChat = tomPlugin.remote("chat", {
 	methods: {
 		open: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId),
 		reset: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId),
+	},
+});
+
+export const TAKE_AUDIO_MAX_CHARS = 12_000_000;
+
+export const TomTakes = tomPlugin.remote("takes", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		stage: method(
+			obj({ audio: str({ min: 1, max: TAKE_AUDIO_MAX_CHARS }), mimeType: str({ min: 1, max: 100 }) }),
+			obj({ audio: str() }),
+		),
+		keep: method(
+			obj({
+				audio: str({ min: 1, max: 80 }),
+				take: str({ min: 1, max: 80 }),
+				conversation: str({ max: 20 }),
+				recordedAt: str({ min: 1, max: 40 }),
+				durationSec: num({ min: 0, max: 86_400 }),
+			}),
+			nullable(obj({ path: str(), mimeType: str(), bytes: int({ min: 0 }) })),
+		),
 	},
 });
 
