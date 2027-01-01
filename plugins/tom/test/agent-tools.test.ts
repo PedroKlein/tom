@@ -37,6 +37,11 @@ async function _studioOf(ctx: StudioCtx) {
 }
 
 const TOM_ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+const MENTIONS_PLUGIN = fileURLToPath(
+	new URL("../../../node_modules/@earendil-works/pi-roam/plugins/mentions/", import.meta.url),
+);
+
 const PREV_LIBRARY_DIR = process.env["TOM_LIBRARY_DIR"];
 const NOW = "2026-05-01T10:00:00.000Z";
 
@@ -195,7 +200,7 @@ describe("Tom agent tools in a Music Session", () => {
 		server = await testServer({ plugins: [TOM_ROOT, TEST_MODEL_PROVIDER], bases: "installed" }, context);
 		const me = await owner(server, context);
 		person = { kind: "person", person: me.person, name: me.name };
-		h = await testHarness(server, { plugins: [TOM_ROOT], settings: "agent thing" }, context);
+		h = await testHarness(server, { plugins: [TOM_ROOT, MENTIONS_PLUGIN], settings: "agent thing" }, context);
 
 		const thing = await server.host.root(async (ctx) => {
 			const things = await ctx.get(Things, {});

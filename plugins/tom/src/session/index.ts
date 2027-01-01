@@ -15,16 +15,13 @@ export {
 	buildDefaultAlphaTexForChords,
 	COVER_PIPELINE_STEP_ORDER,
 	type CoverPipelineSummary,
-	DEFAULT_QUICK_CHIPS,
 	formatCoverPipelineStep,
 	formatSessionTimer,
-	formatTakeAttachmentNote,
 	gradeLearnHarnessCheck,
 	type LearnHarnessGradeResult,
 	parseCoverPipelinePayload,
 	summarizeCoverPipeline,
 	toMixDiagnosticCardData,
-	validateQuickChipsGuardrail,
 } from "./logic.ts";
 export type {
 	ChordCardItem,
@@ -40,7 +37,5 @@ export type {
 	MixDiagnosticCardData,
 	MixDiagnosticMetric,
 	MusicSessionHeaderState,
-	QuickChipItem,
-	RecordedTakeContext,
 	StageTarget,
 } from "./types.ts";

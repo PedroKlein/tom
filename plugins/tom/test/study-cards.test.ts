@@ -239,11 +239,10 @@ function Harness(): JSX.Element {
 			<button type="button" data-test-theme="dark" onClick={() => setTheme("dark")}>Dark</button>
 			<span data-test-calls={JSON.stringify(calls)} />
 			{Object.values(studies).map((s) => (
-				<StudyProposalCard key={s.id} study={s} revisionId={s.id === "update" ? "r2" : "r1"} actions={actions} theme={theme} />
+				<StudyProposalCard key={s.id} study={s} revisionId={s.id === "update" ? "r2" : "r1"} actions={actions} />
 			))}
 			<LearnerUpdateCard
 				update={learner}
-				theme={theme}
 				decide={async (input) => {
 					log({ method: "decideLearnerUpdate", input });
 					setLearner((prev) => ({ ...prev, state: input.action === "accept" ? "accepted" : "dropped", decision: { by: "person", at: "2026-06-02" } }));
@@ -251,7 +250,6 @@ function Harness(): JSX.Element {
 			/>
 			<PracticeOpenCard
 				data={{ studyId: "fresh", revision: "r1", title: "Groove fresh", target: "rhythm-lab", instrumentId: "nylon", instrumentName: "Nylon guitar" }}
-				theme={theme}
 				onOpen={(segment) => log({ method: "open", input: segment })}
 			/>
 		</div>
@@ -452,7 +450,10 @@ describe("study proposal cards in Chromium", { skip: BROWSER_SKIP }, () => {
 		assert.deepEqual(recorded.find((call) => call.method === "open")?.input, ["~rhythm", "fresh"]);
 
 		await page.browser.click('[data-test-theme="dark"]');
-		await page.browser.wait(`document.querySelector('[data-tom-study-card="fresh"]').dataset.tomTheme === "dark"`);
+
+		await page.browser.wait(
+			`getComputedStyle(document.querySelector('[data-tom-study-card="fresh"]')).backgroundColor === "rgb(29, 26, 23)"`,
+		);
 
 		const background = await page.browser.evaluate<string>(
 			`getComputedStyle(document.querySelector('[data-tom-study-card="fresh"]')).backgroundColor`,

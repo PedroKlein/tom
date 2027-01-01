@@ -10,8 +10,6 @@ import type {
 	LearnHarnessCheckCardData,
 	MixDiagnosticCallout,
 	MixDiagnosticCardData,
-	QuickChipItem,
-	RecordedTakeContext,
 } from "./types.ts";
 
 export const COVER_PIPELINE_STEP_ORDER: readonly CoverPipelineStepId[] = [
@@ -21,34 +19,6 @@ export const COVER_PIPELINE_STEP_ORDER: readonly CoverPipelineStepId[] = [
 	"ffmpeg",
 	"transcription",
 	"self_check",
-];
-
-export const DEFAULT_QUICK_CHIPS: readonly QuickChipItem[] = [
-	{
-		id: "slow-75",
-		label: "Slow to 75%",
-		prompt: "Slow playback to 75% tempo so I can lock in the fingering.",
-	},
-	{
-		id: "loop-12-16",
-		label: "Loop bar 12–16",
-		prompt: "Loop bars 12–16 and highlight the voice-leading transition.",
-	},
-	{
-		id: "check-timing",
-		label: "Check my timing",
-		prompt: "Check my timing on the last passage and note where I rush or drag.",
-	},
-	{
-		id: "explain-turnaround",
-		label: "Explain this turnaround",
-		prompt: "Explain the harmonic function of this turnaround in context.",
-	},
-	{
-		id: "transcribe-take",
-		label: "Transcribe my recorded take",
-		prompt: "Transcribe my recorded take into chords and staff notation without inventing new material.",
-	},
 ];
 
 // Matches offers/requests to generate, write, rewrite, or suggest lyrics, melodies, or harmonies.
@@ -80,13 +50,6 @@ export function assertMusicSessionGuardrail(text: string, fieldName = "session c
 				`violates Tom's human-only composition authorship guardrail: "${trimmed}"`,
 			);
 		}
-	}
-}
-
-export function validateQuickChipsGuardrail(chips: readonly QuickChipItem[]): void {
-	for (const chip of chips) {
-		assertMusicSessionGuardrail(chip.label, `quick chip "${chip.id}" label`);
-		assertMusicSessionGuardrail(chip.prompt, `quick chip "${chip.id}" prompt`);
 	}
 }
 
@@ -303,13 +266,6 @@ export function formatSessionTimer(elapsedSec: number): string {
 	}
 
 	return `0m ${String(secs).padStart(2, "0")}s`;
-}
-
-export function formatTakeAttachmentNote(take: RecordedTakeContext): string {
-	const sec = Math.max(0.1, Math.round(take.durationSec * 10) / 10).toFixed(1);
-	const note = take.note.trim().length > 0 ? ` — ${take.note.trim()}` : "";
-
-	return `[Recorded take ${take.id} · ${sec}s · ${take.mimeType}${note}]`;
 }
 
 // Converts a MIDI note number to an alphaTex guitar fret.string coordinate (standard tuning E2-A2-D3-G3-B3-E4).
