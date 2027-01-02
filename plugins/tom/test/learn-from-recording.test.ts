@@ -263,6 +263,46 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 		assert.deepEqual(await readdir(join(cacheDir, "incoming")), []);
 	});
 
+	it("learns from a dropped audio file and keeps no copy of the upload", async () => {
+		process.env["PATH"] = fullBin;
+
+		const tone = join(tempRoot, "tone.mp3");
+
+		execFileSync(FFMPEG ?? "", [
+			"-loglevel",
+			"error",
+			"-y",
+			"-f",
+			"lavfi",
+			"-i",
+			"sine=frequency=220",
+			"-t",
+			"2",
+			tone,
+		]);
+
+		const run = await asPerson(async (learn) => {
+			const { upload } = await learn.upload({
+				chunk: (await readFile(tone)).toString("base64"),
+				fileName: "tone.mp3",
+			});
+
+			const { run: id } = await learn.start({ upload });
+
+			return settled(learn, id);
+		});
+
+		assert.equal(run.status, "done", JSON.stringify(run));
+
+		const stored = JSON.parse(await readFile(join(libraryDir, "songs", run.songId ?? "", "song.json"), "utf8")) as {
+			readonly media: { readonly videoPath?: string; readonly audioPath: string };
+		};
+
+		assert.equal(stored.media.videoPath, undefined);
+		assert.ok(existsSync(stored.media.audioPath));
+		assert.deepEqual(await readdir(join(cacheDir, "incoming")), []);
+	});
+
 	it("says which tool is missing, with its install hint, at the stage that needs it", async () => {
 		process.env["PATH"] = noAllin1Bin;
 
