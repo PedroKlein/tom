@@ -17,7 +17,18 @@ export interface FretDot {
 }
 
 const LEFT_PAD = 42;
-const FRET_W = 54;
+const FIRST_FRET_W = 54;
+// Frets narrow up the neck as on a guitar (each is 2^(-1/12) of the one before), so 19 frets fit where 12 even ones did.
+const SCALE = FIRST_FRET_W / (1 - 2 ** (-1 / 12));
+
+function wireX(fret: number): number {
+	return LEFT_PAD + SCALE * (1 - 2 ** (-fret / 12));
+}
+
+function fretMidX(fret: number): number {
+	return (wireX(fret - 1) + wireX(fret)) / 2;
+}
+
 const TOP_PAD = 24;
 const ROW_H = 22;
 const INLAYS = [3, 5, 7, 9, 12, 15, 17, 19];
@@ -42,7 +53,8 @@ export function FretboardNeck({
 	readonly dots: readonly FretDot[];
 	readonly label: string;
 }): JSX.Element {
-	const width = LEFT_PAD + fretCount * FRET_W + 18;
+	const neckEnd = wireX(fretCount);
+	const width = neckEnd + 18;
 	const height = TOP_PAD + 6 * ROW_H + 14;
 	const yOf = (string: number): number => TOP_PAD + (string - 1) * ROW_H + 3;
 	const ordered = [...dots].sort((a, b) => Number(a.tone !== "next") - Number(b.tone !== "next"));
@@ -52,7 +64,7 @@ export function FretboardNeck({
 			<svg
 				viewBox={`0 0 ${String(width)} ${String(height)}`}
 				width="100%"
-				height={height}
+				style={{ maxWidth: `${String(Math.ceil(width))}px` }}
 				role="img"
 				aria-label={label}
 				data-tom-guitar-fretboard="true"
@@ -62,7 +74,7 @@ export function FretboardNeck({
 				<rect
 					x={LEFT_PAD}
 					y={TOP_PAD - 8}
-					width={fretCount * FRET_W}
+					width={neckEnd - LEFT_PAD}
 					height={6 * ROW_H}
 					rx="6"
 					fill="var(--tom-sunken)"
@@ -71,7 +83,7 @@ export function FretboardNeck({
 
 				{Array.from({ length: fretCount }, (_, idx) => {
 					const fretNum = idx + 1;
-					const x = LEFT_PAD + fretNum * FRET_W;
+					const x = wireX(fretNum);
 
 					return (
 						<g key={`fret-${String(fretNum)}`}>
@@ -84,7 +96,7 @@ export function FretboardNeck({
 								strokeWidth="1.2"
 							/>
 							<text
-								x={x - FRET_W / 2}
+								x={fretMidX(fretNum)}
 								y="12"
 								textAnchor="middle"
 								fontSize="10.5"
@@ -95,7 +107,7 @@ export function FretboardNeck({
 							</text>
 							{INLAYS.includes(fretNum) ? (
 								<circle
-									cx={x - FRET_W / 2}
+									cx={fretMidX(fretNum)}
 									cy={TOP_PAD - 8 + 3 * ROW_H}
 									r="4"
 									fill="var(--tom-line-2)"
@@ -117,7 +129,7 @@ export function FretboardNeck({
 				{capo > 0 ? (
 					<g data-tom-capo-bar="true">
 						<rect
-							x={LEFT_PAD + (capo - 0.65) * FRET_W}
+							x={wireX(capo) - 0.35 * (wireX(capo) - wireX(capo - 1)) - 5}
 							y={TOP_PAD - 11}
 							width="10"
 							height={6 * ROW_H + 6}
@@ -125,7 +137,7 @@ export function FretboardNeck({
 							fill="var(--tom-main)"
 						/>
 						<text
-							x={LEFT_PAD + (capo - 0.65) * FRET_W + 5}
+							x={wireX(capo) - 0.35 * (wireX(capo) - wireX(capo - 1))}
 							y={height - 2}
 							textAnchor="middle"
 							fontSize="9.5"
@@ -158,7 +170,7 @@ export function FretboardNeck({
 							<line
 								x1={LEFT_PAD}
 								y1={y}
-								x2={LEFT_PAD + fretCount * FRET_W}
+								x2={neckEnd}
 								y2={y}
 								stroke="var(--tom-line-3)"
 								strokeWidth={string > 4 ? "1.8" : "1.1"}
@@ -171,7 +183,8 @@ export function FretboardNeck({
 					.filter((dot) => dot.fret <= fretCount)
 					.map((dot) => {
 						const y = yOf(dot.string);
-						const cx = dot.fret <= capo ? LEFT_PAD - 10 + capo * FRET_W : LEFT_PAD + (dot.fret - 0.5) * FRET_W;
+						const cx = dot.fret <= capo ? wireX(capo) - 10 : fretMidX(dot.fret);
+						const w = Math.min(28, Math.max(20, wireX(dot.fret) - wireX(dot.fret - 1) - 2));
 						const next = dot.tone === "next";
 
 						return (
@@ -183,9 +196,9 @@ export function FretboardNeck({
 							>
 								{dot.title !== undefined ? <title>{dot.title}</title> : null}
 								<rect
-									x={cx - 14}
+									x={cx - w / 2}
 									y={y - 9}
-									width="28"
+									width={w}
 									height="18"
 									rx="9"
 									fill={DOT_FILL[dot.tone]}

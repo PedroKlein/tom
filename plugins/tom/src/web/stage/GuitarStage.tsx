@@ -496,7 +496,7 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 				<p data-tom-score-unavailable="true">{translator.t("stageScoreUnavailable")}</p>
 			)}
 
-			<div className="tom-guitar-bottom">
+			<div className="tom-guitar-bottom" data-single={activeVoicing === null ? "true" : undefined}>
 				<section className="tom-stage-card" data-name="Interactive guitar fretboard">
 					<div className="tom-stage-card-head">
 						<div>
