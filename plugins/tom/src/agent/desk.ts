@@ -402,7 +402,7 @@ export async function readContext(scope: DeskScope, input: ContextInput): Promis
 		notes: [
 			"Unknown ability stays unknown until observed: ask for a short probe when there is no baseline.",
 			"Dropped items were declined by the person: do not propose the same thing again.",
-			"A song with a recording was learned from a recording the person chose: its audio, video, stems and beats.json (beats, downbeats, sections) are local files to read. Its key is ? until someone hears it; transcriptionUnavailable says why no transcription exists. Never download media yourself.",
+			"A song with a recording was learned from a recording the person chose: its audio, video and stems are local files to read, with beat-grid.json (beat_this's beats and downbeats) or, for older songs, beats.json (allin1's beats, downbeats and sections). Its key and tuning are estimates from the draft's notes (key ? without a draft; media.tuningUncertain when the tuning is only assumed); transcriptionUnavailable says why no transcription exists. Never download media yourself.",
 		],
 	};
 }

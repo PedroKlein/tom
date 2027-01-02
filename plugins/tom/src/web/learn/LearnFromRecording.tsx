@@ -14,6 +14,7 @@ const STAGE_LABEL: Readonly<Record<Stage["stage"], string>> = {
 	download: "learnStageDownload",
 	import: "learnStageImport",
 	stems: "learnStageStems",
+	beats: "learnStageBeats",
 	structure: "learnStageStructure",
 	transcription: "learnStageTranscription",
 };

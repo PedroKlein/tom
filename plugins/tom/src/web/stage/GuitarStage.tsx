@@ -207,11 +207,8 @@ function voicingDots(
 }
 
 export function GuitarStage({ source, control, translator, i18n, theme = "light" }: GuitarStageProps): JSX.Element {
-	const initialTuning = parseGuitarTuning(source.tuning ?? "standard");
-
-	const [tuningId, setTuningId] = useState<GuitarTuningId>(
-		initialTuning.id === "custom" ? "standard" : initialTuning.id,
-	);
+	const songTuning = useMemo(() => parseGuitarTuning(source.tuning ?? "standard"), [source.tuning]);
+	const [tuningId, setTuningId] = useState<GuitarTuningId | "custom">(songTuning.id);
 
 	const [capo, setCapo] = useState<number>(() => clampCapo(source.capo ?? 0));
 	const [activeBar, setActiveBar] = useState<number>(1);
@@ -261,7 +258,7 @@ export function GuitarStage({ source, control, translator, i18n, theme = "light"
 		}
 	});
 
-	const tuning = GUITAR_TUNINGS[tuningId];
+	const tuning = tuningId === "custom" ? songTuning : GUITAR_TUNINGS[tuningId];
 	const fingeringTuning = useMemo(() => tuning.midiNotes.map((midi) => midi + capo), [tuning, capo]);
 
 	const scoreEvents = useMemo(() => {
@@ -471,9 +468,10 @@ export function GuitarStage({ source, control, translator, i18n, theme = "light"
 									data-tom-guitar-tuning="true"
 									value={tuningId}
 									onChange={(event) => {
-										setTuningId(event.target.value as GuitarTuningId);
+										setTuningId(event.target.value as GuitarTuningId | "custom");
 									}}
 								>
+									{songTuning.id === "custom" ? <option value="custom">{songTuning.label}</option> : null}
 									{(Object.keys(GUITAR_TUNINGS) as GuitarTuningId[]).map((id) => (
 										<option key={id} value={id}>
 											{GUITAR_TUNINGS[id].label}

@@ -83,6 +83,7 @@ describe("basic-pitch transcription", () => {
 		]);
 
 		assert.match(script, /from basic_pitch\.inference import predict/u);
+		assert.match(script, /onset_threshold=0\.6,\s+frame_threshold=0\.4,\s+minimum_note_length=100/u);
 
 		assert.deepEqual(args.slice(args.indexOf("-c") + 2), [
 			"--audio",
@@ -95,6 +96,8 @@ describe("basic-pitch transcription", () => {
 			"piano=/cache/media/yt-x/stems/piano.wav",
 			"--beats-json",
 			"/cache/media/yt-x/beats.json",
+			"--beat-source",
+			"allin1",
 		]);
 
 		const take = answering([[0, 0.5, 60, 90]]);

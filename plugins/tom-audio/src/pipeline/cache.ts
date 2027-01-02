@@ -96,6 +96,7 @@ export function getMediaCacheLayout(cacheDir: string, sourceKey: string): MediaC
 		sourceVideoPath: resolveInsideDir(sourceDir, "source.mp4"),
 		sourceAudioPath: resolveInsideDir(sourceDir, "source.wav"),
 		beatsPath: resolveInsideDir(sourceDir, "beats.json"),
+		beatGridPath: resolveInsideDir(sourceDir, "beat-grid.json"),
 		stemsDir,
 		stemPaths,
 		clipsDir: resolveInsideDir(sourceDir, "clips"),

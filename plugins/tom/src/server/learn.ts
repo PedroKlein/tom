@@ -119,33 +119,63 @@ async function fileHash(path: string): Promise<string> {
 	return hash.digest("hex").slice(0, 16);
 }
 
-function barAt(downbeats: readonly number[], timeSec: number): number {
-	const index = downbeats.findLastIndex((beat) => beat <= timeSec + 0.05);
+function barAt(barStarts: readonly number[], timeSec: number): number {
+	const index = barStarts.findLastIndex((start) => start <= timeSec + 0.05);
 
 	return Math.max(1, index + 1);
 }
 
-function songSections(structure: StepOutput): SongSection[] {
-	const downbeats = structure.downbeats ?? [];
+function nearest(times: readonly number[], timeSec: number): number {
+	return times.reduce((best, time) => (Math.abs(time - timeSec) < Math.abs(best - timeSec) ? time : best), timeSec);
+}
+
+// allin1 names the sections; their edges move to beat_this's nearest downbeat, and their bars count from the score's
+// first bar when there is a score (the bar grid starts where the music does, not at the recording's first beat).
+function songSections(
+	structure: StepOutput,
+	downbeats: readonly number[],
+	barStarts: readonly number[],
+): SongSection[] {
 	const seen = new Map<string, number>();
 
-	return (structure.sections ?? []).slice(0, 100).map((section) => {
+	const gaps = downbeats
+		.slice(1)
+		.map((time, index) => time - (downbeats[index] ?? 0))
+		.sort((a, b) => a - b);
+
+	const reach = (gaps[Math.floor(gaps.length / 2)] ?? 2) / 2;
+
+	const snap = (timeSec: number): number => {
+		const to = nearest(downbeats, timeSec);
+
+		return Math.max(0, Number((Math.abs(to - timeSec) <= reach ? to : timeSec).toFixed(3)));
+	};
+
+	return (structure.sections ?? []).slice(0, 100).flatMap((section) => {
 		const slug = slugOr(section.label, "section");
+		const startSec = snap(section.startSec);
+		const endSec = Math.max(startSec, snap(section.endSec));
+
+		if (endSec <= startSec && section.endSec > section.startSec && downbeats.length > 0) {
+			return [];
+		}
+
 		const n = (seen.get(slug) ?? 0) + 1;
-		const startBar = barAt(downbeats, section.startSec);
-		const endSec = Math.max(section.startSec, section.endSec);
+		const startBar = barAt(barStarts, startSec);
 
 		seen.set(slug, n);
 
-		return {
-			id: n === 1 ? slug : `${slug}-${String(n)}`,
-			label: section.label.slice(0, 120),
-			startSec: section.startSec,
-			endSec,
-			...(downbeats.length === 0
-				? {}
-				: { startBar, endBar: Math.max(startBar, barAt(downbeats, Math.max(section.startSec, endSec - 0.1))) }),
-		};
+		return [
+			{
+				id: n === 1 ? slug : `${slug}-${String(n)}`,
+				label: section.label.slice(0, 120),
+				startSec,
+				endSec,
+				...(barStarts.length === 0
+					? {}
+					: { startBar, endBar: Math.max(startBar, barAt(barStarts, Math.max(startSec, endSec - 0.1))) }),
+			},
+		];
 	});
 }
 
@@ -167,6 +197,7 @@ async function writeSong(
 ): Promise<Song> {
 	const media = outputs.get(spec.upload === undefined ? "download" : "import") ?? {};
 	const stems = outputs.get("stems");
+	const beats = outputs.get("beats");
 	const structure = outputs.get("structure");
 	const store = new TomLibraryStore(spec.storage.libraryDir);
 	const now = new Date().toISOString();
@@ -189,8 +220,12 @@ async function writeSong(
 			? media.videoPath
 			: await keepUpload(spec.upload, spec.storage.recordingsDir, sourceKey);
 
-	const bpm = structure?.bpm === undefined ? undefined : Math.round(structure.bpm);
 	const transcription = outputs.get("transcription")?.transcription;
+	const tempo = transcription?.bpm ?? beats?.bpm ?? structure?.bpm;
+	const bpm = tempo === undefined ? undefined : Math.round(tempo);
+	const downbeats = beats?.downbeats ?? structure?.downbeats ?? [];
+	const barStarts = transcription?.syncPoints.map((point) => point.timeSec) ?? downbeats;
+	const beatsPath = beats?.beatsPath ?? structure?.beatsPath;
 
 	const score =
 		transcription === undefined
@@ -208,11 +243,12 @@ async function writeSong(
 		instrumentIds: [],
 		genreIds: [],
 		state: "want-to-learn",
-		key: "?",
+		key: transcription?.key?.key ?? "?",
+		...(transcription?.tuning === undefined ? {} : { tuning: transcription.tuning.tuning }),
 		...(bpm !== undefined && bpm >= 1 && bpm <= 400 ? { bpmTarget: bpm } : {}),
 		bpmHistory: [],
 		...(spec.url === undefined ? {} : { sourceUrl: spec.url }),
-		sections: structure === undefined ? [] : songSections(structure),
+		sections: structure === undefined ? [] : songSections(structure, downbeats, barStarts),
 		...(score === undefined ? {} : { score }),
 		media: {
 			sourceKey,
@@ -220,7 +256,8 @@ async function writeSong(
 			...(video === undefined ? {} : { videoPath: video }),
 			...(stems?.stems === undefined ? {} : { stems: stems.stems }),
 			...(stems?.backend === undefined ? {} : { stemBackend: stems.backend }),
-			...(structure?.beatsPath === undefined ? {} : { beatsPath: structure.beatsPath }),
+			...(beatsPath === undefined ? {} : { beatsPath }),
+			...(transcription?.tuning === undefined || transcription.tuning.heard ? {} : { tuningUncertain: true }),
 			...(transcriptionUnavailable === undefined ? {} : { transcriptionUnavailable }),
 			learnedAt: now,
 		},
@@ -242,8 +279,12 @@ async function writeScore(spec: RunSpec, songId: string, outputs: ReadonlyMap<St
 
 	const { media } = song;
 
+	const tuning = song.tuning === undefined ? transcription.tuning : undefined;
+
 	return store.saveSong({
 		...song,
+		...(song.key === "?" && transcription.key !== undefined ? { key: transcription.key.key } : {}),
+		...(tuning === undefined ? {} : { tuning: tuning.tuning }),
 		score: {
 			format: "alphatex",
 			fileName: await store.saveSongScore(song.id, "alphatex", transcription.alphaTex),
@@ -256,6 +297,7 @@ async function writeScore(spec: RunSpec, songId: string, outputs: ReadonlyMap<St
 			...(media.stems === undefined ? {} : { stems: media.stems }),
 			...(media.stemBackend === undefined ? {} : { stemBackend: media.stemBackend }),
 			...(media.beatsPath === undefined ? {} : { beatsPath: media.beatsPath }),
+			...((tuning === undefined ? media.tuningUncertain === true : !tuning.heard) ? { tuningUncertain: true } : {}),
 			learnedAt: media.learnedAt,
 		},
 		updatedAt: new Date().toISOString(),
@@ -394,10 +436,12 @@ export function serveLearn(
 									endedAt,
 								});
 							} else if (result.unavailable === true && spec.song === undefined) {
-								transcriptionUnavailable =
-									result.installHint === undefined
-										? result.message
-										: `${result.message} (install: ${result.installHint})`;
+								if (stage === "transcription") {
+									transcriptionUnavailable =
+										result.installHint === undefined
+											? result.message
+											: `${result.message} (install: ${result.installHint})`;
+								}
 
 								setStage(spec.run, stage, {
 									status: "unavailable",
@@ -574,7 +618,7 @@ export function serveLearn(
 						person,
 						source: { kind, label: label.slice(0, 4000) },
 						status: "running",
-						stages: ([first, "stems", "structure", "transcription"] as const).map((stage) => ({
+						stages: ([first, "stems", "beats", "structure", "transcription"] as const).map((stage) => ({
 							stage,
 							status: "pending" as const,
 						})),

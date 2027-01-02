@@ -8,6 +8,7 @@ export const TOM_AUDIO_TOOL_IDS = [
 	"allin1",
 	"digital-ear",
 	"basic-pitch",
+	"beat-this",
 ] as const;
 
 export type TomAudioToolId = (typeof TOM_AUDIO_TOOL_IDS)[number];

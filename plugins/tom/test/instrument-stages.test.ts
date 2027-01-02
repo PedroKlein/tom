@@ -96,6 +96,19 @@ describe("Guitar Stage domain math: tunings, capo, voicings & video sync", () =>
 		assert.equal(computeFretboardNote(5, 0, dadgad, 0).midi, 62);
 	});
 
+	it("reads a song's tuning written as open strings with octaves, highest first as alphaTex writes it", () => {
+		assert.equal(parseGuitarTuning("E4 B3 G3 D3 A2 E2").id, "standard");
+		assert.equal(parseGuitarTuning("E4 B3 G3 D3 A2 D2").id, "drop-d");
+
+		const raisedB = parseGuitarTuning("E4 C4 G3 D3 A2 E2");
+
+		assert.equal(raisedB.id, "custom");
+		assert.deepEqual(raisedB.midiNotes, [40, 45, 50, 55, 60, 64]);
+		assert.deepEqual(raisedB.stringLabels, ["E", "A", "D", "G", "C", "e"]);
+		assert.deepEqual(parseGuitarTuning("E2 A2 D3 G3 C4 E4").midiNotes, raisedB.midiNotes);
+		assert.deepEqual(parseGuitarTuning("Eb4 Bb3 Gb3 Db3 Ab2 Eb2").midiNotes, [39, 44, 49, 54, 58, 63]);
+	});
+
 	it("resolves localized chord voicings and adapts to capo and alternate tunings", () => {
 		const voicing = resolveGuitarVoicing("Cmaj7", GUITAR_TUNINGS.standard, 0, BRAZILIAN_I18N);
 		assert.equal(voicing.formattedChord, "C7M");

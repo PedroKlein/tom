@@ -116,9 +116,60 @@ export function clampCapo(capo: number): number {
 	return Math.max(0, Math.min(12, Math.round(capo)));
 }
 
+const OPEN_STRING_RE = /^([A-Ga-g])([#b]?)(-?\d)$/u;
+
+// Six open strings with octaves, such as alphaTex's "E4 C4 G3 D3 A2 E2" (highest first) or "E2 A2 D3 G3 B3 E4".
+function tuningFromNotes(raw: string): GuitarTuning | undefined {
+	const parts = raw.trim().split(/[\s,]+/u);
+
+	const midis: number[] = [];
+
+	for (const part of parts) {
+		const match = OPEN_STRING_RE.exec(part);
+
+		if (match === null) {
+			return undefined;
+		}
+
+		const letter = (match[1] ?? "C").toUpperCase() as PitchLetter;
+		const accidental = { "#": 1, b: -1 }[match[2] ?? ""] ?? 0;
+
+		midis.push(12 * (Number(match[3]) + 1) + LETTER_SEMITONES[letter] + accidental);
+	}
+
+	if (midis.length !== 6) {
+		return undefined;
+	}
+
+	const lowToHigh = (midis[0] ?? 0) <= (midis[5] ?? 0) ? midis : [...midis].reverse();
+	const names = lowToHigh.map((midi) => formatMidiNoteName(midi, undefined, { includeOctave: false }));
+
+	const builtin = Object.values<GuitarTuning>(GUITAR_TUNINGS).find((tuning) =>
+		tuning.midiNotes.every((midi, index) => midi === lowToHigh[index]),
+	);
+
+	if (builtin !== undefined) {
+		return builtin;
+	}
+
+	return {
+		id: "custom",
+		label: names.join(" "),
+		shortName: names.join(""),
+		midiNotes: lowToHigh as unknown as GuitarTuning["midiNotes"],
+		stringLabels: [...names.slice(0, 5), (names[5] ?? "").toLowerCase()] as unknown as GuitarTuning["stringLabels"],
+	};
+}
+
 export function parseGuitarTuning(raw?: string): GuitarTuning {
 	if (raw === undefined || raw.trim().length === 0) {
 		return GUITAR_TUNINGS.standard;
+	}
+
+	const fromNotes = tuningFromNotes(raw);
+
+	if (fromNotes !== undefined) {
+		return fromNotes;
 	}
 
 	const normalized = raw.trim().toLowerCase();

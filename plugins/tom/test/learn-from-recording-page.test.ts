@@ -94,17 +94,17 @@ describe("Learn from a recording in Chromium", { skip: BROWSER_SKIP === false ? 
 		await page.browser.click('[data-tom-learn="home"] [data-tom-learn-start]');
 		await page.browser.wait(`document.querySelector('[data-tom-learn-status="done"]') !== null`);
 
-		assert.equal(await page.browser.evaluate<number>(count("[data-tom-learn-run] [data-tom-learn-stage]")), 4);
+		assert.equal(await page.browser.evaluate<number>(count("[data-tom-learn-run] [data-tom-learn-stage]")), 5);
 
 		assert.equal(
 			await page.browser.evaluate<string>(
 				`Array.from(document.querySelectorAll('[data-tom-learn-stage]')).map((el) => el.getAttribute('data-tom-learn-stage') + ':' + el.getAttribute('data-stage-status')).join(' ')`,
 			),
-			"download:done stems:done structure:done transcription:done",
+			"download:done stems:done beats:done structure:done transcription:done",
 		);
 
 		await page.browser.wait(shows("Fake Cover"));
-		await page.browser.wait(shows("Beats & sections"));
+		await page.browser.wait(shows("Sections"));
 		await page.browser.wait(`document.querySelector('[data-tom-learn-transcription="done"]') !== null`);
 
 		const theme = await page.browser.evaluate<string>(
@@ -176,7 +176,7 @@ describe("Learn from a recording in Chromium", { skip: BROWSER_SKIP === false ? 
 		}, context);
 
 		await page.browser.wait(shows("Aprender com uma gravação"));
-		await page.browser.wait(shows("Tempos e seções"));
+		await page.browser.wait(shows("Seções"));
 		await page.browser.wait(shows("Nas suas músicas"));
 
 		await page.browser.click('[data-tom-theme-toggle="true"]');

@@ -205,7 +205,7 @@ export const TomTakes = tomPlugin.remote("takes", {
 
 export const LEARN_CHUNK_MAX_CHARS = 8_000_000;
 
-export const LearnStageIdSchema = oneOf("download", "import", "stems", "structure", "transcription");
+export const LearnStageIdSchema = oneOf("download", "import", "stems", "beats", "structure", "transcription");
 
 export const LearnStageSchema = obj({
 	stage: LearnStageIdSchema,
@@ -233,7 +233,7 @@ export type LearnRun = Static<typeof LearnRunSchema>;
 
 /**
  * Learn from a recording: a person pastes a link or drops a file and Tom's server runs Tom Audio's cover pipeline on it
- * (download, stems, beats and sections, transcription), then adds a song to the library. Given a learned song without a
+ * (download, stems, beats, sections, transcription), then adds a song to the library. Given a learned song without a
  * score, it runs only the transcription and writes the song's draft score. People only: an agent has no way to start a
  * download.
  */
@@ -475,6 +475,7 @@ export const SongSchema = obj({
 			stems: opt(map(str({ max: 4000 }))),
 			stemBackend: opt(str({ max: 80 })),
 			beatsPath: opt(str({ max: 4000 })),
+			tuningUncertain: opt(bool()),
 			transcriptionUnavailable: opt(str({ max: 1000 })),
 			learnedAt: str({ min: 1, max: 64 }),
 		}),

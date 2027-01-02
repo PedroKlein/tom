@@ -157,7 +157,7 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 
 			assert.deepEqual(
 				running.stages.map(({ stage }) => stage),
-				["download", "stems", "structure", "transcription"],
+				["download", "stems", "beats", "structure", "transcription"],
 			);
 
 			return settled(learn, id);
@@ -167,14 +167,14 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 
 		assert.deepEqual(
 			run.stages.map(({ status }) => status),
-			["done", "done", "done", "done"],
+			["done", "done", "done", "done", "done"],
 		);
 
 		const times = run.stages.map(({ startedAt }) => startedAt ?? "");
 		assert.deepEqual([...times].sort(), times);
 
 		assert.match(
-			run.stages[3]?.message ?? "",
+			run.stages[4]?.message ?? "",
 			/^notes: 4, bars: 1, from the mix \(basic-pitch 0\.4\.0, [\d.]+ s\)$/u,
 		);
 
@@ -184,6 +184,8 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 			readonly title: string;
 			readonly artist: string;
 			readonly bpmTarget: number;
+			readonly key: string;
+			readonly tuning?: string;
 			readonly sourceUrl: string;
 			readonly sections: readonly { readonly label: string; readonly startBar?: number; readonly endBar?: number }[];
 			readonly media: Readonly<Record<string, unknown>> & { readonly stems: Readonly<Record<string, string>> };
@@ -229,14 +231,17 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 			stored.sections.map(({ label, startBar, endBar }) => [label, startBar, endBar]),
 			[
 				["Intro", 1, 1],
-				["Verse", 2, 3],
+				["Verse", 1, 1],
 			],
 		);
 
 		const media = join(cacheDir, "media", "yt-abcDEF12345");
 		assert.equal(stored.media["audioPath"], join(media, "source.wav"));
 		assert.equal(stored.media["videoPath"], join(media, "source.mp4"));
-		assert.equal(stored.media["beatsPath"], join(media, "beats.json"));
+		assert.equal(stored.media["beatsPath"], join(media, "beat-grid.json"));
+		assert.equal(stored.key, "C");
+		assert.equal(stored.tuning, "E4 B3 G3 D3 A2 E2");
+		assert.equal(stored.media["tuningUncertain"], true);
 		assert.equal(stored.media.stems["guitar"], join(media, "stems", "guitar.wav"));
 		assert.equal(stored.media["transcriptionUnavailable"], undefined);
 		assert.ok(existsSync(join(media, "stems", "vocals.wav")));
@@ -361,10 +366,10 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 
 		assert.deepEqual(
 			run.stages.map(({ status }) => status),
-			["done", "done", "failed", "pending"],
+			["done", "done", "done", "failed", "pending"],
 		);
 
-		const failed = run.stages[2];
+		const failed = run.stages[3];
 		assert.equal(failed?.tool, "allin1");
 		assert.match(failed.message ?? "", /allin1 was not found/);
 		assert.match(failed.installHint ?? "", /uv tool install allin1/);
@@ -386,10 +391,12 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 
 		assert.deepEqual(
 			run.stages.map(({ status }) => status),
-			["done", "done", "done", "unavailable"],
+			["done", "done", "unavailable", "done", "unavailable"],
 		);
 
-		const transcription = run.stages[3];
+		assert.equal(run.stages[2]?.tool, "uv");
+
+		const transcription = run.stages[4];
 		assert.equal(transcription?.tool, "uv");
 		assert.match(transcription.message ?? "", /uv was not found/);
 		assert.match(transcription.installHint ?? "", /install.* uv/u);
@@ -451,7 +458,9 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 
 		assert.deepEqual(now, {
 			...was,
-			media,
+			key: "C",
+			tuning: "E4 B3 G3 D3 A2 E2",
+			media: { ...media, tuningUncertain: true },
 			score: { format: "alphatex", fileName: "score.alphatex", syncPoints: [{ bar: 1, timeSec: 0 }] },
 			updatedAt: now["updatedAt"],
 		});
@@ -500,7 +509,7 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 
 		assert.deepEqual(
 			run.stages.map(({ status }) => status),
-			["cancelled", "cancelled", "cancelled", "cancelled"],
+			["cancelled", "cancelled", "cancelled", "cancelled", "cancelled"],
 		);
 
 		assert.deepEqual(await songsIn(), songsBefore);

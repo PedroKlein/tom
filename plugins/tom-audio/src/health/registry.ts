@@ -40,6 +40,22 @@ export const BASIC_PITCH_UV_ARGS = [
 export const BASIC_PITCH_CHECK =
 	"import importlib.metadata as m, basic_pitch; print('basic-pitch', m.version('basic-pitch'))";
 
+// beat_this 1.1.0 reads audio with torchaudio, whose 2.9+ needs torchcodec; torch 2.7 keeps torchaudio's own loader and
+// soundfile is its fallback. Its checkpoint downloads into torch's hub cache on the first run.
+export const BEAT_THIS_UV_ARGS = [
+	"--python",
+	"3.11",
+	"--with",
+	"beat-this==1.1.0",
+	"--with",
+	"torch==2.7.1",
+	"--with",
+	"torchaudio==2.7.1",
+	"--with",
+	"soundfile==0.13.1",
+] as const;
+export const BEAT_THIS_CHECK = "import importlib.metadata as m, beat_this; print('beat_this', m.version('beat-this'))";
+
 export const ALLIN1_BUILD_ENV = { CXXFLAGS: "-Wno-invalid-specialization" } as const;
 
 export function isTomAudioToolId(value: string): value is TomAudioToolId {
@@ -171,7 +187,7 @@ export function getToolRegistry(platformInfo: PlatformInfo = getCurrentPlatform(
 		{
 			id: "allin1",
 			name: "allin1",
-			description: "Detects beats, downbeats, BPM, and labeled musical sections.",
+			description: "Labels the musical sections (intro, verse, chorus…); beat_this finds the beats.",
 			required: false,
 			isolation: "uv-tool",
 			installCommand: {
@@ -215,6 +231,19 @@ export function getToolRegistry(platformInfo: PlatformInfo = getCurrentPlatform(
 				command: "uv",
 				args: ["run", "--no-project", ...BASIC_PITCH_UV_ARGS, "python", "-c", BASIC_PITCH_CHECK],
 				display: `uv run --no-project ${BASIC_PITCH_UV_ARGS.map((arg) => (arg.includes("<") ? `"${arg}"` : arg)).join(" ")} python -c "import basic_pitch"`,
+				requiresUv: true,
+			},
+		},
+		{
+			id: "beat-this",
+			name: "beat_this",
+			description: "Finds the beats and downbeats (CPJKU's beat_this, MIT): the bar grid, tempo and time signature.",
+			required: false,
+			isolation: "uvx",
+			installCommand: {
+				command: "uv",
+				args: ["run", "--no-project", ...BEAT_THIS_UV_ARGS, "python", "-c", BEAT_THIS_CHECK],
+				display: `uv run --no-project ${BEAT_THIS_UV_ARGS.join(" ")} python -c "import beat_this"`,
 				requiresUv: true,
 			},
 		},
