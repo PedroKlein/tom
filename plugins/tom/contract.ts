@@ -1121,6 +1121,35 @@ export const AnswerStudyCheckInputSchema = obj({
 
 export const AnswerStudyCheckResultSchema = obj({ passed: opt(bool()), answerIndex: opt(int({ min: 0 })) });
 
+export const TranscribeRecordingInputSchema = obj({
+	take: opt(str({ min: 1, max: 4000 })),
+	songId: opt(TopicIdSchema),
+	part: opt(oneOf("audio", "vocals", "drums", "bass", "guitar", "piano", "other")),
+	instrument: opt(oneOf("guitar", "piano", "bass", "any")),
+	bpm: opt(num({ min: 20, max: 400 })),
+});
+
+export const TranscribeRecordingResultSchema = obj({
+	source: str({ max: 80 }),
+	engine: str({ max: 80 }),
+	elapsedSec: num({ min: 0 }),
+	durationSec: num({ min: 0 }),
+	beatSource: str({ max: 20 }),
+	bpm: num({ min: 1, max: 400 }),
+	beatsPerBar: int({ min: 1 }),
+	barCount: int({ min: 1 }),
+	noteCount: int({ min: 0 }),
+	notes: arr(
+		obj({ at: num({ min: 0 }), sec: num({ min: 0 }), pitch: str({ max: 8 }), midi: int({ min: 0, max: 127 }) }),
+		{
+			max: 1000,
+		},
+	),
+	notesLeftOut: int({ min: 0 }),
+	alphaTex: str({ max: 30_000 }),
+	caveat: str({ max: 1000 }),
+});
+
 export const TomStudio = tomPlugin.remote("studio", {
 	version: 1,
 	params: {},
@@ -1221,5 +1250,6 @@ export const TomStudio = tomPlugin.remote("studio", {
 		readTopicSpace: method(obj({ topic: TopicIdSchema }), TopicSpaceSchema),
 		readLibraryIndex: method(obj({}), LibraryIndexSchema),
 		answerStudyCheck: method(AnswerStudyCheckInputSchema, AnswerStudyCheckResultSchema),
+		transcribeRecording: method(TranscribeRecordingInputSchema, TranscribeRecordingResultSchema),
 	},
 });

@@ -6,9 +6,12 @@ const execFileAsync = promisify(execFile);
 
 const PROBE_TIMEOUT_MS = 1500;
 
-// Same pins as tom-audio's allin1 install (plugins/tom-audio/src/health/registry.ts).
+// Same pins as tom-audio's allin1 and basic-pitch installs (plugins/tom-audio/src/health/registry.ts).
 const ALLIN1_INSTALL_COMMAND =
 	"CXXFLAGS=-Wno-invalid-specialization uv tool install allin1 --python 3.11 --with git+https://github.com/CPJKU/madmom --with natten==0.17.4 --with torch==2.7.1 --with setuptools --no-build-isolation-package natten";
+
+const BASIC_PITCH_INSTALL_COMMAND =
+	'uv run --no-project --python 3.11 --with basic-pitch==0.4.0 --with "setuptools<81" --with scikit-learn==1.5.1 python -c "import basic_pitch"';
 
 interface BinaryProbeResult {
 	readonly found: boolean;
@@ -84,6 +87,13 @@ export async function checkTomAudioToolHealth(): Promise<ToolHealthReport> {
 			detail: "Beats, downbeats & form sections",
 			status: uv.found ? "optional" : "missing",
 			installCommand: ALLIN1_INSTALL_COMMAND,
+		},
+		{
+			id: "basic-pitch",
+			name: "basic-pitch",
+			detail: "Notes from a recording or stem, as a draft score",
+			status: uv.found ? "optional" : "missing",
+			installCommand: BASIC_PITCH_INSTALL_COMMAND,
 		},
 		{
 			id: "digital-ear",

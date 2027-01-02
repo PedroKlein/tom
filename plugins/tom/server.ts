@@ -99,6 +99,7 @@ import { studyRpc } from "./src/server/study-rpc.ts";
 import { studySpaceRpc } from "./src/server/study-space.ts";
 import { serveTakes } from "./src/server/takes.ts";
 import { checkTomAudioToolHealth } from "./src/server/tool-health.ts";
+import { transcribeRpc } from "./src/server/transcribe.ts";
 import { resolveInsideDir, sanitizeSlug, TomLibraryStore } from "./src/store/index.ts";
 
 async function hasSavedConfigFile(libraryDir: string): Promise<boolean> {
@@ -933,6 +934,7 @@ export default defineFacet((host) => {
 					() => local.snapshot.value.config,
 					async (ctx) => local.refresh({}, ctx),
 				),
+				...transcribeRpc(() => local.snapshot.value.config, self.registry(ServerRuntime)),
 				snapshot: self.derive([local.snapshot], ([current]) => current),
 				saveConfig: async (config, ctx) => local.saveConfig(config, ctx),
 				saveInstrument: async ({ id, name, family, tuning }, ctx) =>

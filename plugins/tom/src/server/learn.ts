@@ -188,6 +188,16 @@ async function writeSong(
 			: await keepUpload(spec.upload, spec.storage.recordingsDir, sourceKey);
 
 	const bpm = structure?.bpm === undefined ? undefined : Math.round(structure.bpm);
+	const transcription = outputs.get("transcription")?.transcription;
+
+	const score =
+		transcription === undefined
+			? undefined
+			: {
+					format: "alphatex" as const,
+					fileName: await store.saveSongScore(id, "alphatex", transcription.alphaTex),
+					syncPoints: transcription.syncPoints,
+				};
 
 	return store.saveSong({
 		id,
@@ -201,6 +211,7 @@ async function writeSong(
 		bpmHistory: [],
 		...(spec.url === undefined ? {} : { sourceUrl: spec.url }),
 		sections: structure === undefined ? [] : songSections(structure),
+		...(score === undefined ? {} : { score }),
 		media: {
 			sourceKey,
 			audioPath: media.audioPath ?? "",
@@ -327,13 +338,30 @@ export function serveLearn(
 							if (result.ok) {
 								outputs.set(stage, result.output);
 
+								const heard = result.output.transcription;
+
 								setStage(spec.run, stage, {
 									status: result.output.cached === true ? "cached" : "done",
+									...(heard === undefined
+										? {}
+										: {
+												message: `notes: ${String(heard.noteCount)}, bars: ${String(heard.barCount)}, from the ${heard.source} (${heard.engine}, ${String(heard.elapsedSec)} s)`,
+											}),
 									endedAt,
 								});
 							} else if (result.unavailable === true) {
-								transcriptionUnavailable = result.message;
-								setStage(spec.run, stage, { status: "unavailable", message: result.message, endedAt });
+								transcriptionUnavailable =
+									result.installHint === undefined
+										? result.message
+										: `${result.message} (install: ${result.installHint})`;
+
+								setStage(spec.run, stage, {
+									status: "unavailable",
+									message: result.message,
+									...(result.tool === undefined ? {} : { tool: result.tool }),
+									...(result.installHint === undefined ? {} : { installHint: result.installHint }),
+									endedAt,
+								});
 							} else {
 								discard(false);
 

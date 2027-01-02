@@ -7,6 +7,8 @@ import {
 	type PlatformInfo,
 } from "../runner.ts";
 import {
+	BASIC_PITCH_CHECK,
+	BASIC_PITCH_UV_ARGS,
 	getToolDefinition,
 	getToolRegistry,
 	isTomAudioToolId,
@@ -334,6 +336,42 @@ async function checkDigitalEar(
 	return buildEntry(definition, missingStatusFor(definition), { detail });
 }
 
+// --offline: the check only reads uv's cache, so a first install is the guided installer's job, not a silent download.
+async function checkBasicPitch(
+	definition: ToolDefinition,
+	uvInstalled: boolean,
+	runner: CommandRunner,
+): Promise<ToolHealthEntry> {
+	if (!uvInstalled) {
+		return buildEntry(definition, missingStatusFor(definition), {
+			detail: "Requires uv to run basic-pitch in an isolated environment.",
+		});
+	}
+
+	let result: CommandResult;
+
+	try {
+		result = await runner({
+			command: "uv",
+			args: ["run", "--offline", "--no-project", ...BASIC_PITCH_UV_ARGS, "python", "-c", BASIC_PITCH_CHECK],
+			timeoutMs: 60_000,
+		});
+	} catch (error) {
+		return buildEntry(definition, "error", { detail: error instanceof Error ? error.message : String(error) });
+	}
+
+	if (result.exitCode === 0) {
+		return buildEntry(definition, "installed", {
+			version: firstNonEmptyLine(result.stdout) ?? "basic-pitch",
+			backend: "uvx-isolated",
+		});
+	}
+
+	return buildEntry(definition, missingStatusFor(definition), {
+		detail: `${errorLine(result.stderr) ?? "basic-pitch is not in uv's cache yet."} Install with "${definition.installCommand.display}".`,
+	});
+}
+
 export async function checkToolHealth(options: CheckToolHealthOptions = {}): Promise<ToolHealthReport> {
 	const runner = options.runner ?? execCommandRunner;
 	const platformInfo = options.platformInfo ?? getCurrentPlatform();
@@ -383,6 +421,9 @@ export async function checkToolHealth(options: CheckToolHealthOptions = {}): Pro
 
 			case "digital-ear":
 				entries.push(await checkDigitalEar(definition, uvInstalled, runner));
+				break;
+			case "basic-pitch":
+				entries.push(await checkBasicPitch(definition, uvInstalled, runner));
 				break;
 		}
 	}

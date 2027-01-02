@@ -20,6 +20,7 @@ import {
 import { TomAudioCovers } from "tom-audio/contract.ts";
 import { type LearnRun, TomLearn } from "../contract.ts";
 import { createDefaultTomConfig, saveTomConfig } from "../src/config/index.ts";
+import { scoreNoteEvents } from "../src/notation/index.ts";
 import { FFMPEG, FFMPEG_SKIP, fakeToolBins } from "./learn-fixture.ts";
 
 const TOM_ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -51,6 +52,7 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 	let cacheDir = "";
 	let fullBin = "";
 	let noAllin1Bin = "";
+	let noUvBin = "";
 
 	interface Learn {
 		readonly runs: { readonly value: readonly LearnRun[] };
@@ -111,7 +113,7 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 		libraryDir = join(tempRoot, "library");
 		recordingsDir = join(tempRoot, "recordings");
 		cacheDir = join(tempRoot, "cache");
-		({ full: fullBin, withoutAllin1: noAllin1Bin } = fakeToolBins(tempRoot));
+		({ full: fullBin, withoutAllin1: noAllin1Bin, withoutUv: noUvBin } = fakeToolBins(tempRoot));
 		process.env["PATH"] = fullBin;
 		process.env["TOM_LIBRARY_DIR"] = libraryDir;
 		await saveTomConfig(createDefaultTomConfig({ storage: { libraryDir, recordingsDir, cacheDir } }));
@@ -160,12 +162,17 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 
 		assert.deepEqual(
 			run.stages.map(({ status }) => status),
-			["done", "done", "done", "unavailable"],
+			["done", "done", "done", "done"],
 		);
 
 		const times = run.stages.map(({ startedAt }) => startedAt ?? "");
 		assert.deepEqual([...times].sort(), times);
-		assert.match(run.stages[3]?.message ?? "", /No transcription engine is connected/);
+
+		assert.match(
+			run.stages[3]?.message ?? "",
+			/^notes: 4, bars: 1, from the mix \(basic-pitch 0\.4\.0, [\d.]+ s\)$/u,
+		);
+
 		assert.equal(run.songTitle, "Fake Cover");
 
 		const stored = JSON.parse(await readFile(join(libraryDir, "songs", run.songId ?? "", "song.json"), "utf8")) as {
@@ -175,7 +182,38 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 			readonly sourceUrl: string;
 			readonly sections: readonly { readonly label: string; readonly startBar?: number; readonly endBar?: number }[];
 			readonly media: Readonly<Record<string, unknown>> & { readonly stems: Readonly<Record<string, string>> };
+			readonly score: {
+				readonly format: string;
+				readonly fileName: string;
+				readonly syncPoints: readonly unknown[];
+			};
 		};
+
+		assert.deepEqual(stored.score, {
+			format: "alphatex",
+			fileName: "score.alphatex",
+			syncPoints: [{ bar: 1, timeSec: 0 }],
+		});
+
+		const score = await readFile(join(libraryDir, "songs", run.songId ?? "", "score.alphatex"), "utf8");
+
+		assert.equal(
+			score,
+			'\\title "Fake Cover" \\tempo 120 \\ts 4 4 \\instrument 0 \\staff {score} .\nC4.4 E4.4 G4.4 C5.4 |\n',
+		);
+
+		assert.deepEqual(
+			scoreNoteEvents(score, "alphatex").events.map(({ timeSec, notes }) => [
+				timeSec,
+				notes.map(({ midi }) => midi),
+			]),
+			[
+				[0, [60]],
+				[0.5, [64]],
+				[1, [67]],
+				[1.5, [72]],
+			],
+		);
 
 		assert.equal(stored.title, "Fake Cover");
 		assert.equal(stored.artist, "Fake Artist");
@@ -195,7 +233,7 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 		assert.equal(stored.media["videoPath"], join(media, "source.mp4"));
 		assert.equal(stored.media["beatsPath"], join(media, "beats.json"));
 		assert.equal(stored.media.stems["guitar"], join(media, "stems", "guitar.wav"));
-		assert.match(String(stored.media["transcriptionUnavailable"]), /No transcription engine/);
+		assert.equal(stored.media["transcriptionUnavailable"], undefined);
 		assert.ok(existsSync(join(media, "stems", "vocals.wav")));
 		assert.ok(!existsSync(join(libraryDir, "media")));
 	});
@@ -326,6 +364,42 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 		assert.match(failed.message ?? "", /allin1 was not found/);
 		assert.match(failed.installHint ?? "", /uv tool install allin1/);
 		assert.equal(run.songId, undefined);
+	});
+
+	it("keeps the song without a score when the transcriber's uv is missing, saying how to install it", async () => {
+		process.env["PATH"] = noUvBin;
+
+		const run = await asPerson(async (learn) => {
+			const { run: id } = await learn.start({ url: "https://www.youtube.com/watch?v=noUvNOUV123" });
+
+			return settled(learn, id);
+		});
+
+		process.env["PATH"] = fullBin;
+
+		assert.equal(run.status, "done", JSON.stringify(run));
+
+		assert.deepEqual(
+			run.stages.map(({ status }) => status),
+			["done", "done", "done", "unavailable"],
+		);
+
+		const transcription = run.stages[3];
+		assert.equal(transcription?.tool, "uv");
+		assert.match(transcription.message ?? "", /uv was not found/);
+		assert.match(transcription.installHint ?? "", /install.* uv/u);
+
+		const stored = JSON.parse(await readFile(join(libraryDir, "songs", run.songId ?? "", "song.json"), "utf8")) as {
+			readonly score?: unknown;
+			readonly media: { readonly transcriptionUnavailable?: string };
+		};
+
+		assert.equal(stored.score, undefined);
+
+		assert.match(
+			stored.media.transcriptionUnavailable ?? "",
+			/^uv was not found on this machine's PATH \(install: .*uv\)$/u,
+		);
 	});
 
 	it("reports a failing download with its message", async () => {

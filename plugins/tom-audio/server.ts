@@ -10,32 +10,17 @@ import {
 	type CoverMediaPipelineResult,
 	checkToolHealth,
 	type DigitalEarAnalysisResult,
-	type GatewayModelClient,
 	getMediaCacheLayout,
-	type HandPositionGroundingAdapter,
 	type InstallToolOptions,
 	installTool,
 	type MediaCacheLayout,
-	type PersistTranscriptionDraftOptions,
-	type PersistTranscriptionDraftResult,
 	type PlatformInfo,
-	persistTranscriptionDraft,
-	type RunTranscriptionPipelineOptions,
-	type RunTranscriptionPipelineResult,
 	runCoverMediaPipeline,
-	runTranscriptionPipeline,
-	type SymbolicGroundingAdapter,
 	type ToolHealthReport,
 	type ToolInstallResult,
-	TranscriptionError,
 } from "./src/index.ts";
 import { deriveSourceKey } from "./src/pipeline/cache.ts";
-import { runLearnStep } from "./src/pipeline/learn.ts";
-
-export type TranscribeCoverOptions = Omit<RunTranscriptionPipelineOptions, "gatewayClient" | "gatewayAlias"> & {
-	readonly gatewayClient?: GatewayModelClient;
-	readonly gatewayAlias?: string;
-};
+import { runLearnStep, runTranscription } from "./src/pipeline/learn.ts";
 
 export interface TomAudioServerHarness {
 	readonly checkHealth: (options?: CheckToolHealthOptions) => Promise<ToolHealthReport>;
@@ -44,10 +29,6 @@ export interface TomAudioServerHarness {
 		options: Omit<CoverMediaPipelineOptions, "cacheDir"> & { readonly cacheDir?: string },
 	) => Promise<CoverMediaPipelineResult>;
 	readonly analyzeMix: (options: AnalyzeMixOptions) => Promise<DigitalEarAnalysisResult>;
-	readonly transcribeCover: (options: TranscribeCoverOptions) => Promise<RunTranscriptionPipelineResult>;
-	readonly persistTranscriptionDraft: (
-		options: PersistTranscriptionDraftOptions,
-	) => Promise<PersistTranscriptionDraftResult>;
 	readonly getCacheLayout: (sourceKey: string, cacheDir?: string) => MediaCacheLayout;
 }
 
@@ -55,10 +36,6 @@ export interface TomAudioServerHarnessConfig {
 	readonly defaultCacheDir: string;
 	readonly runner?: CommandRunner;
 	readonly platformInfo?: PlatformInfo;
-	readonly defaultGatewayClient?: GatewayModelClient;
-	readonly defaultGatewayAlias?: string;
-	readonly symbolicAdapter?: SymbolicGroundingAdapter | null;
-	readonly handPositionAdapter?: HandPositionGroundingAdapter | null;
 }
 
 export function createTomAudioServerHarness(config: TomAudioServerHarnessConfig): TomAudioServerHarness {
@@ -87,37 +64,11 @@ export function createTomAudioServerHarness(config: TomAudioServerHarnessConfig)
 				runner: config.runner,
 				...options,
 			}),
-		transcribeCover: async (options) => {
-			const gatewayClient = options.gatewayClient ?? config.defaultGatewayClient;
-
-			if (gatewayClient === undefined) {
-				throw new TranscriptionError(
-					"transcribeCover requires a gatewayClient (either in options or defaultGatewayClient in harness config).",
-				);
-			}
-
-			return await runTranscriptionPipeline({
-				...(config.symbolicAdapter !== undefined ? { symbolicAdapter: config.symbolicAdapter } : {}),
-				...(config.handPositionAdapter !== undefined ? { handPositionAdapter: config.handPositionAdapter } : {}),
-				...(config.defaultGatewayAlias !== undefined ? { gatewayAlias: config.defaultGatewayAlias } : {}),
-				...options,
-				gatewayClient,
-			});
-		},
-		persistTranscriptionDraft: async (options) => await persistTranscriptionDraft(options),
 		getCacheLayout: (sourceKey, cacheDir) => getMediaCacheLayout(cacheDir ?? config.defaultCacheDir, sourceKey),
 	};
 }
 
-export {
-	analyzeMix,
-	checkToolHealth,
-	getMediaCacheLayout,
-	installTool,
-	persistTranscriptionDraft,
-	runCoverMediaPipeline,
-	runTranscriptionPipeline,
-};
+export { analyzeMix, checkToolHealth, getMediaCacheLayout, installTool, runCoverMediaPipeline };
 
 export default defineFacet((host) => {
 	const running = new Map<string, AbortController>();
@@ -145,6 +96,20 @@ export default defineFacet((host) => {
 
 				try {
 					return await runLearnStep(input, abort.signal);
+				} finally {
+					running.delete(job);
+				}
+			},
+			transcribe: async ({ job, ...input }) => {
+				if (running.has(job)) {
+					throw forbidden(`Tom Audio: job ${job} is already running`);
+				}
+
+				const abort = new AbortController();
+				running.set(job, abort);
+
+				try {
+					return await runTranscription(input, abort.signal);
 				} finally {
 					running.delete(job);
 				}

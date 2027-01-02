@@ -130,10 +130,23 @@ function RunCard({
 					) : null}
 				</div>
 			)}
-			{run.status === "done" && transcription?.status === "unavailable" ? (
-				<p className="tom-chat-hint" data-tom-learn-transcription="unavailable">
-					{t("learnTranscriptionNote")}
+			{run.status === "done" && transcription?.status === "done" ? (
+				<p className="tom-chat-hint" data-tom-learn-transcription="done">
+					{t("learnTranscriptionDraft")}
 				</p>
+			) : null}
+			{run.status === "done" && transcription?.status === "unavailable" ? (
+				<div className="tom-chat-hint" data-tom-learn-transcription="unavailable">
+					<p>{t("learnTranscriptionUnavailable")}</p>
+					{transcription.message === undefined ? null : (
+						<pre className="tom-learn-message">{transcription.message}</pre>
+					)}
+					{transcription.installHint === undefined ? null : (
+						<code className="tom-mono" data-tom-learn-install-hint={transcription.tool ?? "transcription"}>
+							{transcription.installHint}
+						</code>
+					)}
+				</div>
 			) : null}
 			<div className="tom-learn-actions">
 				{run.status === "running" ? (
