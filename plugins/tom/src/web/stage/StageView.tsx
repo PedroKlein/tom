@@ -18,6 +18,7 @@ export interface StageViewProps {
 	readonly source?: PracticeSource | null;
 	readonly chatSlot?: ReactNode;
 	readonly scoreSlot?: ReactNode;
+	readonly draftAction?: ReactNode;
 	readonly control?: StageControl;
 	readonly onBack?: () => void;
 	readonly backLabel?: string;
@@ -31,6 +32,7 @@ export function StageView({
 	source = null,
 	chatSlot,
 	scoreSlot,
+	draftAction,
 	control,
 	onBack,
 	backLabel,
@@ -95,7 +97,7 @@ export function StageView({
 			>
 				{source.scoreDraft === true && source.scoreSource !== undefined ? (
 					<p className="tom-chat-hint" data-tom-score-draft="true">
-						{translator.t("learnTranscriptionDraft")}
+						{translator.t("learnTranscriptionDraft")} {draftAction}
 					</p>
 				) : null}
 				{scoreSlot}

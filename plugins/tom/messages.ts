@@ -788,6 +788,11 @@ export const messages = tomPlugin.messages({
 		coachNoScore: "no score",
 		coachResetSong: (title: string) =>
 			`Tom archives this Coach conversation about ${title} and starts an empty one. The song and its files stay as they are.`,
+		coachReviewDraft: "Ask the Coach to review the draft",
+		coachReviewSent: "Sent to the Coach",
+		coachReviewPrompt: (title: string) =>
+			`Review the draft of "${title}" against its video and audio: tuning, chords, fingering and obvious wrong notes. Propose each fix for me to accept or drop.`,
+		scoreFixTuning: (from: string, to: string) => `Tuning: ${from} → ${to}`,
 		scoreFixTitle: "Score fix",
 		scoreFixWaiting: "Waiting for you",
 		scoreFixAccepted: "Accepted: the score is updated",
@@ -1703,6 +1708,11 @@ export const messages = tomPlugin.messages({
 		coachNoScore: "sem partitura",
 		coachResetSong: (title: string) =>
 			`O Tom arquiva esta conversa do Coach sobre ${title} e começa uma vazia. A música e seus arquivos ficam como estão.`,
+		coachReviewDraft: "Pedir ao Coach para revisar o rascunho",
+		coachReviewSent: "Enviado ao Coach",
+		coachReviewPrompt: (title: string) =>
+			`Revise o rascunho de "${title}" comparando com o vídeo e o áudio: afinação, acordes, digitação e notas claramente erradas. Proponha cada correção para eu aceitar ou descartar.`,
+		scoreFixTuning: (from: string, to: string) => `Afinação: ${from} → ${to}`,
 		scoreFixTitle: "Correção da partitura",
 		scoreFixWaiting: "Esperando por você",
 		scoreFixAccepted: "Aceita: a partitura foi atualizada",

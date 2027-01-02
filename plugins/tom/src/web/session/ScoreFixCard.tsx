@@ -101,6 +101,11 @@ export function ScoreFixEntryCard({ entry }: EntryRendererProps<ScoreFixEntryDat
 			<section className="tom-sc-sec">
 				<p>{fix.note}</p>
 			</section>
+			{fix.tuning === undefined ? null : (
+				<section className="tom-sc-sec" data-tom-score-fix-tuning="true">
+					<p>{tr.t("scoreFixTuning", fix.tuning.from, fix.tuning.to)}</p>
+				</section>
+			)}
 			<section className="tom-sc-sec">
 				<div className="tom-sc-diff" data-tom-score-fix-diff="true">
 					<pre>
