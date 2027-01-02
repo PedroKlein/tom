@@ -793,6 +793,11 @@ export const messages = tomPlugin.messages({
 		coachReviewPrompt: (title: string) =>
 			`Review the draft of "${title}" against its video and audio: tuning, chords, fingering and obvious wrong notes. Propose each fix for me to accept or drop.`,
 		scoreFixTuning: (from: string, to: string) => `Tuning: ${from} → ${to}`,
+		scoreFixTabTitle: "Your tab, for the draft",
+		scoreFixTab: (bars: number, medianMs: number, within50: number) =>
+			`Replaces the draft with ${String(bars)} bars from your tab, aligned to the recording: its notes land a median ${String(medianMs)} ms from the recording's, ${String(Math.round(within50 * 100))}% within 50 ms.`,
+		scoreFixChords: (chords: string) => `Chords: ${chords}`,
+		scoreFixUseTab: "Use this tab",
 		scoreFixTitle: "Score fix",
 		scoreFixWaiting: "Waiting for you",
 		scoreFixAccepted: "Accepted: the score is updated",
@@ -1713,6 +1718,11 @@ export const messages = tomPlugin.messages({
 		coachReviewPrompt: (title: string) =>
 			`Revise o rascunho de "${title}" comparando com o vídeo e o áudio: afinação, acordes, digitação e notas claramente erradas. Proponha cada correção para eu aceitar ou descartar.`,
 		scoreFixTuning: (from: string, to: string) => `Afinação: ${from} → ${to}`,
+		scoreFixTabTitle: "Sua tablatura, no lugar do rascunho",
+		scoreFixTab: (bars: number, medianMs: number, within50: number) =>
+			`Troca o rascunho por ${String(bars)} compassos da sua tablatura, alinhados à gravação: as notas caem a uma mediana de ${String(medianMs)} ms das da gravação, ${String(Math.round(within50 * 100))}% a menos de 50 ms.`,
+		scoreFixChords: (chords: string) => `Acordes: ${chords}`,
+		scoreFixUseTab: "Usar esta tablatura",
 		scoreFixTitle: "Correção da partitura",
 		scoreFixWaiting: "Esperando por você",
 		scoreFixAccepted: "Aceita: a partitura foi atualizada",

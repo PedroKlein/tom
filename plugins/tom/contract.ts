@@ -198,6 +198,21 @@ export const ScoreFixSchema = obj({
 	decidedAt: opt(str({ max: 64 })),
 	lines: arr(obj({ op: oneOf("add", "remove"), text: str({ max: 4000 }) }), { max: 400 }),
 	tuning: opt(obj({ from: str({ max: 80 }), to: str({ min: 1, max: 80 }) })),
+	replacement: opt(
+		obj({
+			bars: int({ min: 0 }),
+			chords: arr(str({ max: 40 }), { max: 24 }),
+			medianMs: num({ min: 0 }),
+			within50: num({ min: 0, max: 1 }),
+		}),
+	),
+});
+
+export const TabProposalInputSchema = obj({
+	note: str({ min: 1, max: 1000 }),
+	format: oneOf("alphatex", "musicxml", "guitarpro"),
+	content: str({ min: 1, max: 4_000_000 }),
+	track: opt(int({ min: 0, max: 64 })),
 });
 
 export const ScoreFixInputSchema = obj({
@@ -1391,6 +1406,18 @@ export const TomStudio = tomPlugin.remote("studio", {
 		agentProposeScoreFix: method(
 			ScoreFixInputSchema,
 			obj({ fix: str(), cardPlaced: bool(), changedLines: int({ min: 0 }) }),
+		),
+		agentProposeTab: method(
+			TabProposalInputSchema,
+			obj({
+				fix: str(),
+				cardPlaced: bool(),
+				bars: int({ min: 0 }),
+				tuning: opt(str()),
+				chords: arr(str()),
+				medianMs: num(),
+				within50: num(),
+			}),
 		),
 		readScoreFix: method(obj({ songId: TopicIdSchema, fix: str({ min: 1, max: 80 }) }), nullable(ScoreFixSchema)),
 		decideScoreFix: method(

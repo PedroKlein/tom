@@ -35,6 +35,16 @@ const MENTIONS_PLUGIN = fileURLToPath(
 
 const PREV_LIBRARY_DIR = process.env["TOM_LIBRARY_DIR"];
 
+const UV_SKIP = (() => {
+	try {
+		execFileSync("uv", ["--version"], { stdio: "ignore" });
+
+		return false;
+	} catch {
+		return "needs uv to run the alignment";
+	}
+})();
+
 function video(path: string): void {
 	execFileSync(FFMPEG ?? "ffmpeg", [
 		"-v",
@@ -289,5 +299,106 @@ describe("The Coach's review of a learned draft", { skip: FFMPEG_SKIP }, () => {
 
 		assert.equal(now.tuning, "E4 C4 G3 D3 A2 E2");
 		assert.equal(now.media.tuningUncertain, undefined);
+	});
+
+	it(
+		"proposes the person's tab aligned to the recording, and writes it, its bar times and tuning on accept",
+		{ skip: UV_SKIP },
+		async () => {
+			const tab = String.raw`\title "Learned song" \tempo 80
+\track "Guitar"
+\staff {score tabs}
+\tuning (E4 C4 G3 D3 A2 E2)
+. 0.6.4 {ch "Em"} 2.5.4 0.3.4 0.2.4 | 3.5.4 {ch "C"} 2.4.4 0.3.4 1.2.4 | 0.6.4 {ch "Em"} 2.5.4 0.3.4 0.2.4 | 3.5.1 {ch "C"} |`;
+
+			h.respond([
+				fauxAssistantMessage(
+					[
+						fauxToolCall(COACH_TOOL_NAMES.proposeTab, {
+							note: "Your tab, read from the screenshot.",
+							format: "alphatex",
+							content: tab,
+						}),
+					],
+					{ stopReason: "toolUse" },
+				),
+				fauxAssistantMessage([fauxText("Proposed.")]),
+			]);
+
+			await h.ask("Here is my tab", context);
+
+			const proposed = h
+				.results()
+				.filter((result) => result.tool === COACH_TOOL_NAMES.proposeTab)
+				.at(-1);
+
+			assert.ok(proposed !== undefined);
+			assert.equal(proposed.isError, false, proposed.text);
+
+			const answer = JSON.parse(proposed.text) as {
+				fix: string;
+				cardPlaced: boolean;
+				bars: number;
+				tuning: string;
+				chords: string[];
+			};
+
+			assert.equal(answer.cardPlaced, true);
+			assert.equal(answer.bars, 4);
+			assert.equal(answer.tuning, "E4 C4 G3 D3 A2 E2");
+			assert.deepEqual(answer.chords, ["Em", "C"]);
+
+			const scorePath = join(libraryDir, "songs", "learned", "score.alphatex");
+			const draft = await readFile(scorePath, "utf8");
+
+			await asPerson(async (studio) => studio.decide("learned", answer.fix));
+
+			const song = JSON.parse(await readFile(join(libraryDir, "songs", "learned", "song.json"), "utf8")) as {
+				tuning: string;
+				score: { syncPoints: { bar: number; timeSec: number }[] };
+			};
+
+			assert.notEqual(await readFile(scorePath, "utf8"), draft);
+			assert.match(await readFile(scorePath, "utf8"), /\\tuning \(E4 C4 G3 D3 A2 E2\)/u);
+			assert.equal(song.tuning, "E4 C4 G3 D3 A2 E2");
+
+			assert.deepEqual(
+				song.score.syncPoints.map(({ bar }) => bar),
+				[1, 2, 3, 4],
+			);
+
+			const times = song.score.syncPoints.map(({ timeSec }) => timeSec);
+
+			assert.deepEqual(
+				[...times].sort((a, b) => a - b),
+				times,
+			);
+		},
+	);
+
+	it("says where a tab the Coach wrote is wrong, and proposes nothing", async () => {
+		h.respond([
+			fauxAssistantMessage(
+				[
+					fauxToolCall(COACH_TOOL_NAMES.proposeTab, {
+						note: "Tab",
+						format: "alphatex",
+						content: "\\tuning (E4 . 0.6.4 |",
+					}),
+				],
+				{ stopReason: "toolUse" },
+			),
+			fauxAssistantMessage([fauxText("Sorry.")]),
+		]);
+
+		await h.ask("Here is my tab", context);
+
+		const failed = h
+			.results()
+			.filter((result) => result.tool === COACH_TOOL_NAMES.proposeTab)
+			.at(-1);
+
+		assert.equal(failed?.isError, true);
+		assert.match(failed.text, /nothing was proposed/u);
 	});
 });

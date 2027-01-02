@@ -29,6 +29,7 @@ import {
 	type ScoreFixSchema,
 	StageCommandSchema,
 	StageLiveSchema,
+	type TabProposalInputSchema,
 	TomStage,
 	type VideoFramesInputSchema,
 } from "../../contract.ts";
@@ -43,6 +44,7 @@ import { ScoreFixEntry } from "../session/entries.ts";
 import { assertSafeSegment, readTextIfExists, resolveInsideDir, writeJsonAtomic } from "../store/fs-utils.ts";
 import { TomLibraryStore } from "../store/index.ts";
 import { confined } from "./song-media.ts";
+import { type ImportedTab, importTab, tabSyncPoints } from "./tab-import.ts";
 
 type StageLive = Static<typeof StageLiveSchema>;
 type StageCommand = Static<typeof CommandSchema>;
@@ -406,7 +408,7 @@ export async function songText(libraryDir: string, song: Song): Promise<string> 
 		scoreLine(song, score),
 		song.media === undefined
 			? ""
-			: "Reviewing the draft, when the person asks for it: read the score with tom_read_score (a page of bars at a time); look at the video with tom_video_frames at moments that show the hands (crop to the fretting hand to read strings and frets); re-hear a part with tom_transcribe_recording (songId, with the guitar stem or the audio) when you need to. Check the tuning (open strings that ring, where the hand sits for a pitch), the chords, the fingering and obvious wrong notes; the draft is a machine's and can be wrong anywhere. Propose each correction with tom_propose_score_fix (a tuning change through its tuning field), saying what you saw or heard; the person accepts or drops each one, and you never write the score yourself. Say so when the video and audio don't tell. If the person gives you a tab (screenshot, photo, PDF or file), read it yourself; never fetch tabs from Songsterr or any site that forbids automated access.",
+			: "Reviewing the draft, when the person asks for it: read the score with tom_read_score (a page of bars at a time); look at the video with tom_video_frames at moments that show the hands (crop to the fretting hand to read strings and frets); re-hear a part with tom_transcribe_recording (songId, with the guitar stem or the audio) when you need to. Check the tuning (open strings that ring, where the hand sits for a pitch), the chords, the fingering and obvious wrong notes; the draft is a machine's and can be wrong anywhere. Propose each correction with tom_propose_score_fix (a tuning change through its tuning field), saying what you saw or heard; the person accepts or drops each one, and you never write the score yourself. Say so when the video and audio don't tell. If the person gives you a tab (screenshot, photo, PDF, Guitar Pro or MusicXML file), turn it into alphaTex with its tuning and chord names and propose it with tom_propose_tab, which aligns it to the recording; never fetch tabs from Songsterr or any site that forbids automated access.",
 		logs.length === 0 && song.bpmHistory.length === 0
 			? "Practice log for this song: nothing logged yet."
 			: `Practice log for this song:\n${[
@@ -436,6 +438,14 @@ interface StoredFix extends ScoreFix {
 	readonly baseHash: string;
 	readonly alphaTex: string;
 	readonly session: string;
+	readonly syncPoints?: readonly { readonly bar: number; readonly beat?: number; readonly timeSec: number }[];
+}
+
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
+
+// Open strings as the Stage and alphaTex's \tuning write them, highest first: "E4 C4 G3 D3 A2 E2".
+function tuningText(midis: readonly number[]): string {
+	return midis.map((midi) => `${NOTE_NAMES[midi % 12] ?? "C"}${String(Math.floor(midi / 12) - 1)}`).join(" ");
 }
 
 function fixPath(library: TomLibraryStore, songId: string, fix: string): string {
@@ -454,7 +464,13 @@ async function readFix(library: TomLibraryStore, songId: string, fix: string): P
 	return raw === undefined ? undefined : (JSON.parse(raw) as StoredFix);
 }
 
-function shown({ baseHash: _base, alphaTex: _text, session: _session, ...fix }: StoredFix): ScoreFix {
+function shown({
+	baseHash: _base,
+	alphaTex: _text,
+	session: _session,
+	syncPoints: _sync,
+	...fix
+}: StoredFix): ScoreFix {
 	return fix;
 }
 
@@ -529,6 +545,32 @@ function buildCoachRpc({ config, runtime, refresh }: CoachDeps) {
 
 	const live = async (session: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<StageLive | null> =>
 		(await ctx.get(CoachLinks, {})).live({ session }, ctx);
+
+	const placeCard = async (
+		session: WorkspaceId,
+		song: Song,
+		fix: string,
+		ctx: Ctx<PiRoamPrincipal>,
+	): Promise<boolean> =>
+		runtime.value.host
+			.root(
+				async (root) =>
+					(await root.get(SessionControl, { session: sessionOf(session) })).send(
+						{
+							text: `Tom showed the person a score fix for "${song.title}" (${fix}). They accept or drop it; nothing is written until they accept.`,
+							author: AUTHOR,
+							entry: { kind: ScoreFixEntry.kind, data: { songId: song.id, fix, title: song.title } },
+							requestId: `score-fix:${fix}`,
+							whenBusy: "steer",
+						},
+						root,
+					),
+				ctx,
+			)
+			.then(
+				() => true,
+				() => false,
+			);
 
 	const draftScore = async (song: Song): Promise<string> => {
 		if (song.media === undefined || song.score?.format !== "alphatex") {
@@ -717,27 +759,107 @@ function buildCoachRpc({ config, runtime, refresh }: CoachDeps) {
 
 			await writeJsonAtomic(fixPath(library(), song.id, fix.id), fix);
 
-			const cardPlaced = await runtime.value.host
-				.root(
-					async (root) =>
-						(await root.get(SessionControl, { session: sessionOf(session) })).send(
-							{
-								text: `Tom showed the person a score fix for "${song.title}" (${fix.id}). They accept or drop it; nothing is written until they accept.`,
-								author: AUTHOR,
-								entry: { kind: ScoreFixEntry.kind, data: { songId: song.id, fix: fix.id, title: song.title } },
-								requestId: `score-fix:${fix.id}`,
-								whenBusy: "steer",
-							},
-							root,
-						),
-					ctx,
-				)
-				.then(
-					() => true,
-					() => false,
-				);
+			const cardPlaced = await placeCard(session, song, fix.id, ctx);
 
 			return { fix: fix.id, cardPlaced, changedLines: lines.length };
+		},
+		agentProposeTab: async (
+			{ note, format, content, track }: Static<typeof TabProposalInputSchema>,
+			ctx: Ctx<PiRoamPrincipal>,
+		) => {
+			const { session, song } = await needSong(ctx);
+			const media = song.media;
+
+			if (media === undefined || (song.score !== undefined && song.score.format !== "alphatex")) {
+				throw invalid("args", "Tom: a tab replaces the draft of a song learned from a recording only");
+			}
+
+			let tab: ImportedTab;
+
+			try {
+				tab = importTab({
+					data: format === "guitarpro" ? new Uint8Array(Buffer.from(content, "base64")) : content,
+					format,
+					...(track === undefined ? {} : { track }),
+				});
+			} catch (error) {
+				throw invalid(
+					"args",
+					`Tom: ${error instanceof Error ? error.message : String(error)}; nothing was proposed`,
+				);
+			}
+
+			const audioPath = await confined(media.audioPath, media, config().storage);
+
+			if (audioPath === undefined) {
+				throw forbidden("Tom: the song's recording isn't inside its media folder");
+			}
+
+			const alignment = await runtime.value.host.root(async (root) => {
+				const audio = await root.get(TomAudioCovers, {});
+
+				try {
+					return await audio.align(
+						{
+							job: `align-${randomUUID()}`,
+							audioPath,
+							notes: [...tab.notes],
+							bpm: Math.max(10, Math.min(400, tab.bpm)),
+							endQuarter: tab.endQuarter,
+						},
+						root,
+					);
+				} finally {
+					audio.release();
+				}
+			}, ctx);
+
+			if (!alignment.ok) {
+				throw invalid("args", `Tom: the tab couldn't be aligned to the recording: ${alignment.message}`);
+			}
+
+			const syncPoints = tabSyncPoints(tab, alignment.quarterTimes);
+			const before = song.score === undefined ? "" : await draftScore(song);
+
+			const lines = diffLines(before, tab.alphaTex)
+				.filter((line): line is { op: "add" | "remove"; text: string } => line.op !== "same")
+				.slice(0, 400)
+				.map((line) => ({ op: line.op, text: line.text.slice(0, 4000) }));
+
+			const tuning = tab.tuning.length === 6 ? tuningText(tab.tuning) : undefined;
+			const chords = [...new Set(tab.chords.map((chord) => chord.name))].slice(0, 24);
+
+			const replacement = {
+				bars: tab.barStarts.length,
+				chords,
+				medianMs: Math.round(alignment.onsetErrorMs.median),
+				within50: Number(alignment.onsetErrorMs.within50.toFixed(3)),
+			};
+
+			const fix: StoredFix = {
+				id: `tab-${new Date().toISOString().replaceAll(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}`,
+				songId: song.id,
+				title: song.title,
+				note,
+				status: "pending",
+				proposedAt: new Date().toISOString(),
+				lines,
+				...(tuning === undefined ? {} : { tuning: { from: song.tuning ?? "standard", to: tuning } }),
+				replacement,
+				baseHash: hash(before),
+				alphaTex: tab.alphaTex,
+				session,
+				syncPoints,
+			};
+
+			await writeJsonAtomic(fixPath(library(), song.id, fix.id), fix);
+
+			return {
+				fix: fix.id,
+				cardPlaced: await placeCard(session, song, fix.id, ctx),
+				...replacement,
+				...(tuning === undefined ? {} : { tuning }),
+			};
 		},
 		readScoreFix: async (
 			{ songId, fix }: { readonly songId: string; readonly fix: string },
@@ -752,7 +874,9 @@ function buildCoachRpc({ config, runtime, refresh }: CoachDeps) {
 
 			if (stored.status === "pending") {
 				const song = await library().getSong(songId);
-				const current = song === undefined ? undefined : await library().readSongScore(songId, "alphatex");
+
+				const current =
+					song === undefined ? undefined : ((await library().readSongScore(songId, "alphatex")) ?? "");
 
 				if (current === undefined || hash(current) !== stored.baseHash) {
 					return { ...shown(stored), status: "stale" as const };
@@ -787,23 +911,30 @@ function buildCoachRpc({ config, runtime, refresh }: CoachDeps) {
 				return shown(dropped);
 			}
 
-			const current = await store.readSongScore(songId, "alphatex");
+			const current = (await store.readSongScore(songId, "alphatex")) ?? "";
 
-			if (current === undefined || hash(current) !== stored.baseHash) {
+			if (hash(current) !== stored.baseHash) {
 				throw invalid("args", "Tom: the score changed since this fix was proposed; ask the Coach for a new one");
 			}
 
-			await store.saveSongScore(songId, "alphatex", stored.alphaTex);
+			const fileName = await store.saveSongScore(songId, "alphatex", stored.alphaTex);
+			const song = await store.getSong(songId);
 
-			const song = stored.tuning === undefined ? undefined : await store.getSong(songId);
-
-			if (song !== undefined && stored.tuning !== undefined) {
+			// A tuning fix also retunes the Stage; a replacement tab also brings the bar times its alignment found.
+			if (song !== undefined && (stored.tuning !== undefined || stored.syncPoints !== undefined)) {
 				const { tuningUncertain: _assumed, ...media } = song.media ?? { tuningUncertain: undefined };
 
 				await store.saveSong({
 					...song,
-					tuning: stored.tuning.to,
-					...(song.media === undefined ? {} : { media: media as NonNullable<Song["media"]> }),
+					...(stored.tuning === undefined
+						? {}
+						: {
+								tuning: stored.tuning.to,
+								...(song.media === undefined ? {} : { media: media as NonNullable<Song["media"]> }),
+							}),
+					...(stored.syncPoints === undefined
+						? {}
+						: { score: { format: "alphatex" as const, fileName, syncPoints: stored.syncPoints } }),
 					updatedAt: new Date().toISOString(),
 				});
 			}
