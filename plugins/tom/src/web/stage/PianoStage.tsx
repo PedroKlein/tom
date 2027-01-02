@@ -3,6 +3,7 @@ import { SpeedRampController, StemMixer } from "../../audio/index.ts";
 import type { SongFocusClip } from "../../domain/index.ts";
 import type { MusicI18nPreferences } from "../../i18n/index.ts";
 import type { BarBeatTarget, BarLoopSelection, FocusBarRange, ScoreTheme } from "../../notation/index.ts";
+import { scoreNoteEvents, soundingAt } from "../../notation/index.ts";
 import {
 	buildPianoKeyboardLayout,
 	formatMidiNoteName,
@@ -180,11 +181,43 @@ export function PianoStage({
 		}
 	};
 
-	const layout = useMemo(() => buildPianoKeyboardLayout(45, 71, i18n), [i18n]);
+	const scoreEvents = useMemo(() => {
+		if (source.scoreSource === undefined || source.format === undefined) {
+			return null;
+		}
+
+		try {
+			return scoreNoteEvents(source.scoreSource, source.format);
+		} catch {
+			return null;
+		}
+	}, [source.scoreSource, source.format]);
+
+	const range = useMemo(() => {
+		const pitches = scoreEvents?.events.flatMap((event) => event.notes.map((note) => note.midi)) ?? [];
+		const low = Math.max(21, Math.min(45, ...pitches));
+		const high = Math.min(108, Math.max(71, ...pitches));
+
+		return { low: low - (low % 12), high: high + (11 - (high % 12)) };
+	}, [scoreEvents]);
+
+	const layout = useMemo(() => buildPianoKeyboardLayout(range.low, range.high, i18n), [range, i18n]);
 
 	const currentStep = waitSnapshot.currentStep;
 	const currentBar = currentStep?.bar ?? 1;
 	const stepTimeSec = currentStep?.timeSec ?? 0;
+	const playheadSec = transportSec ?? stepTimeSec;
+
+	const sounding =
+		scoreEvents === null || scoreEvents.events.length === 0
+			? null
+			: soundingAt(scoreEvents, playheadSec, source.syncPoints);
+
+	const soundingNow = new Set(sounding?.now.map((note) => note.midi) ?? []);
+	const soundingNext = new Set(sounding?.next.map((note) => note.midi) ?? []);
+
+	const noteNames = (midis: ReadonlySet<number>): string =>
+		[...midis].map((midi) => formatMidiNoteName(midi, i18n, { preferFlats: midi % 12 === 10 })).join(", ");
 
 	const waitingLabel =
 		waitSnapshot.waitingNotes.length > 0
@@ -222,18 +255,28 @@ export function PianoStage({
 	const renderSvgKey = (key: PianoKeyGeometry): JSX.Element => {
 		const visual = keyFill(key, waitSnapshot, controller);
 		const fingering = currentStep?.fingerings?.[key.midi];
+		const playing = visual.state === "idle" && soundingNow.has(key.midi);
+		const upcoming = visual.state === "idle" && !playing && soundingNext.has(key.midi);
+		let keySounding: "now" | "next" | undefined;
+
+		if (playing) {
+			keySounding = "now";
+		} else if (upcoming) {
+			keySounding = "next";
+		}
 
 		return (
-			<g key={key.midi} className="tom-piano-key">
+			<g key={key.midi} className="tom-piano-key" data-tom-key-sounding={keySounding}>
 				<rect
 					x={key.x + 0.5}
 					y="0.5"
 					width={key.width - 1}
 					height={key.height}
 					rx={key.isBlack ? 3 : 5}
-					fill={visual.fill}
-					stroke={visual.stroke}
-					strokeWidth={visual.state === "idle" ? 1 : 2}
+					fill={playing ? "var(--tom-main)" : visual.fill}
+					stroke={upcoming ? "var(--tom-main)" : visual.stroke}
+					strokeWidth={visual.state === "idle" && !upcoming ? 1 : 2}
+					strokeDasharray={upcoming ? "4 3" : undefined}
 				/>
 				{!key.isBlack ? (
 					<text
@@ -243,7 +286,11 @@ export function PianoStage({
 						fontSize="10"
 						fontFamily="var(--tom-font-mono)"
 						fontWeight={visual.state === "idle" ? 500 : 700}
-						fill={visual.state === "hit" || visual.state === "wrong" ? "var(--tom-on-main)" : "var(--tom-ink-2)"}
+						fill={
+							playing || visual.state === "hit" || visual.state === "wrong"
+								? "var(--tom-on-main)"
+								: "var(--tom-ink-2)"
+						}
 						pointerEvents="none"
 					>
 						{key.label}
@@ -387,11 +434,12 @@ export function PianoStage({
 						<ScoreCanvas
 							source={source.scoreSource}
 							format={source.format}
+							translator={translator}
 							mode="grand-staff"
 							i18n={i18n}
 							romanNumeralsByBar={source.romanNumeralsByBar}
 							syncPoints={source.syncPoints}
-							currentTimeSec={transportSec ?? stepTimeSec}
+							currentTimeSec={playheadSec}
 							loopRange={loopRange}
 							focusClip={activeClip}
 							theme={theme}
@@ -422,7 +470,7 @@ export function PianoStage({
 						<strong>Live MIDI Keyboard</strong> · LH/RH targets in amber · hits in green · wrong keys in red
 					</span>
 					<span className="tom-mono">
-						Octaves 2–4
+						Octaves {Math.floor(range.low / 12) - 1}–{Math.floor(range.high / 12) - 1}
 						{waitSnapshot.lastVelocity !== null ? ` · Velocity ${String(waitSnapshot.lastVelocity)}` : ""}
 					</span>
 				</div>
@@ -436,7 +484,7 @@ export function PianoStage({
 							style={{ display: "block" }}
 							data-tom-piano-keyboard="true"
 							role="img"
-							aria-label="Interactive piano keyboard"
+							aria-label={translator.t("keyboardLabel", noteNames(soundingNow), noteNames(soundingNext))}
 						>
 							{layout.whiteKeys.map(renderSvgKey)}
 							{layout.blackKeys.map(renderSvgKey)}

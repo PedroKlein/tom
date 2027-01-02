@@ -879,3 +879,45 @@
 	color: var(--tom-ink-3);
 	font-weight: 500;
 }
+
+.tom-fretboard-legend {
+	display: inline-flex;
+	gap: var(--tom-s3);
+	margin-left: var(--tom-s3);
+	font-size: var(--tom-text-xs);
+	color: var(--tom-ink-2);
+}
+
+.tom-fretboard-legend > span::before {
+	content: "";
+	display: inline-block;
+	width: 16px;
+	height: 10px;
+	margin-right: 5px;
+	border-radius: 5px;
+	vertical-align: -1px;
+}
+
+.tom-fretboard-legend > [data-tone="now"]::before {
+	background: var(--tom-main);
+}
+
+.tom-fretboard-legend > [data-tone="next"]::before {
+	border: 1.5px dashed var(--tom-ink-2);
+	opacity: 0.6;
+}
+
+.tom-score-views {
+	border: 0;
+	margin: 0;
+	min-width: 0;
+}
+
+.tom-score-views > legend {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}

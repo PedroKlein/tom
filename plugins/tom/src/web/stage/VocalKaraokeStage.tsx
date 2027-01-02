@@ -354,6 +354,7 @@ export function VocalKaraokeStage({
 				<ScoreCanvas
 					source={source.scoreSource}
 					format={source.format}
+					translator={translator}
 					mode="melody"
 					i18n={i18n}
 					syncPoints={source.syncPoints}

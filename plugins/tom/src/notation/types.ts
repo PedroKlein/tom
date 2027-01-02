@@ -84,6 +84,7 @@ export interface RenderedScore {
 	readonly visibleEndBar: number;
 	readonly layers: NotationLayers;
 	readonly mode: NotationMode;
+	readonly tabAvailable: boolean;
 }
 
 export interface BarBeatTarget {
@@ -112,6 +113,8 @@ export interface RenderScoreOptions {
 	readonly theme?: ScoreTheme;
 	readonly trackIndex?: number;
 	readonly syncPoints?: readonly ScoreSyncPoint[];
+	/** Open strings' MIDI pitches from the lowest string: a pitch-only score gets strings and frets for them. */
+	readonly tuning?: readonly number[];
 }
 
 export function defaultLayersForMode(mode: NotationMode): NotationLayers {
@@ -183,6 +186,7 @@ export function mergeNotationLayers(mode: NotationMode, overrides?: Partial<Nota
 
 export interface ScoreNote {
 	readonly midi: number;
+	/** 1 is the highest string, as tab numbers them. */
 	readonly string?: number;
 	readonly fret?: number;
 }
@@ -195,6 +199,8 @@ export interface ScoreNoteEvent {
 
 export interface ScoreNoteEvents {
 	readonly tempo: number;
+	readonly beatsPerBar: number;
+	readonly barCount: number;
 	readonly stringCount: number;
 	readonly events: readonly ScoreNoteEvent[];
 }

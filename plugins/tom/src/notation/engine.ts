@@ -2,6 +2,7 @@ import type * as AlphaTabTypes from "@coderline/alphatab";
 import type { FormHarmonicAnalysis, ScoreFormat } from "../domain/index.ts";
 import type { MusicI18nPreferences } from "../i18n/index.ts";
 import { formatChord, parseChord } from "../i18n/index.ts";
+import { fingerPassage } from "./fingering.ts";
 import type {
 	BarAnnotation,
 	BarBounds,
@@ -155,30 +156,88 @@ function applyModeToScore(score: AlphaTabTypes.model.Score, mode: NotationMode, 
 		return;
 	}
 
+	const tabMode = mode !== "grand-staff" && mode !== "melody";
+
 	for (const staff of track.staves) {
-		switch (mode) {
-			case "grand-staff":
-				staff.showStandardNotation = layers.standardStaff;
-				staff.showTablature = false;
-				break;
-			case "classical-guitar":
-				staff.showStandardNotation = layers.standardStaff;
-				staff.showTablature = layers.tab;
-				break;
-			case "tab":
-				staff.showStandardNotation = layers.standardStaff;
-				staff.showTablature = layers.tab;
-				break;
-			case "melody":
-				staff.showStandardNotation = layers.standardStaff;
-				staff.showTablature = false;
-				break;
-			case "standard":
-				staff.showStandardNotation = layers.standardStaff;
-				staff.showTablature = layers.tab;
-				break;
+		staff.showTablature = tabMode && layers.tab && staff.isStringed;
+		staff.showStandardNotation = layers.standardStaff || !staff.showTablature;
+	}
+}
+
+function sameTuning(staff: AlphaTabTypes.model.Staff, tuning: readonly number[]): boolean {
+	const current = staff.tuning;
+
+	return (
+		current.length === tuning.length && current.every((midi, index) => midi === tuning[tuning.length - 1 - index])
+	);
+}
+
+// Gives the first track strings and frets for `tuning` (open strings' MIDI from the lowest), unless its notes already
+// have them for that tuning: a pitch-only transcription then reads as tab, and a score fretted for another tuning is
+// fingered again for the one the person plays.
+function fretForTuning(
+	score: AlphaTabTypes.model.Score,
+	tuning: readonly number[],
+	settings: AlphaTabTypes.Settings,
+): void {
+	const staff = score.tracks[0]?.staves[0];
+
+	if (staff === undefined || tuning.length === 0 || sameTuning(staff, tuning)) {
+		return;
+	}
+
+	const onsets = new Map<number, AlphaTabTypes.model.Note[]>();
+
+	for (const bar of staff.bars) {
+		for (const voice of bar.voices) {
+			for (const beat of voice.beats) {
+				if (beat.notes.length > 0) {
+					const start = bar.masterBar.start + beat.playbackStart;
+					onsets.set(start, [...(onsets.get(start) ?? []), ...beat.notes]);
+				}
+			}
 		}
 	}
+
+	const groups = [...onsets.entries()].sort((a, b) => a[0] - b[0]).map(([, notes]) => notes);
+
+	const positions = fingerPassage(
+		groups.map((notes) => notes.map((note) => note.realValue)),
+		tuning,
+	);
+
+	staff.stringTuning.tunings = [...tuning].reverse();
+
+	groups.forEach((notes, group) => {
+		notes.forEach((note, index) => {
+			const pos = positions[group]?.[index] ?? null;
+
+			if (pos === null) {
+				note.beat.removeNote(note);
+
+				return;
+			}
+
+			note.string = tuning.length - pos.string + 1;
+			note.fret = pos.fret;
+			note.octave = Number.NaN;
+			note.tone = Number.NaN;
+		});
+	});
+
+	for (const bar of staff.bars) {
+		for (const voice of bar.voices) {
+			for (const beat of voice.beats) {
+				beat.noteStringLookup.clear();
+
+				for (const note of beat.notes) {
+					beat.noteStringLookup.set(note.string, note);
+				}
+			}
+		}
+	}
+
+	score.finish(settings);
 }
 
 function localizeScoreChords(score: AlphaTabTypes.model.Score, i18n?: MusicI18nPreferences): void {
@@ -355,6 +414,10 @@ export function renderScoreSvg(source: string, format: ScoreFormat, options: Ren
 	const settings = buildSettings(mode, layers, options);
 	const score = loadAlphaTabScore(source, format, settings);
 
+	if (options.tuning !== undefined) {
+		fretForTuning(score, options.tuning, settings);
+	}
+
 	const summary = extractScoreSummary(score, format, {
 		...(options.i18n !== undefined ? { i18n: options.i18n } : {}),
 		...(options.analysis !== undefined ? { analysis: options.analysis } : {}),
@@ -405,6 +468,7 @@ export function renderScoreSvg(source: string, format: ScoreFormat, options: Ren
 		visibleEndBar: lastVisible,
 		layers,
 		mode,
+		tabAvailable: score.tracks[0]?.staves[0]?.isStringed === true && mode !== "grand-staff" && mode !== "melody",
 	};
 }
 
@@ -433,12 +497,19 @@ export function hitTestBarBeat(
 
 const TICKS_PER_QUARTER = 960;
 
-export function scoreNoteEvents(source: string, format: ScoreFormat): ScoreNoteEvents {
-	const score = loadAlphaTabScore(source, format);
+export function scoreNoteEvents(source: string, format: ScoreFormat, tuning?: readonly number[]): ScoreNoteEvents {
+	const settings = new alphaTab.Settings();
+	const score = loadAlphaTabScore(source, format, settings);
+
+	if (tuning !== undefined) {
+		fretForTuning(score, tuning, settings);
+	}
+
 	const tempo = score.tempo > 0 ? score.tempo : 120;
 	const secPerTick = 60 / tempo / TICKS_PER_QUARTER;
 	const events: ScoreNoteEvent[] = [];
 	const staff = score.tracks[0]?.staves[0];
+	const stringCount = staff?.tuning.length ?? 0;
 
 	for (const bar of staff?.bars ?? []) {
 		const barStart = bar.masterBar.start;
@@ -453,11 +524,19 @@ export function scoreNoteEvents(source: string, format: ScoreFormat): ScoreNoteE
 				durationSec: Math.max(0.05, beat.playbackDuration * secPerTick),
 				notes: beat.notes.map((note) => ({
 					midi: note.realValue,
-					...(note.isStringed ? { string: note.string, fret: note.fret } : {}),
+					...(note.isStringed ? { string: stringCount - note.string + 1, fret: note.fret } : {}),
 				})),
 			});
 		}
 	}
 
-	return { tempo, stringCount: staff?.tuning.length ?? 0, events };
+	const beatsPerBar = score.masterBars[0]?.timeSignatureNumerator ?? 4;
+
+	return {
+		tempo,
+		beatsPerBar: beatsPerBar > 0 ? beatsPerBar : 4,
+		barCount: score.masterBars.length,
+		stringCount,
+		events,
+	};
 }
