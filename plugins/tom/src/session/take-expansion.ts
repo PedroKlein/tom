@@ -1,10 +1,10 @@
 import type { FacetSelf } from "@earendil-works/pi-roam/v1";
 import { mentionExpander } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { TomTakes } from "../../contract.ts";
+import { STUDY_TOOL_NAMES } from "./entries.ts";
 import { TakeMention } from "./take-mention.ts";
 
-const NOTE_KEPT =
-	"the person's own take, recorded with the microphone in the browser and saved at path (on the machine Pi runs on) when this message was sent: pass path to audio tools to hear, transcribe or chart it. Never use it to write or suggest lyrics, melodies or harmonies for their compositions";
+const NOTE_KEPT = `the person's own take, recorded with the microphone in the browser and saved at path (on the machine Pi runs on) when this message was sent: pass path to ${STUDY_TOOL_NAMES.transcribeRecording} to transcribe and chart it. Never use it to write or suggest lyrics, melodies or harmonies for their compositions`;
 
 const NOTE_NOT_HELD =
 	"a take the person recorded with the microphone in the browser whose audio didn't reach Tom (it was too long, or the upload failed): only its length and format reach you";

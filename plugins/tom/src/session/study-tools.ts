@@ -1,7 +1,7 @@
 import { arr, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, type HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
-import { TomStudio } from "../../contract.ts";
+import { TomStudio, TranscribeRecordingInputSchema, TranscribeRecordingResultSchema } from "../../contract.ts";
 import {
 	AgentContextInputSchema,
 	AgentCreateTopicInputSchema,
@@ -134,5 +134,19 @@ export const studyTools: readonly HarnessTool[] = [
 		structuredOutputSchema: AgentOpenPracticeResultSchema,
 		execute: async (args, _api, context) =>
 			answered(await chord(async (ctx) => (await ctx.get(TomStudio, {})).agentOpenPractice(args, ctx), context)),
+	}),
+	defineTool({
+		name: STUDY_TOOL_NAMES.transcribeRecording,
+		direct: true,
+		replay: "safe",
+		description:
+			"Transcribes a recording into notes and a draft alphaTex score with basic-pitch, on this machine: either a take the person sent (take: the path its chip gave you, inside the recordings' takes folder) or a learned song (songId, with part audio or a stem, aligned to the song's beats). " +
+			"Other paths are refused. Give bpm when the person told you their tempo; instrument narrows the pitch range. It takes a few seconds (longer the first time, while uv fetches basic-pitch). " +
+			"Use the result to chart and explain what they played (pitches, rhythm, where it wavers), and say it is an automatic draft. Transcribing their own take is allowed; " +
+			HUMAN_ONLY,
+		parameters: TranscribeRecordingInputSchema,
+		structuredOutputSchema: TranscribeRecordingResultSchema,
+		execute: async (args, _api, context) =>
+			answered(await chord(async (ctx) => (await ctx.get(TomStudio, {})).transcribeRecording(args, ctx), context)),
 	}),
 ];

@@ -24,6 +24,7 @@ export const STUDY_TOOL_NAMES = {
 	proposeLearnerUpdate: "tom_propose_learner_update",
 	recordPractice: "tom_record_practice",
 	openPractice: "tom_open_practice",
+	transcribeRecording: "tom_transcribe_recording",
 } as const;
 
 export interface StudyProposalEntryData extends Record<string, JsonValue> {

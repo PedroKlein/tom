@@ -57,8 +57,9 @@ export const messages = tomPlugin.messages({
 		learnRunFailed: "Stopped",
 		learnRunCancelled: "Cancelled, nothing kept",
 		learnMissingTool: (tool: string) => `${tool} is missing on this Mac. Install it, then try again:`,
-		learnTranscriptionNote:
-			"No transcription yet: Tom's transcription adapters aren't connected to working tools, so Tom writes none instead of guessing.",
+		learnTranscriptionDraft:
+			"The score is an automatic draft (basic-pitch): the pitches it heard, snapped to the beat. Check it by ear before you trust a bar.",
+		learnTranscriptionUnavailable: "No score this time, so Tom wrote none instead of guessing:",
 		learnCancel: "Cancel",
 		learnDismiss: "Dismiss",
 		learnOpenStage: "Open in Stage",
@@ -897,8 +898,9 @@ export const messages = tomPlugin.messages({
 		learnRunFailed: "Parou",
 		learnRunCancelled: "Cancelado, nada guardado",
 		learnMissingTool: (tool: string) => `Falta ${tool} neste Mac. Instale e tente de novo:`,
-		learnTranscriptionNote:
-			"Ainda sem transcrição: os adaptadores de transcrição do Tom não estão ligados a ferramentas que funcionam, então o Tom não escreve nenhuma em vez de chutar.",
+		learnTranscriptionDraft:
+			"A partitura é um rascunho automático (basic-pitch): as notas que ele ouviu, encaixadas no tempo. Confira de ouvido antes de confiar num compasso.",
+		learnTranscriptionUnavailable: "Sem partitura desta vez, então o Tom não escreveu nenhuma em vez de chutar:",
 		learnCancel: "Cancelar",
 		learnDismiss: "Dispensar",
 		learnOpenStage: "Abrir no Palco",

@@ -40,6 +40,58 @@ function createMockRunner(handler: (spec: CommandSpec) => CommandResult | undefi
 }
 
 describe("tom-audio tool health check & guided installer", () => {
+	it("checks basic-pitch offline in its pinned uv environment and names the command that installs it", async () => {
+		const { runner, calls } = createMockRunner((spec) => {
+			if (spec.command === "uv" && spec.args[0] === "--version") {
+				return { exitCode: 0, stdout: "uv 0.14.0\n", stderr: "" };
+			}
+
+			if (spec.command === "uvx") {
+				return { exitCode: 0, stdout: "uvx 0.14.0\n", stderr: "" };
+			}
+
+			if (spec.command === "uv" && spec.args[0] === "run") {
+				return {
+					exitCode: 1,
+					stdout: "",
+					stderr:
+						"error: Failed to fetch: `https://pypi.org/simple/basic-pitch/`\n  Network connectivity is disabled",
+				};
+			}
+
+			return undefined;
+		});
+
+		const report = await checkToolHealth({ runner, platformInfo: APPLE_SILICON, toolIds: ["basic-pitch"] });
+		const entry = report.tools[0];
+		const check = calls.find((call) => call.command === "uv" && call.args[0] === "run");
+
+		assert.equal(entry?.id, "basic-pitch");
+		assert.equal(entry.status, "optional-missing");
+
+		assert.deepEqual(check?.args.slice(0, 11), [
+			"run",
+			"--offline",
+			"--no-project",
+			"--python",
+			"3.11",
+			"--with",
+			"basic-pitch==0.4.0",
+			"--with",
+			"setuptools<81",
+			"--with",
+			"scikit-learn==1.5.1",
+		]);
+
+		assert.equal(
+			entry.installCommand.display,
+			'uv run --no-project --python 3.11 --with basic-pitch==0.4.0 --with "setuptools<81" --with scikit-learn==1.5.1 python -c "import basic_pitch"',
+		);
+
+		assert.deepEqual(entry.installCommand.args.slice(0, 2), ["run", "--no-project"]);
+		assert.match(entry.detail ?? "", /Failed to fetch.*Install with "uv run --no-project/u);
+	});
+
 	it("selects mlx-audio-separator on Apple Silicon and audio-separator/demucs fallback on Linux x64", () => {
 		const macRec = resolveStemSeparatorRecommendation(APPLE_SILICON);
 		assert.equal(macRec.backend, "mlx-audio-separator");
@@ -95,7 +147,9 @@ describe("tom-audio tool health check & guided installer", () => {
 			}
 
 			if (spec.command === "uv" && spec.args[0] === "run" && spec.args[1] === "--offline") {
-				return { exitCode: 0, stdout: "librosa 0.11.0, pyloudnorm 0.1.1\n", stderr: "" };
+				return spec.args.includes("basic-pitch==0.4.0")
+					? { exitCode: 0, stdout: "basic-pitch 0.4.0\n", stderr: "" }
+					: { exitCode: 0, stdout: "librosa 0.11.0, pyloudnorm 0.1.1\n", stderr: "" };
 			}
 
 			return undefined;
@@ -110,7 +164,7 @@ describe("tom-audio tool health check & guided installer", () => {
 		assert.equal(report.ready, true);
 		assert.equal(report.appleSilicon, true);
 		assert.equal(report.checkedAt, "2026-04-01T12:00:00.000Z");
-		assert.equal(report.tools.length, 6);
+		assert.equal(report.tools.length, 7);
 
 		for (const tool of report.tools) {
 			assert.equal(tool.status, "installed", `expected ${tool.id} to be installed`);
@@ -124,6 +178,7 @@ describe("tom-audio tool health check & guided installer", () => {
 		const digitalEar = report.tools.find((item) => item.id === "digital-ear");
 		assert.ok(digitalEar !== undefined);
 		assert.equal(digitalEar.version, "librosa 0.11.0, pyloudnorm 0.1.1");
+		assert.equal(report.tools.find((item) => item.id === "basic-pitch")?.version, "basic-pitch 0.4.0");
 	});
 
 	it("reports ready=false when uv is missing and marks optional tools optional-missing without calling uv run", async () => {
@@ -154,6 +209,7 @@ describe("tom-audio tool health check & guided installer", () => {
 		assert.equal(byId.get("stem-separator")?.status, "optional-missing");
 		assert.equal(byId.get("allin1")?.status, "optional-missing");
 		assert.equal(byId.get("digital-ear")?.status, "optional-missing");
+		assert.equal(byId.get("basic-pitch")?.status, "optional-missing");
 
 		const uvRunCalls = calls.filter((c) => c.command === "uv" && c.args[0] === "run");
 		assert.equal(uvRunCalls.length, 0);

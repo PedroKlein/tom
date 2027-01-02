@@ -1,4 +1,19 @@
-import { arr, bool, lit, method, nul, num, obj, oneOf, opt, Server, str, union } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	int,
+	lit,
+	map,
+	method,
+	nul,
+	num,
+	obj,
+	oneOf,
+	opt,
+	Server,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
 import { tomAudioPlugin } from "./plugin.ts";
 
 const PathSchema = str({ min: 1, max: 4000 });
@@ -6,7 +21,49 @@ const SourceKeySchema = str({ min: 1, max: 120 });
 
 export const LearnStepSchema = oneOf("download", "import", "stems", "structure", "transcription");
 
-export const LearnToolSchema = oneOf("uv", "ffmpeg", "yt-dlp", "stem-separator", "allin1", "digital-ear");
+export const LearnToolSchema = oneOf(
+	"uv",
+	"ffmpeg",
+	"yt-dlp",
+	"stem-separator",
+	"allin1",
+	"digital-ear",
+	"basic-pitch",
+);
+
+export const TranscriptionInstrumentSchema = oneOf("guitar", "piano", "bass", "any");
+
+export const TranscriptionSchema = obj({
+	engine: str({ max: 80 }),
+	source: str({ max: 40 }),
+	coverage: map(num({ min: 0, max: 1 })),
+	durationSec: num({ min: 0 }),
+	elapsedSec: num({ min: 0 }),
+	beatSource: oneOf("allin1", "librosa", "stated", "steady"),
+	bpm: num({ min: 1, max: 400 }),
+	beatsPerBar: int({ min: 1, max: 32 }),
+	barCount: int({ min: 1 }),
+	noteCount: int({ min: 1 }),
+	alphaTex: str({ max: 2_000_000 }),
+	syncPoints: arr(obj({ bar: int({ min: 1 }), timeSec: num({ min: 0 }) }), { max: 20_000 }),
+	notes: arr(
+		obj({
+			startSec: num({ min: 0 }),
+			endSec: num({ min: 0 }),
+			midi: int({ min: 0, max: 127 }),
+			velocity: int({ min: 0, max: 127 }),
+		}),
+		{ max: 100_000 },
+	),
+});
+
+const FailureSchema = obj({
+	ok: lit(false),
+	unavailable: opt(bool()),
+	message: str({ max: 4000 }),
+	tool: opt(LearnToolSchema),
+	installHint: opt(str({ max: 1000 })),
+});
 
 const StemPathsSchema = obj({
 	vocals: PathSchema,
@@ -36,22 +93,19 @@ export const LearnStepOutputSchema = obj({
 			max: 500,
 		}),
 	),
+	transcription: opt(TranscriptionSchema),
 });
 
-export const LearnStepResultSchema = union([
-	obj({ ok: lit(true), output: LearnStepOutputSchema }),
-	obj({
-		ok: lit(false),
-		unavailable: opt(bool()),
-		message: str({ max: 4000 }),
-		tool: opt(LearnToolSchema),
-		installHint: opt(str({ max: 1000 })),
-	}),
+export const LearnStepResultSchema = union([obj({ ok: lit(true), output: LearnStepOutputSchema }), FailureSchema]);
+
+export const TranscribeResultSchema = union([
+	obj({ ok: lit(true), transcription: TranscriptionSchema }),
+	FailureSchema,
 ]);
 
 /**
  * Tom Audio's cover pipeline, one step at a time, for Tom's server: it runs the local tools (yt-dlp, ffmpeg, a stem
- * separator, allin1) into `cacheDir`. Only the server may hold it; Tom's server decides who may start a run.
+ * separator, allin1, basic-pitch) into `cacheDir`, and transcribes a recording Tom's server has already confined. Only the server may hold it; Tom's server decides who may start a run.
  */
 export const TomAudioCovers = tomAudioPlugin.remote("covers", {
 	version: 1,
@@ -74,6 +128,17 @@ export const TomAudioCovers = tomAudioPlugin.remote("covers", {
 				filePath: opt(PathSchema),
 			}),
 			LearnStepResultSchema,
+		),
+		transcribe: method(
+			obj({
+				job: str({ min: 1, max: 80 }),
+				audioPath: PathSchema,
+				beatsPath: opt(PathSchema),
+				instrument: TranscriptionInstrumentSchema,
+				bpm: opt(num({ min: 20, max: 400 })),
+				title: str({ min: 1, max: 200 }),
+			}),
+			TranscribeResultSchema,
 		),
 		cancel: method(obj({ job: str({ min: 1, max: 80 }) }), nul()),
 	},

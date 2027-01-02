@@ -1,6 +1,14 @@
 import type { CommandRunner, PlatformInfo } from "../runner.ts";
 
-export const TOM_AUDIO_TOOL_IDS = ["uv", "ffmpeg", "yt-dlp", "stem-separator", "allin1", "digital-ear"] as const;
+export const TOM_AUDIO_TOOL_IDS = [
+	"uv",
+	"ffmpeg",
+	"yt-dlp",
+	"stem-separator",
+	"allin1",
+	"digital-ear",
+	"basic-pitch",
+] as const;
 
 export type TomAudioToolId = (typeof TOM_AUDIO_TOOL_IDS)[number];
 

@@ -98,12 +98,12 @@ describe("Learn from a recording in Chromium", { skip: BROWSER_SKIP === false ? 
 			await page.browser.evaluate<string>(
 				`Array.from(document.querySelectorAll('[data-tom-learn-stage]')).map((el) => el.getAttribute('data-tom-learn-stage') + ':' + el.getAttribute('data-stage-status')).join(' ')`,
 			),
-			"download:done stems:done structure:done transcription:unavailable",
+			"download:done stems:done structure:done transcription:done",
 		);
 
 		await page.browser.wait(shows("Fake Cover"));
 		await page.browser.wait(shows("Beats & sections"));
-		await page.browser.wait(`document.querySelector('[data-tom-learn-transcription="unavailable"]') !== null`);
+		await page.browser.wait(`document.querySelector('[data-tom-learn-transcription="done"]') !== null`);
 
 		const theme = await page.browser.evaluate<string>(
 			`document.querySelector('.tom-root')?.getAttribute("data-tom-theme")`,
@@ -185,7 +185,7 @@ describe("Learn from a recording in Chromium", { skip: BROWSER_SKIP === false ? 
 		await page.browser.wait(`document.querySelector('[data-tom-learn="home"]') !== null`);
 		await page.browser.wait(shows("Só você inicia isto"));
 		await page.browser.wait(shows("Transcrição"));
-		await page.browser.wait(shows("indisponível"));
+		await page.browser.wait(shows("rascunho automático"));
 
 		assert.deepEqual(page.browser.errors, []);
 		assert.deepEqual(page.server.errors, []);

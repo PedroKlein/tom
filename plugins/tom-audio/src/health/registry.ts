@@ -25,6 +25,21 @@ export const ALLIN1_UV_ARGS = [
 	"natten",
 ] as const;
 
+// basic-pitch 0.4.0 imports resampy, which needs pkg_resources (gone in setuptools 81), and its CoreML path refuses
+// scikit-learn above 1.5.1; Python 3.11 keeps its macOS CoreML model and avoids TensorFlow.
+export const BASIC_PITCH_UV_ARGS = [
+	"--python",
+	"3.11",
+	"--with",
+	"basic-pitch==0.4.0",
+	"--with",
+	"setuptools<81",
+	"--with",
+	"scikit-learn==1.5.1",
+] as const;
+export const BASIC_PITCH_CHECK =
+	"import importlib.metadata as m, basic_pitch; print('basic-pitch', m.version('basic-pitch'))";
+
 export const ALLIN1_BUILD_ENV = { CXXFLAGS: "-Wno-invalid-specialization" } as const;
 
 export function isTomAudioToolId(value: string): value is TomAudioToolId {
@@ -186,6 +201,20 @@ export function getToolRegistry(platformInfo: PlatformInfo = getCurrentPlatform(
 					"import librosa, pyloudnorm; print(librosa.__version__, pyloudnorm.__version__)",
 				],
 				display: 'uv run --with librosa --with pyloudnorm python -c "import librosa, pyloudnorm"',
+				requiresUv: true,
+			},
+		},
+		{
+			id: "basic-pitch",
+			name: "basic-pitch",
+			description:
+				"Transcribes a recording or a stem into notes (Spotify's basic-pitch, Apache-2.0) for a draft score in alphaTex.",
+			required: false,
+			isolation: "uvx",
+			installCommand: {
+				command: "uv",
+				args: ["run", "--no-project", ...BASIC_PITCH_UV_ARGS, "python", "-c", BASIC_PITCH_CHECK],
+				display: `uv run --no-project ${BASIC_PITCH_UV_ARGS.map((arg) => (arg.includes("<") ? `"${arg}"` : arg)).join(" ")} python -c "import basic_pitch"`,
 				requiresUv: true,
 			},
 		},

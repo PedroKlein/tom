@@ -37,7 +37,7 @@ function isStem(name: string): name is StemId {
 	return (CANONICAL_STEMS as readonly string[]).includes(name);
 }
 
-function trackPath(media: SongMedia, track: string): string | undefined {
+export function trackPath(media: SongMedia, track: string): string | undefined {
 	if (track === "audio") {
 		return media.audioPath === "" ? undefined : media.audioPath;
 	}
@@ -57,7 +57,8 @@ async function realOrUndefined(path: string): Promise<string | undefined> {
 	}
 }
 
-async function confined(path: string, media: SongMedia, storage: TomStorageConfig): Promise<string | undefined> {
+/** The real path of a file of the song's media when it stays inside its cache folder or the recordings' imports. */
+export async function confined(path: string, media: SongMedia, storage: TomStorageConfig): Promise<string | undefined> {
 	const real = await realOrUndefined(path);
 
 	if (real === undefined) {

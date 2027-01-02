@@ -2,7 +2,12 @@ import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import path from "node:path";
 import type { Static } from "@earendil-works/pi-roam/v1";
-import type { LearnStepOutputSchema, LearnStepResultSchema, LearnStepSchema } from "../../contract.ts";
+import type {
+	LearnStepOutputSchema,
+	LearnStepResultSchema,
+	LearnStepSchema,
+	TranscribeResultSchema,
+} from "../../contract.ts";
 import { getToolDefinition, resolveStemSeparatorRecommendation } from "../health/registry.ts";
 import type { StemSeparatorBackend, TomAudioToolId } from "../health/types.ts";
 import {
@@ -12,7 +17,8 @@ import {
 	getCurrentPlatform,
 	type PlatformInfo,
 } from "../runner.ts";
-import { ensureMediaCacheDirs, getMediaCacheLayout, updateManifest } from "./cache.ts";
+import { type TranscribeRecordingInput, TranscriptionFailed, transcribeRecording } from "../transcription/index.ts";
+import { ensureMediaCacheDirs, getMediaCacheLayout, readManifest, updateManifest } from "./cache.ts";
 import { fetchMedia, parseFfprobeMetadata } from "./fetch.ts";
 import { separateStems } from "./stems.ts";
 import { analyzeStructure } from "./structure.ts";
@@ -32,8 +38,9 @@ type LearnStepOutput = Static<typeof LearnStepOutputSchema>;
 
 type LearnStepResult = Static<typeof LearnStepResultSchema>;
 
-const TRANSCRIPTION_UNAVAILABLE =
-	"No transcription engine is connected yet: tom-audio's muscriptor, MediaPipe and Gateway adapters have not been verified against live tools, so Tom writes no transcription rather than a made-up one.";
+type TranscribeResult = Static<typeof TranscribeResultSchema>;
+
+const TRANSCRIBED_STEMS = ["guitar", "piano"] as const;
 
 const TOOL_OF_COMMAND: Readonly<Record<string, TomAudioToolId>> = {
 	uv: "uv",
@@ -254,12 +261,103 @@ async function runStep(
 	}
 }
 
+function missingTool(error: MissingToolError, platformInfo: PlatformInfo) {
+	const tool = getToolDefinition(error.tool, platformInfo);
+
+	return { ok: false, message: error.message, tool: error.tool, installHint: tool.installCommand.display } as const;
+}
+
+// A transcription that can't run leaves the song without a score and says why; it never fails the whole learn run.
+export async function runTranscription(
+	input: TranscribeRecordingInput,
+	signal: AbortSignal,
+): Promise<TranscribeResult> {
+	const platformInfo = getCurrentPlatform();
+
+	try {
+		const transcription = await transcribeRecording(input, guardedRunner(execCommandRunner, signal));
+
+		if (transcription === undefined) {
+			return { ok: false, unavailable: true, message: "basic-pitch heard no notes in this recording" };
+		}
+
+		return {
+			ok: true,
+			transcription: {
+				...transcription,
+				coverage: { ...transcription.coverage },
+				syncPoints: [...transcription.syncPoints],
+				notes: [...transcription.notes],
+			},
+		};
+	} catch (error) {
+		if (signal.aborted) {
+			return { ok: false, message: "cancelled" };
+		}
+
+		if (error instanceof MissingToolError) {
+			return { ...missingTool(error, platformInfo), unavailable: true };
+		}
+
+		const message = tail(error instanceof Error ? error.message : String(error));
+
+		if (error instanceof TranscriptionFailed && error.setup) {
+			return {
+				ok: false,
+				unavailable: true,
+				message,
+				tool: "basic-pitch",
+				installHint: getToolDefinition("basic-pitch", platformInfo).installCommand.display,
+			};
+		}
+
+		return { ok: false, unavailable: true, message };
+	}
+}
+
+async function existing(paths: readonly (readonly [string, string])[]): Promise<Record<string, string>> {
+	const found: Record<string, string> = {};
+
+	for (const [name, file] of paths) {
+		if (
+			await stat(file).then(
+				(entry) => entry.isFile(),
+				() => false,
+			)
+		) {
+			found[name] = file;
+		}
+	}
+
+	return found;
+}
+
+async function transcribeSource(input: LearnStepInput, signal: AbortSignal): Promise<LearnStepResult> {
+	const layout = getMediaCacheLayout(input.cacheDir, input.sourceKey);
+	const manifest = await readManifest(layout);
+	const stems = await existing(TRANSCRIBED_STEMS.map((stem) => [stem, layout.stemPaths[stem]] as const));
+	const beats = await existing([["beats", layout.beatsPath]]);
+
+	const result = await runTranscription(
+		{
+			audioPath: layout.sourceAudioPath,
+			stems,
+			beatsPath: beats["beats"],
+			instrument: "any",
+			title: manifest?.fetch?.metadata.title ?? "Transcription",
+		},
+		signal,
+	);
+
+	return result.ok ? { ok: true, output: { transcription: result.transcription } } : result;
+}
+
 export async function runLearnStep(input: LearnStepInput, signal: AbortSignal): Promise<LearnStepResult> {
 	const platformInfo = getCurrentPlatform();
 	const runner = guardedRunner(execCommandRunner, signal);
 
 	if (input.step === "transcription") {
-		return { ok: false, unavailable: true, message: TRANSCRIPTION_UNAVAILABLE };
+		return transcribeSource(input, signal);
 	}
 
 	const step = input.step;
@@ -275,9 +373,7 @@ export async function runLearnStep(input: LearnStepInput, signal: AbortSignal): 
 		}
 
 		if (error instanceof MissingToolError) {
-			const tool = getToolDefinition(error.tool, platformInfo);
-
-			return { ok: false, message: error.message, tool: error.tool, installHint: tool.installCommand.display };
+			return missingTool(error, platformInfo);
 		}
 
 		return { ok: false, message: tail(error instanceof Error ? error.message : String(error)) };
