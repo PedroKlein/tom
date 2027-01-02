@@ -16,6 +16,7 @@ export interface StageViewProps {
 	readonly initialStage?: StageKind;
 	readonly source?: PracticeSource | null;
 	readonly chatSlot?: ReactNode;
+	readonly scoreSlot?: ReactNode;
 	readonly onBack?: () => void;
 	readonly backLabel?: string;
 }
@@ -27,6 +28,7 @@ export function StageView({
 	initialStage = "guitar",
 	source = null,
 	chatSlot,
+	scoreSlot,
 	onBack,
 	backLabel,
 }: StageViewProps): JSX.Element {
@@ -88,6 +90,12 @@ export function StageView({
 				}
 				backLabel={backLabel ?? translator.t("libraryTitle")}
 			>
+				{source.scoreDraft === true && source.scoreSource !== undefined ? (
+					<p className="tom-chat-hint" data-tom-score-draft="true">
+						{translator.t("learnTranscriptionDraft")}
+					</p>
+				) : null}
+				{scoreSlot}
 				{activeStage === "guitar" ? (
 					<GuitarStage
 						key={`${source.sourcePath}:${source.revision ?? ""}`}

@@ -53,10 +53,15 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 	let fullBin = "";
 	let noAllin1Bin = "";
 	let noUvBin = "";
+	let scoreless = "";
 
 	interface Learn {
 		readonly runs: { readonly value: readonly LearnRun[] };
-		readonly start: (input: { readonly url?: string; readonly upload?: string }) => Promise<{ readonly run: string }>;
+		readonly start: (input: {
+			readonly url?: string;
+			readonly upload?: string;
+			readonly songId?: string;
+		}) => Promise<{ readonly run: string }>;
 		readonly cancel: (run: string) => Promise<null>;
 		readonly upload: (input: {
 			readonly upload?: string;
@@ -395,10 +400,75 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 		};
 
 		assert.equal(stored.score, undefined);
+		scoreless = run.songId ?? "";
 
 		assert.match(
 			stored.media.transcriptionUnavailable ?? "",
 			/^uv was not found on this machine's PATH \(install: .*uv\)$/u,
+		);
+	});
+
+	it("transcribes a learned song that has no score, failing clearly while the transcriber is missing", async () => {
+		const songFile = join(libraryDir, "songs", scoreless, "song.json");
+		const original = await readFile(songFile, "utf8");
+
+		process.env["PATH"] = noUvBin;
+
+		const failed = await asPerson(async (learn) => settled(learn, (await learn.start({ songId: scoreless })).run));
+
+		process.env["PATH"] = fullBin;
+
+		assert.equal(failed.status, "failed", JSON.stringify(failed));
+		assert.deepEqual(failed.source, { kind: "song", label: "Fake Cover" });
+
+		assert.deepEqual(
+			failed.stages.map(({ stage, status }) => [stage, status]),
+			[["transcription", "failed"]],
+		);
+
+		assert.equal(failed.stages[0]?.tool, "uv");
+		assert.match(failed.stages[0].installHint ?? "", /install.* uv/u);
+		assert.equal(await readFile(songFile, "utf8"), original);
+
+		const run = await asPerson(async (learn) => settled(learn, (await learn.start({ songId: scoreless })).run));
+
+		assert.equal(run.status, "done", JSON.stringify(run));
+		assert.equal(run.songId, scoreless);
+
+		assert.deepEqual(
+			run.stages.map(({ stage, status }) => [stage, status]),
+			[["transcription", "done"]],
+		);
+
+		const was = JSON.parse(original) as Readonly<Record<string, unknown>> & {
+			readonly media: Readonly<Record<string, unknown>>;
+		};
+
+		const now = JSON.parse(await readFile(songFile, "utf8")) as typeof was;
+		const { transcriptionUnavailable, ...media } = was.media;
+
+		assert.match(String(transcriptionUnavailable), /uv was not found/u);
+
+		assert.deepEqual(now, {
+			...was,
+			media,
+			score: { format: "alphatex", fileName: "score.alphatex", syncPoints: [{ bar: 1, timeSec: 0 }] },
+			updatedAt: now["updatedAt"],
+		});
+
+		assert.match(
+			await readFile(join(libraryDir, "songs", scoreless, "score.alphatex"), "utf8"),
+			/C4\.4 E4\.4 G4\.4 C5\.4/u,
+		);
+
+		await assert.rejects(
+			asPerson(async (learn) => learn.start({ songId: scoreless })),
+			/already has a score/u,
+		);
+
+		await assert.rejects(
+			asPerson(async (learn) => learn.start({ songId: "no-such-song" })),
+			/no learned recording to transcribe/u,
 		);
 	});
 
@@ -450,6 +520,19 @@ describe("Learn from a recording", { skip: FFMPEG_SKIP }, () => {
 
 				try {
 					return await learn.start({ url: "https://www.youtube.com/watch?v=agentTry123" }, ctx);
+				} finally {
+					learn.release();
+				}
+			}, context),
+			/started by a person/,
+		);
+
+		await assert.rejects(
+			h.host.root(async (ctx) => {
+				const learn = await ctx.get(TomLearn, {});
+
+				try {
+					return await learn.start({ songId: scoreless }, ctx);
 				} finally {
 					learn.release();
 				}

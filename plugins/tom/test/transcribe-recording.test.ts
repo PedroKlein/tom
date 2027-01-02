@@ -119,6 +119,21 @@ describe("Transcribing a take or a learned song", { skip: FFMPEG_SKIP }, () => {
 		assert.match(result.caveat, /never use it to write or suggest lyrics, melodies or harmonies/u);
 	});
 
+	it("takes the take's path as the agent sees it, under ~", async () => {
+		const home = process.env["HOME"];
+		process.env["HOME"] = root;
+
+		try {
+			const result = await asPerson({ take: "~/recordings/takes/2026-05-14-riff.wav", bpm: 120 });
+
+			assert.equal(result.source, "take");
+		} finally {
+			process.env["HOME"] = home;
+		}
+
+		await assert.rejects(asPerson({ take: "~/secret.wav" }), /only takes/u);
+	});
+
 	it("lets the agent transcribe a learned song's stem from its media folder", async () => {
 		const result = await transcribe(h.host, { songId: "learned", part: "guitar" });
 

@@ -356,6 +356,7 @@ export function VocalKaraokeStage({
 					format={source.format}
 					mode="melody"
 					i18n={i18n}
+					syncPoints={source.syncPoints}
 					currentTimeSec={currentTimeSec}
 					loopRange={loopRange}
 					focusClip={activeClip}

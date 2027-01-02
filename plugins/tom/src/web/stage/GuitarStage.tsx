@@ -631,6 +631,7 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 					mode="classical-guitar"
 					i18n={i18n}
 					analysis={source.analysis}
+					syncPoints={source.syncPoints}
 					currentTimeSec={currentTimeSec}
 					loopRange={loopRange}
 					focusClip={activeClip}

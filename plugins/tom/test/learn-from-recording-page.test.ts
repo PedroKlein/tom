@@ -42,12 +42,14 @@ const DROP_TONE = `(() => {
 describe("Learn from a recording in Chromium", { skip: BROWSER_SKIP === false ? FFMPEG_SKIP : BROWSER_SKIP }, () => {
 	let tempRoot = "";
 	let page: OpenedPage;
+	let bins: ReturnType<typeof fakeToolBins>;
 
 	before(async () => {
 		tempRoot = await realpath(await mkdtemp(join(tmpdir(), "tom-learn-browser-")));
 		const libraryDir = join(tempRoot, "library");
 
-		process.env["PATH"] = fakeToolBins(tempRoot).full;
+		bins = fakeToolBins(tempRoot);
+		process.env["PATH"] = bins.full;
 		process.env["TOM_LIBRARY_DIR"] = libraryDir;
 
 		await saveTomConfig(
@@ -186,6 +188,39 @@ describe("Learn from a recording in Chromium", { skip: BROWSER_SKIP === false ? 
 		await page.browser.wait(shows("Só você inicia isto"));
 		await page.browser.wait(shows("Transcrição"));
 		await page.browser.wait(shows("rascunho automático"));
+
+		assert.deepEqual(page.browser.errors, []);
+		assert.deepEqual(page.server.errors, []);
+	});
+
+	it("transcribes a learned song without a score from its Stage, then follows the recording with it", async () => {
+		process.env["PATH"] = bins.withoutUv;
+		await page.browser.click('[data-tom-nav="home"]');
+		await page.browser.wait(`document.querySelector('[data-tom-learn="home"] [data-tom-learn-url]') !== null`);
+
+		await page.browser.type(
+			'[data-tom-learn="home"] [data-tom-learn-url]',
+			"https://www.youtube.com/watch?v=noScore1234",
+		);
+
+		await page.browser.click('[data-tom-learn="home"] [data-tom-learn-start]');
+
+		await page.browser.wait(
+			`document.querySelector('[data-tom-learn-run] [data-tom-learn-transcription="unavailable"]') !== null`,
+		);
+
+		process.env["PATH"] = bins.full;
+
+		await page.browser.click("[data-tom-learn-run] [data-tom-learn-open-stage]");
+		await page.browser.wait(`document.querySelector('[data-tom-transcribe-start]') !== null`);
+		assert.equal(await page.browser.evaluate<number>(count("[data-tom-score-unavailable]")), 1);
+		assert.equal(await page.browser.evaluate<number>(count("[data-tom-score-draft]")), 0);
+
+		await page.browser.click("[data-tom-transcribe-start]");
+		await page.browser.wait(`document.querySelector('[data-tom-score-canvas]') !== null`);
+		await page.browser.wait(`document.querySelector('[data-tom-score-draft]') !== null`);
+		assert.equal(await page.browser.evaluate<number>(count("[data-tom-transcribe-start]")), 0);
+		assert.equal(await page.browser.evaluate<number>(count("[data-tom-bar]")), 1);
 
 		assert.deepEqual(page.browser.errors, []);
 		assert.deepEqual(page.server.errors, []);

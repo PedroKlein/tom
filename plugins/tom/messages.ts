@@ -60,6 +60,9 @@ export const messages = tomPlugin.messages({
 		learnTranscriptionDraft:
 			"The score is an automatic draft (basic-pitch): the pitches it heard, snapped to the beat. Check it by ear before you trust a bar.",
 		learnTranscriptionUnavailable: "No score this time, so Tom wrote none instead of guessing:",
+		transcribeSong: "Transcribe",
+		transcribeSongBody:
+			"This recording has no score yet. Tom can transcribe it with basic-pitch into a draft score that follows the recording.",
 		learnCancel: "Cancel",
 		learnDismiss: "Dismiss",
 		learnOpenStage: "Open in Stage",
@@ -901,6 +904,9 @@ export const messages = tomPlugin.messages({
 		learnTranscriptionDraft:
 			"A partitura é um rascunho automático (basic-pitch): as notas que ele ouviu, encaixadas no tempo. Confira de ouvido antes de confiar num compasso.",
 		learnTranscriptionUnavailable: "Sem partitura desta vez, então o Tom não escreveu nenhuma em vez de chutar:",
+		transcribeSong: "Transcrever",
+		transcribeSongBody:
+			"Esta gravação ainda não tem partitura. O Tom pode transcrevê-la com o basic-pitch num rascunho que acompanha a gravação.",
 		learnCancel: "Cancelar",
 		learnDismiss: "Dispensar",
 		learnOpenStage: "Abrir no Palco",

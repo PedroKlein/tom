@@ -4,9 +4,9 @@ import { scoreNoteEvents } from "../../notation/index.ts";
 import {
 	createRecordingMedia,
 	createScoreSynthMedia,
-	type RecordingMedia,
 	createVideoExternalMediaHandler,
 	type PracticeSource,
+	type RecordingMedia,
 	type ScoreVoice,
 	scoreDurationSec,
 } from "../../stages/index.ts";
@@ -116,6 +116,7 @@ function useRecording(
 			const apply = (snap: ReturnType<StemMixer["getSnapshot"]>): void => {
 				started.setGains(snap.effectiveGains);
 				started.setLoop(snap.loopBounds);
+				onTime(started.getCurrentTime());
 				globalThis.cancelAnimationFrame(frame);
 
 				if (snap.playing) {

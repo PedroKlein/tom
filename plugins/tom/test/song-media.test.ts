@@ -35,7 +35,7 @@ describe("Tom serves a learned song's own recording and stems, and nothing else"
 
 	before(async () => {
 		tempRoot = await realpath(await mkdtemp(join(tmpdir(), "tom-song-media-")));
-		seeded = await seedLearnedSong(tempRoot, { video: true, linkedStem: true });
+		seeded = await seedLearnedSong(tempRoot, { video: true, linkedStem: true, score: true });
 		process.env["TOM_LIBRARY_DIR"] = seeded.libraryDir;
 		server = await testServer({ plugins: [ROOT] }, context);
 		origin = `http://127.0.0.1:${String(server.port)}`;
@@ -96,6 +96,15 @@ describe("Tom serves a learned song's own recording and stems, and nothing else"
 	// The test client's sign-in is the test server's own, which issues no URL tokens: the page test plays through them.
 	it("gives a learned song's Stage signed addresses for its mix, video and stems, and its target tempo", () => {
 		assert.equal(learned.bpm, 70);
+
+		assert.deepEqual(learned.syncPoints, [
+			{ bar: 1, timeSec: 0 },
+			{ bar: 2, timeSec: 1.5 },
+			{ bar: 3, timeSec: 6 },
+			{ bar: 4, timeSec: 9 },
+		]);
+
+		assert.equal(learned.scoreDraft, true);
 		assert.match(learned.audioUrl ?? "", /^\/x\/pedroklein\.tom\/media\/learned\/audio\?/u);
 		assert.match(learned.videoUrl ?? "", /^\/x\/pedroklein\.tom\/media\/learned\/video\?/u);
 		assert.deepEqual(Object.keys(learned.stemUrls ?? {}), ["bass", "guitar", "other"]);
@@ -167,7 +176,7 @@ describe("The Guitar Stage plays a learned song's recording and stems in Chromiu
 
 	before(async () => {
 		tempRoot = await realpath(await mkdtemp(join(tmpdir(), "tom-song-media-page-")));
-		process.env["TOM_LIBRARY_DIR"] = (await seedLearnedSong(tempRoot)).libraryDir;
+		process.env["TOM_LIBRARY_DIR"] = (await seedLearnedSong(tempRoot, { score: true })).libraryDir;
 		page = await openPage({ plugins: [ROOT], as: owner, viewport: DESKTOP }, context);
 		await page.open(`/?app=${TomApp}`);
 		await page.browser.wait(`document.querySelector('[data-tom-nav="stage"]') !== null`);
@@ -213,9 +222,29 @@ describe("The Guitar Stage plays a learned song's recording and stems in Chromiu
 			/70 BPM/u,
 		);
 
-		await page.browser.click('[data-tom-transport-play="true"]');
+		await page.browser.wait(`document.querySelector('[data-tom-score-draft]') !== null`);
 
-		await page.browser.wait(`document.querySelector('[data-tom-stage-time]').textContent.startsWith("0:01 / 0:03")`);
+		const active = (bar: number): string =>
+			`document.querySelector('[data-tom-bar="${String(bar)}"]').dataset.active === "true"`;
+
+		const time = `document.querySelector('[data-tom-stage-time]').textContent`;
+
+		// The score's own tempo (80 BPM) would put 2 s in bar 1: the recording's bars say bar 2.
+		await page.browser.click('[data-tom-guitar-section="verse"]');
+		await page.browser.wait(`document.querySelector('[data-tom-loop-label]').textContent === "Verse"`);
+		await page.browser.wait(active(2));
+		assert.equal(await page.browser.evaluate<string>(time), "0:02 / 0:12");
+
+		await page.browser.click('[data-tom-transport-play="true"]');
+		await page.browser.wait(active(3));
+		await page.browser.click('[data-tom-transport-play="true"]');
+		await page.browser.wait(`document.querySelector('[data-tom-transport-play]').textContent === "Play"`);
+
+		await page.browser.click('[data-tom-bar="4"]');
+		await page.browser.wait(active(4));
+		assert.match(await page.browser.evaluate<string>(time), /^0:(09|1[01]) \/ 0:12$/u);
+		await page.browser.click('[data-tom-bar="1"]');
+		await page.browser.wait(active(1));
 
 		await page.browser.click('[data-tom-stem-mute="guitar"]');
 
@@ -223,14 +252,19 @@ describe("The Guitar Stage plays a learned song's recording and stems in Chromiu
 			`document.querySelector('[data-tom-stem-mute="guitar"]').getAttribute("aria-pressed") === "true"`,
 		);
 
-		await page.browser.click('[data-tom-guitar-section="verse"]');
-		await page.browser.wait(`document.querySelector('[data-tom-loop-label]').textContent === "Verse"`);
-
 		assert.equal(
 			await page.browser.evaluate<boolean>(`document.querySelector('[data-tom-transpose-inc]').disabled`),
 			true,
 		);
 
+		await page.browser.click('[data-tom-speed-dec="true"]');
+		await page.browser.wait(`document.querySelector('[data-tom-speed-value]').textContent === "95%"`);
+		await page.browser.click('[data-tom-guitar-section="intro"]');
+		await page.browser.wait(`document.querySelector('[data-tom-loop-label]').textContent === "Intro"`);
+		await page.browser.click('[data-tom-transport-play="true"]');
+		await page.browser.wait(active(2));
+		await page.browser.wait(active(1));
+		await page.browser.wait(active(2));
 		await page.browser.click('[data-tom-transport-play="true"]');
 	});
 

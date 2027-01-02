@@ -57,7 +57,7 @@ async function targetOf(input: Input, storage: TomStorageConfig): Promise<Target
 
 	if (input.take !== undefined) {
 		const root = await realpath(join(expandHomePath(storage.recordingsDir), "takes")).catch(() => undefined);
-		const real = await realFile(input.take);
+		const real = await realFile(expandHomePath(input.take));
 
 		if (
 			root === undefined ||
