@@ -365,6 +365,8 @@ export function serveLearn(
 
 						const song = await writeSong(spec, layout.sourceKey, outputs, transcriptionUnavailable);
 
+						discard(false);
+
 						finish(spec.run, { status: "done", songId: song.id, songTitle: song.title });
 					} finally {
 						audio.release();
