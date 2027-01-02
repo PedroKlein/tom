@@ -156,6 +156,8 @@ export function RecordRiffButton({ onTake, stage }: RecordRiffButtonProps): JSX.
 		setRecording(true);
 	};
 
+	const label = recording ? t("sessionStopTake") : t("sessionRecordRiff");
+
 	return (
 		<span className="tom-session-surface tom-s-record">
 			<button
@@ -164,9 +166,11 @@ export function RecordRiffButton({ onTake, stage }: RecordRiffButtonProps): JSX.
 				data-tom-record-riff="true"
 				data-recording={recording ? "true" : "false"}
 				aria-pressed={recording}
+				title={label}
 				onClick={() => void handleToggle()}
 			>
-				{recording ? t("sessionStopTake") : t("sessionRecordRiff")}
+				<span aria-hidden="true">{recording ? "■" : "●"}</span>
+				<span className="tom-s-record-label">{label}</span>
 			</button>
 		</span>
 	);

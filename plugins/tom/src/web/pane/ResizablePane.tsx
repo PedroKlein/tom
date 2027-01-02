@@ -49,6 +49,7 @@ export function ResizablePane({
 
 		event.preventDefault();
 		const handle = event.currentTarget;
+		handle.focus();
 		handle.setPointerCapture(event.pointerId);
 		const from = event.clientX;
 		const start = pane.current.getBoundingClientRect().width;
@@ -107,6 +108,7 @@ export function ResizablePane({
 				aria-valuemax={maxWidth}
 				aria-valuenow={width}
 				data-tom-pane-handle={id}
+				data-name={label}
 				data-dragging={dragged === undefined ? undefined : "true"}
 				onPointerDown={onPointerDown}
 				onKeyDown={onKeyDown}

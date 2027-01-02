@@ -167,7 +167,7 @@ export function StageTransport({
 			data-name="Sticky bottom transport"
 		>
 			{sections.length > 0 ? (
-				<fieldset className="tom-transport-sections">
+				<fieldset className="tom-transport-sections" data-name="Seek bar with allin1 sections">
 					<legend className="tom-sr">{t("transportSections")}</legend>
 					{sections.map((section) => (
 						<button
@@ -203,6 +203,7 @@ export function StageTransport({
 				aria-valuetext={`${formatTimecode(shown)} / ${formatTimecode(duration)}`}
 				style={{ "--tom-transport-progress": `${String(progress)}%` } as CSSProperties}
 				data-tom-transport-seek="true"
+				data-name="Seek bar"
 				onChange={(event) => {
 					onSeek(Number(event.target.value));
 				}}
@@ -213,6 +214,7 @@ export function StageTransport({
 					type="button"
 					className="tom-transport-play"
 					data-tom-transport-play="true"
+					data-name="Play / pause (Space)"
 					disabled={!playable}
 					aria-keyshortcuts="Space"
 					onClick={() => {
@@ -223,7 +225,7 @@ export function StageTransport({
 					<span className="tom-sr">{snapshot.playing ? t("transportPause") : t("transportPlay")}</span>
 				</button>
 
-				<span className="tom-transport-time tom-mono" data-tom-stage-time="true">
+				<span className="tom-transport-time tom-mono" data-tom-stage-time="true" data-name="Time">
 					{formatTimecode(shown)} / {formatTimecode(duration)}
 				</span>
 
@@ -231,6 +233,7 @@ export function StageTransport({
 					className={playable ? "tom-status good" : "tom-status"}
 					title={t(MEDIA_TITLES[media])}
 					data-tom-media-kind={media}
+					data-name="Media status"
 					data-tom-media-loaded={loaded}
 				>
 					{media !== "none" && !loaded ? t("loading") : t(MEDIA_LABELS[media])}
@@ -245,6 +248,7 @@ export function StageTransport({
 						aria-pressed={looping}
 						disabled={!looping && sections.length === 0}
 						data-tom-transport-loop="true"
+						data-name="Loop toggle"
 						title={t("transportLoopHint")}
 						onClick={() => {
 							loop.toggleAt(mixer.getCurrentTime());
@@ -289,6 +293,7 @@ export function StageTransport({
 								className="tom-transport-toggle"
 								aria-pressed={ramp.config.enabled}
 								data-tom-ramp-toggle="true"
+								data-name="Speed ramp toggle"
 								onClick={() => {
 									const next = speedRamp.configure({ enabled: !ramp.config.enabled });
 									updateRamp(next, next.config.enabled ? speedRamp.getPlaybackRate() : undefined);
