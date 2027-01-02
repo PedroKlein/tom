@@ -18,6 +18,7 @@ export interface StemMixerBarProps {
 	readonly translator?: TomTranslator;
 	readonly media?: StageMediaKind;
 	readonly stemsAvailable?: boolean;
+	readonly loaded?: boolean;
 	readonly speedRamp?: SpeedRampController;
 	readonly loopLabel?: string;
 	readonly syncedLabel?: string;
@@ -54,6 +55,7 @@ export function StemMixerBar({
 	translator,
 	media = "none",
 	stemsAvailable = false,
+	loaded = true,
 	speedRamp,
 	loopLabel = "Off",
 	syncedLabel = "Media ready",
@@ -121,26 +123,28 @@ export function StemMixerBar({
 
 	const mediaLabels: Readonly<Record<StageMediaKind, string>> = {
 		video: syncedLabel,
+		audio: translator?.t("stageRecording") ?? "Recording",
 		synth: translator?.t("stageSynthScore") ?? "Synthesized score",
 		none: translator?.t("stageMediaUnavailable") ?? "Media unavailable",
 	};
 
 	const mediaLabel = mediaLabels[media];
 	const speedPercent = Math.round(snapshot.rate * 100);
+	const recording = media === "audio" || media === "video";
 
 	return (
 		<section className="tom-stems-panel" data-tom-stem-mixer="true">
 			<div className="tom-stems-head">
 				<span>{title}</span>
 				<div className="tom-stems-head-actions">
-					<span className="tom-status" data-tom-media-kind={media}>
+					<span className="tom-status" data-tom-media-kind={media} data-tom-media-loaded={loaded}>
 						{mediaLabel}
 					</span>
 					<button
 						type="button"
 						className="tom-btn small main"
 						data-tom-transport-play="true"
-						disabled={media === "none"}
+						disabled={media === "none" || !loaded}
 						onClick={() => {
 							mixer.togglePlay();
 						}}
@@ -263,6 +267,7 @@ export function StemMixerBar({
 								className="tom-mini-btn"
 								aria-label="Transpose down"
 								data-tom-transpose-dec="true"
+								disabled={recording}
 								onClick={() => {
 									mixer.setTranspose(snapshot.semitones - 1);
 								}}
@@ -274,6 +279,7 @@ export function StemMixerBar({
 								className="tom-mini-btn"
 								aria-label="Transpose up"
 								data-tom-transpose-inc="true"
+								disabled={recording}
 								onClick={() => {
 									mixer.setTranspose(snapshot.semitones + 1);
 								}}
@@ -294,6 +300,7 @@ export function StemMixerBar({
 							aria-label="Formant-safe pitch shift"
 							aria-pressed={snapshot.formantSafe}
 							data-tom-formant-toggle="true"
+							disabled={recording}
 							onClick={() => {
 								mixer.setFormantSafe(!snapshot.formantSafe);
 							}}

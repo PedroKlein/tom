@@ -14,6 +14,7 @@ import {
 	str,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
 	AddCompositionTakeInputSchema,
 	AddPinnedCommentInputSchema,
@@ -93,6 +94,7 @@ import { adaptationRpc, runScheduledRoutines } from "./src/server/adaptation.ts"
 import { serveLearn } from "./src/server/learn.ts";
 import { livePracticeRpc } from "./src/server/live-practice.ts";
 import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
+import { serveSongMedia } from "./src/server/song-media.ts";
 import { studyRpc } from "./src/server/study-rpc.ts";
 import { studySpaceRpc } from "./src/server/study-space.ts";
 import { serveTakes } from "./src/server/takes.ts";
@@ -324,6 +326,7 @@ export default defineFacet((host) => {
 	serveTomChat(host, async (ctx) => (await activeStorage(ctx)).libraryDir);
 	serveTakes(host, async (ctx) => (await activeStorage(ctx)).recordingsDir);
 	serveLearn(host, activeStorage);
+	serveSongMedia(host, activeStorage);
 
 	thingServer(host, MusicSessionKind, {
 		values: [MusicSessionValue],
@@ -924,6 +927,7 @@ export default defineFacet((host) => {
 				...livePracticeRpc(
 					() => local.snapshot.value.config,
 					async (ctx) => local.refresh({}, ctx),
+					self.get(SignIns, {}),
 				),
 				...adaptationRpc(
 					() => local.snapshot.value.config,

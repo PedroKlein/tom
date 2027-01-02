@@ -34,6 +34,7 @@ export {
 	requiredNotesForStep,
 } from "./piano.ts";
 export type { PracticeSource, StageKind } from "./practice-source.ts";
+export { createRecordingMedia, type MediaElementLike, type RecordingMedia } from "./recording-media.ts";
 export {
 	createScoreSynthMedia,
 	type ScoreSynthClock,

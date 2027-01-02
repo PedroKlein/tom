@@ -1,6 +1,6 @@
 import { type JSX, useMemo, useRef, useState } from "react";
 import { SpeedRampController, StemMixer } from "../../audio/index.ts";
-import type { SongFocusClip } from "../../domain/index.ts";
+import type { SongFocusClip, SongSection } from "../../domain/index.ts";
 import type { MusicI18nPreferences } from "../../i18n/index.ts";
 import type { BarBeatTarget, BarLoopSelection, FocusBarRange, ScoreTheme } from "../../notation/index.ts";
 import {
@@ -28,6 +28,13 @@ export interface GuitarStageProps {
 }
 
 const FRET_COUNT = 12;
+
+const MEDIA_LABELS = {
+	audio: "stageRecording",
+	video: "stageRecording",
+	synth: "stageSynthScore",
+	none: "stageMediaUnavailable",
+} as const;
 
 function formatTimecode(sec: number): string {
 	const safe = Math.max(0, Math.floor(sec));
@@ -378,6 +385,7 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 	const [activeBar, setActiveBar] = useState<number>(1);
 	const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
 	const [loopRange, setLoopRange] = useState<FocusBarRange | null>(null);
+	const [loopSection, setLoopSection] = useState<string | null>(null);
 	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(source.focusClips?.[0] ?? null);
 
 	const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -403,7 +411,7 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 		[],
 	);
 
-	const media = useStageMedia(mixer, source, videoRef, setCurrentTimeSec);
+	const { kind: media, stems, loaded } = useStageMedia(mixer, source, videoRef, setCurrentTimeSec);
 	const mixerDurationSec = source.durationSec ?? mixer.getSnapshot().durationSec;
 
 	const tuning = GUITAR_TUNINGS[tuningId];
@@ -428,17 +436,69 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 
 	const handleLoopSelect = (selection: BarLoopSelection): void => {
 		setActiveClip(null);
+		setLoopSection(null);
 		setLoopRange({ startBar: selection.startBar, endBar: selection.endBar });
 		mixer.setLoopBounds({ startSec: selection.startSec, endSec: selection.endSec });
 	};
 
 	const handleSelectFocusClip = (clip: SongFocusClip): void => {
 		setActiveClip(clip);
+		setLoopSection(null);
 		setLoopRange({ startBar: clip.startBar, endBar: clip.endBar });
 		setActiveBar(clip.startBar);
 	};
 
-	const loopLabel = loopRange !== null ? `${String(loopRange.startBar)}–${String(loopRange.endBar)}` : "Off";
+	const selectSection = (section: SongSection): void => {
+		if (loopSection === section.id) {
+			setLoopSection(null);
+			setLoopRange(null);
+			mixer.setLoopBounds(null);
+
+			return;
+		}
+
+		setActiveClip(null);
+		setLoopSection(section.id);
+
+		setLoopRange(
+			section.startBar !== undefined && section.endBar !== undefined
+				? { startBar: section.startBar, endBar: section.endBar }
+				: null,
+		);
+
+		if (section.startBar !== undefined) {
+			setActiveBar(section.startBar);
+		}
+
+		setCurrentTimeSec(section.startSec);
+		mixer.seek(section.startSec);
+		mixer.setLoopBounds({ startSec: section.startSec, endSec: section.endSec });
+	};
+
+	const sectionPills = (source.sections ?? []).map((section) => (
+		<button
+			key={section.id}
+			type="button"
+			className="tom-sec-pill"
+			data-tom-guitar-section={section.id}
+			aria-pressed={loopSection === section.id}
+			onClick={() => {
+				selectSection(section);
+			}}
+		>
+			{section.label}
+		</button>
+	));
+
+	const loopedSection = source.sections?.find((section) => section.id === loopSection);
+
+	let loopLabel = "Off";
+
+	if (loopedSection !== undefined) {
+		loopLabel = loopedSection.label;
+	} else if (loopRange !== null) {
+		loopLabel = `${String(loopRange.startBar)}–${String(loopRange.endBar)}`;
+	}
 
 	return (
 		<div style={{ display: "flex", flexDirection: "column", gap: "12px" }} data-tom-guitar-stage="true">
@@ -464,95 +524,71 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 								</div>
 							) : null}
 
-							<svg
-								className="tom-video-neck"
-								viewBox="0 0 380 96"
-								role="img"
-								aria-label="Cover video hand position overlay"
-							>
-								<line x1="0" y1="6" x2="380" y2="6" stroke="#78716c" strokeWidth="2" />
-								<line x1="0" y1="90" x2="380" y2="90" stroke="#78716c" strokeWidth="2" />
-								{[76, 171, 266].map((fx) => (
-									<line
-										key={fx}
-										x1={fx}
-										y1="6"
-										x2={fx}
-										y2="90"
-										stroke="rgb(255 255 255 / 0.22)"
-										strokeWidth="2"
-									/>
-								))}
-								{[14, 28, 42, 56, 70, 84].map((sy) => (
-									<line
-										key={sy}
-										x1="0"
-										y1={sy}
-										x2="380"
-										y2={sy}
-										stroke="rgb(255 255 255 / 0.34)"
-										strokeWidth="1"
-									/>
-								))}
-								{(activeCallout?.fingers ?? []).map((dot) => {
-									const y = 14 + (dot.stringNumber - 1) * 14;
-									const x = 110 + ((dot.fret - 4) % 4) * 58;
+							{activeCallout !== null ? (
+								<svg
+									className="tom-video-neck"
+									viewBox="0 0 380 96"
+									role="img"
+									aria-label="Cover video hand position overlay"
+								>
+									<line x1="0" y1="6" x2="380" y2="6" stroke="#78716c" strokeWidth="2" />
+									<line x1="0" y1="90" x2="380" y2="90" stroke="#78716c" strokeWidth="2" />
+									{[76, 171, 266].map((fx) => (
+										<line
+											key={fx}
+											x1={fx}
+											y1="6"
+											x2={fx}
+											y2="90"
+											stroke="rgb(255 255 255 / 0.22)"
+											strokeWidth="2"
+										/>
+									))}
+									{[14, 28, 42, 56, 70, 84].map((sy) => (
+										<line
+											key={sy}
+											x1="0"
+											y1={sy}
+											x2="380"
+											y2={sy}
+											stroke="rgb(255 255 255 / 0.34)"
+											strokeWidth="1"
+										/>
+									))}
+									{activeCallout.fingers.map((dot) => {
+										const y = 14 + (dot.stringNumber - 1) * 14;
+										const x = 110 + ((dot.fret - 4) % 4) * 58;
 
-									return (
-										<g key={`${String(dot.stringNumber)}-${String(dot.fret)}`}>
-											<circle
-												cx={x}
-												cy={y}
-												r="10.5"
-												fill="var(--tom-main)"
-												stroke="rgb(255 255 255 / 0.3)"
-												strokeWidth="2"
-											/>
-											<text
-												x={x}
-												y={y + 4}
-												textAnchor="middle"
-												fontSize="11"
-												fontWeight="700"
-												fill="#ffffff"
-											>
-												{dot.finger}
-											</text>
-										</g>
-									);
-								})}
-							</svg>
+										return (
+											<g key={`${String(dot.stringNumber)}-${String(dot.fret)}`}>
+												<circle
+													cx={x}
+													cy={y}
+													r="10.5"
+													fill="var(--tom-main)"
+													stroke="rgb(255 255 255 / 0.3)"
+													strokeWidth="2"
+												/>
+												<text
+													x={x}
+													y={y + 4}
+													textAnchor="middle"
+													fontSize="11"
+													fontWeight="700"
+													fill="#ffffff"
+												>
+													{dot.finger}
+												</text>
+											</g>
+										);
+									})}
+								</svg>
+							) : null}
 						</div>
 
 						<div className="tom-video-bar">
 							<div className="tom-sec-pills" data-name="Section loop pills">
-								{(source.sections ?? []).map((section) => {
-									const isSelected =
-										loopRange !== null &&
-										section.startBar === loopRange.startBar &&
-										section.endBar === loopRange.endBar;
-
-									return (
-										<button
-											key={section.id}
-											type="button"
-											className="tom-sec-pill"
-											data-tom-guitar-section={section.id}
-											aria-pressed={isSelected}
-											onClick={() => {
-												if (section.startBar !== undefined && section.endBar !== undefined) {
-													setLoopRange({ startBar: section.startBar, endBar: section.endBar });
-													setActiveBar(section.startBar);
-												}
-
-												setCurrentTimeSec(section.startSec);
-												mixer.seek(section.startSec);
-											}}
-										>
-											{section.label}
-										</button>
-									);
-								})}
+								{sectionPills}
 							</div>
 							<span className="tom-mono" style={{ color: "#9ca3af" }}>
 								{formatTimecode(currentTimeSec)} / {formatTimecode(mixerDurationSec)}
@@ -563,7 +599,7 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 					<section className="tom-stage-card tom-media-card" data-tom-media-card={media} data-name="Stage media">
 						<div className="tom-media-card-head">
 							<strong data-tom-media-unavailable={media === "none" ? "true" : undefined}>
-								{media === "synth" ? translator.t("stageSynthScore") : translator.t("stageMediaUnavailable")}
+								{translator.t(MEDIA_LABELS[media])}
 							</strong>
 							<span className="tom-mono" data-tom-stage-time="true">
 								{formatTimecode(currentTimeSec)} / {formatTimecode(mixerDurationSec)}
@@ -571,33 +607,7 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 						</div>
 
 						<div className="tom-sec-pills" data-name="Section loop pills">
-							{(source.sections ?? []).map((section) => {
-								const isSelected =
-									loopRange !== null &&
-									section.startBar === loopRange.startBar &&
-									section.endBar === loopRange.endBar;
-
-								return (
-									<button
-										key={section.id}
-										type="button"
-										className="tom-sec-pill"
-										data-tom-guitar-section={section.id}
-										aria-pressed={isSelected}
-										onClick={() => {
-											if (section.startBar !== undefined && section.endBar !== undefined) {
-												setLoopRange({ startBar: section.startBar, endBar: section.endBar });
-												setActiveBar(section.startBar);
-											}
-
-											setCurrentTimeSec(section.startSec);
-											mixer.seek(section.startSec);
-										}}
-									>
-										{section.label}
-									</button>
-								);
-							})}
+							{sectionPills}
 						</div>
 					</section>
 				)}
@@ -605,6 +615,8 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 				<StemMixerBar
 					translator={translator}
 					media={media}
+					stemsAvailable={stems.length > 0}
+					loaded={loaded}
 					mixer={mixer}
 					speedRamp={speedRamp}
 					loopLabel={loopLabel}
