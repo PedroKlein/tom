@@ -16,6 +16,7 @@ import {
 	type LearnerUpdateEntryData,
 	PracticeOpenEntry,
 	type PracticeOpenEntryData,
+	ScoreFixEntry,
 	StudyProposalEntry,
 	type StudyProposalEntryData,
 	type TopicContinuationData,
@@ -23,6 +24,7 @@ import {
 } from "../../session/entries.ts";
 import { createTomTranslator, type TomTranslator } from "../i18n.ts";
 import { TOPIC_CHAT } from "../route.ts";
+import { ScoreFixEntryCard } from "./ScoreFixCard.tsx";
 import { canDecideLearnerUpdate, practiceRoute, studyCardState } from "./study-card-state.ts";
 import "./music-session.css";
 import "./study-cards.css";
@@ -804,4 +806,5 @@ export function registerStudyEntryRenderers(self: FacetSelf): void {
 	entryRenderer(self, LearnerUpdateEntry, LearnerUpdateEntryCard);
 	entryRenderer(self, PracticeOpenEntry, PracticeOpenEntryCard);
 	entryRenderer(self, TopicContinuationEntry, TopicContinuationEntryCard);
+	entryRenderer(self, ScoreFixEntry, ScoreFixEntryCard);
 }

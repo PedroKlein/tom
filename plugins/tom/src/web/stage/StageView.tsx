@@ -7,6 +7,7 @@ import type { StudioActions } from "../types.ts";
 import { GuitarStage } from "./GuitarStage.tsx";
 import { PianoStage } from "./PianoStage.tsx";
 import { StageShell } from "./StageShell.tsx";
+import type { StageControl } from "./useStageControl.ts";
 import { VocalKaraokeStage } from "./VocalKaraokeStage.tsx";
 
 export interface StageViewProps {
@@ -17,6 +18,7 @@ export interface StageViewProps {
 	readonly source?: PracticeSource | null;
 	readonly chatSlot?: ReactNode;
 	readonly scoreSlot?: ReactNode;
+	readonly control?: StageControl;
 	readonly onBack?: () => void;
 	readonly backLabel?: string;
 }
@@ -29,6 +31,7 @@ export function StageView({
 	source = null,
 	chatSlot,
 	scoreSlot,
+	control,
 	onBack,
 	backLabel,
 }: StageViewProps): JSX.Element {
@@ -100,6 +103,7 @@ export function StageView({
 					<GuitarStage
 						key={`${source.sourcePath}:${source.revision ?? ""}`}
 						source={source}
+						control={control}
 						i18n={i18n}
 						theme={theme}
 						translator={translator}
@@ -109,6 +113,7 @@ export function StageView({
 					<PianoStage
 						key={`${source.sourcePath}:${source.revision ?? ""}`}
 						source={source}
+						control={control}
 						i18n={i18n}
 						theme={theme}
 						translator={translator}
@@ -118,6 +123,7 @@ export function StageView({
 					<VocalKaraokeStage
 						key={`${source.sourcePath}:${source.revision ?? ""}`}
 						source={source}
+						control={control}
 						i18n={i18n}
 						theme={theme}
 						translator={translator}

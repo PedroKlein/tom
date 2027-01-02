@@ -91,6 +91,7 @@ import {
 import { LearnerStore, type LearnerUpdate, type StudyItem, StudyStore, TopicStore } from "./src/library/index.ts";
 import { initialLibraryDir, serveActiveLibrary, TomActiveLibrary } from "./src/server/active-library.ts";
 import { adaptationRpc, runScheduledRoutines } from "./src/server/adaptation.ts";
+import { coachRpc, serveCoach } from "./src/server/coach.ts";
 import { serveLearn } from "./src/server/learn.ts";
 import { livePracticeRpc } from "./src/server/live-practice.ts";
 import { analyzeLocalWavMix } from "./src/server/mix-analyzer.ts";
@@ -328,6 +329,7 @@ export default defineFacet((host) => {
 	serveTakes(host, async (ctx) => (await activeStorage(ctx)).recordingsDir);
 	serveLearn(host, activeStorage);
 	serveSongMedia(host, activeStorage);
+	serveCoach(host);
 
 	thingServer(host, MusicSessionKind, {
 		values: [MusicSessionValue],
@@ -935,6 +937,11 @@ export default defineFacet((host) => {
 					async (ctx) => local.refresh({}, ctx),
 				),
 				...transcribeRpc(() => local.snapshot.value.config, self.registry(ServerRuntime)),
+				...coachRpc({
+					config: () => local.snapshot.value.config,
+					runtime: self.registry(ServerRuntime),
+					refresh: async (ctx) => local.refresh({}, ctx),
+				}),
 				snapshot: self.derive([local.snapshot], ([current]) => current),
 				saveConfig: async (config, ctx) => local.saveConfig(config, ctx),
 				saveInstrument: async ({ id, name, family, tuning }, ctx) =>

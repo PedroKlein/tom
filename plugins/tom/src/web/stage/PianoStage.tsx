@@ -2,8 +2,16 @@ import { type JSX, useEffect, useMemo, useState } from "react";
 import { SpeedRampController, StemMixer } from "../../audio/index.ts";
 import type { SongFocusClip } from "../../domain/index.ts";
 import type { MusicI18nPreferences } from "../../i18n/index.ts";
-import type { BarBeatTarget, BarLoopSelection, FocusBarRange, ScoreTheme } from "../../notation/index.ts";
-import { scoreNoteEvents, soundingAt } from "../../notation/index.ts";
+import {
+	type BarBeatTarget,
+	type BarLoopSelection,
+	type FocusBarRange,
+	mergeNotationLayers,
+	type NotationLayers,
+	type ScoreTheme,
+	scoreNoteEvents,
+	soundingAt,
+} from "../../notation/index.ts";
 import {
 	buildPianoKeyboardLayout,
 	formatMidiNoteName,
@@ -14,9 +22,11 @@ import {
 	type PianoWaitSnapshot,
 	type PracticeSource,
 } from "../../stages/index.ts";
+import { barAt } from "../../stages/stage-control.ts";
 import type { TomTranslator } from "../i18n.ts";
 import { ScoreCanvas } from "./ScoreCanvas.tsx";
 import { StemMixerBar } from "./StemMixerBar.tsx";
+import { type StageControl, useStageControl } from "./useStageControl.ts";
 import { useStageMedia } from "./useStageMedia.ts";
 
 interface MidiAccessLike {
@@ -25,6 +35,7 @@ interface MidiAccessLike {
 
 export interface PianoStageProps {
 	readonly source: PracticeSource;
+	readonly control?: StageControl;
 	readonly translator: TomTranslator;
 	readonly i18n?: MusicI18nPreferences;
 	readonly theme?: ScoreTheme;
@@ -91,12 +102,14 @@ function keyFill(
 
 export function PianoStage({
 	source,
+	control,
 	translator,
 	i18n,
 	theme = "light",
 	requestMidiAccess = defaultRequestMidiAccess(),
 }: PianoStageProps): JSX.Element {
 	const [loopRange, setLoopRange] = useState<FocusBarRange | null>(null);
+	const [layers, setLayers] = useState<NotationLayers>(() => mergeNotationLayers("grand-staff"));
 	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(source.focusClips?.[0] ?? null);
 	const [midiStatus, setMidiStatus] = useState<string>("On-screen keyboard");
 
@@ -243,6 +256,48 @@ export function PianoStage({
 		mixer.setLoopBounds({ startSec: selection.startSec, endSec: selection.endSec });
 		controller.jumpToBar(selection.startBar);
 	};
+
+	useStageControl(control, {
+		stage: "piano",
+		mixer,
+		source,
+		media,
+		loaded,
+		loop:
+			loopRange === null
+				? null
+				: { label: `${String(loopRange.startBar)}–${String(loopRange.endBar)}`, ...loopRange },
+		layers,
+		setLayers,
+		seek: (timeSec) => {
+			const bar = barAt(source, timeSec);
+
+			if (bar !== undefined) {
+				controller.jumpToBar(bar);
+			}
+
+			mixer.seek(timeSec);
+		},
+		setLoop: (loop) => {
+			setActiveClip(null);
+
+			setLoopRange(
+				loop?.startBar !== undefined && loop.endBar !== undefined
+					? { startBar: loop.startBar, endBar: loop.endBar }
+					: null,
+			);
+
+			if (loop !== null) {
+				if (loop.startBar !== undefined) {
+					controller.jumpToBar(loop.startBar);
+				}
+
+				mixer.seek(loop.startSec);
+			}
+
+			mixer.setLoopBounds(loop === null ? null : { startSec: loop.startSec, endSec: loop.endSec });
+		},
+	});
 
 	const playKey = (midi: number): void => {
 		controller.noteOn(midi, 80);
@@ -436,6 +491,8 @@ export function PianoStage({
 							format={source.format}
 							translator={translator}
 							mode="grand-staff"
+							layers={layers}
+							onLayersChange={setLayers}
 							i18n={i18n}
 							romanNumeralsByBar={source.romanNumeralsByBar}
 							syncPoints={source.syncPoints}

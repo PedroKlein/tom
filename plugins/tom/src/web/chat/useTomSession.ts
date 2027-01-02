@@ -21,11 +21,32 @@ export interface TomSession {
 	readonly reset: ((ctx: Context) => Promise<void>) | undefined;
 }
 
-export function useTomSession(topic: TomTopicRef | undefined, enabled: boolean): TomSession {
+export interface TomChatTarget {
+	readonly topic?: string;
+	readonly song?: string;
+}
+
+function slotOf(target: TomChatTarget): string {
+	if (target.song !== undefined) {
+		return `song:${target.song}`;
+	}
+
+	return target.topic ?? "";
+}
+
+function inputOf(slot: string): TomChatTarget {
+	if (slot.startsWith("song:")) {
+		return { song: slot.slice("song:".length) };
+	}
+
+	return slot === "" ? {} : { topic: slot };
+}
+
+export function useTomSession(target: TomChatTarget, enabled: boolean): TomSession {
 	const chat = useHeld(TomChat, {}, NO_READ);
 	const open = chat.kind === "ready" && enabled ? chat.held.plain.open : undefined;
 	const remake = chat.kind === "ready" ? chat.held.plain.reset : undefined;
-	const slot = topic?.id ?? "";
+	const slot = slotOf(target);
 	const [made, setMade] = useState<Readonly<Record<string, WorkspaceId>>>({});
 	const [failed, setFailed] = useState<Readonly<Record<string, string>>>({});
 	const workspace = made[slot];
@@ -36,9 +57,8 @@ export function useTomSession(topic: TomTopicRef | undefined, enabled: boolean):
 		}
 
 		let current = true;
-		const input = slot === "" ? {} : { topic: slot };
 
-		open(input, BACKGROUND_CONTEXT).then(
+		open(inputOf(slot), BACKGROUND_CONTEXT).then(
 			(session) => {
 				if (current) {
 					setMade((known) => ({ ...known, [slot]: session }));
@@ -62,7 +82,7 @@ export function useTomSession(topic: TomTopicRef | undefined, enabled: boolean):
 				return;
 			}
 
-			const session = await remake(slot === "" ? {} : { topic: slot }, ctx);
+			const session = await remake(inputOf(slot), ctx);
 
 			setMade((known) => ({ ...known, [slot]: session }));
 		},
