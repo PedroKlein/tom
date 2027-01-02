@@ -1,6 +1,7 @@
 import { type JSX, type ReactNode, useState } from "react";
 import type { StageKind } from "../../stages/index.ts";
 import type { TomTranslator } from "../i18n.ts";
+import { ResizablePane } from "../pane/ResizablePane.tsx";
 import "../theme/tokens.css";
 import "./stage.css";
 
@@ -115,14 +116,17 @@ export function StageShell({
 			</div>
 
 			{!chatCollapsed && chatSlot !== undefined ? (
-				<aside className="tom-stage-chat" data-tom-stage-chat="true" data-name="Tom stage coaching chat">
-					<div className="tom-stage-chat-head">
-						<span>{labelFor("stageCoachNotes", "Tom Session Coach & Notes")}</span>
-						<span className="tom-tag">{activeStage}</span>
-					</div>
-
-					{chatSlot}
-				</aside>
+				<ResizablePane
+					id="stage-coach"
+					label={labelFor("stageCoachResize", "Resize the Coach")}
+					defaultWidth={380}
+					minWidth={320}
+					maxWidth={720}
+				>
+					<aside className="tom-stage-chat" data-tom-stage-chat="true" data-name="Tom stage coaching chat">
+						{chatSlot}
+					</aside>
+				</ResizablePane>
 			) : null}
 		</div>
 	);

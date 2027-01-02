@@ -1,11 +1,10 @@
-import { type JSX, useMemo, useRef, useState } from "react";
+import { type JSX, useCallback, useMemo, useRef, useState } from "react";
 import { SpeedRampController, StemMixer } from "../../audio/index.ts";
-import type { SongFocusClip, SongSection } from "../../domain/index.ts";
+import type { SongFocusClip } from "../../domain/index.ts";
 import type { MusicI18nPreferences } from "../../i18n/index.ts";
 import {
 	type BarBeatTarget,
 	type BarLoopSelection,
-	type FocusBarRange,
 	mergeNotationLayers,
 	type NotationLayers,
 	type ScoreTheme,
@@ -23,12 +22,14 @@ import {
 	parseGuitarTuning,
 	resolveGuitarVoicing,
 } from "../../stages/index.ts";
-import { barAt, type StageLoop } from "../../stages/stage-control.ts";
+import { barAt } from "../../stages/stage-control.ts";
 import type { TomTranslator } from "../i18n.ts";
 import { FretboardNeck, type FretDot, fretCountFor, LiveFretboard } from "./Fretboard.tsx";
 import { ScoreCanvas } from "./ScoreCanvas.tsx";
+import { StageTransport } from "./StageTransport.tsx";
 import { StemMixerBar } from "./StemMixerBar.tsx";
 import { type StageControl, useStageControl } from "./useStageControl.ts";
+import { useStageLoop } from "./useStageLoop.ts";
 import { useStageMedia } from "./useStageMedia.ts";
 
 export interface GuitarStageProps {
@@ -41,21 +42,6 @@ export interface GuitarStageProps {
 
 const FRET_COUNT = 12;
 const NO_EVENTS = { tempo: 120, beatsPerBar: 4, barCount: 0, stringCount: 0, events: [] } as const;
-
-const MEDIA_LABELS = {
-	audio: "stageRecording",
-	video: "stageRecording",
-	synth: "stageSynthScore",
-	none: "stageMediaUnavailable",
-} as const;
-
-function formatTimecode(sec: number): string {
-	const safe = Math.max(0, Math.floor(sec));
-	const mins = Math.floor(safe / 60);
-	const rem = safe % 60;
-
-	return `${String(mins)}:${String(rem).padStart(2, "0")}`;
-}
 
 function ChordDiagramCard({
 	voicing,
@@ -230,8 +216,6 @@ export function GuitarStage({ source, control, translator, i18n, theme = "light"
 	const [capo, setCapo] = useState<number>(() => clampCapo(source.capo ?? 0));
 	const [activeBar, setActiveBar] = useState<number>(1);
 	const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
-	const [loopRange, setLoopRange] = useState<FocusBarRange | null>(null);
-	const [loopSection, setLoopSection] = useState<string | null>(null);
 	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(source.focusClips?.[0] ?? null);
 	const [layers, setLayers] = useState<NotationLayers>(() => mergeNotationLayers("classical-guitar"));
 
@@ -260,6 +244,22 @@ export function GuitarStage({ source, control, translator, i18n, theme = "light"
 
 	const { kind: media, stems, loaded } = useStageMedia(mixer, source, videoRef, setCurrentTimeSec);
 	const mixerDurationSec = source.durationSec ?? mixer.getSnapshot().durationSec;
+
+	const seek = useCallback(
+		(timeSec: number): void => {
+			setCurrentTimeSec(timeSec);
+			mixer.seek(timeSec);
+		},
+		[mixer],
+	);
+
+	const loop = useStageLoop(mixer, source.sections ?? [], seek, (startBar) => {
+		setActiveClip(null);
+
+		if (startBar !== undefined) {
+			setActiveBar(startBar);
+		}
+	});
 
 	const tuning = GUITAR_TUNINGS[tuningId];
 	const fingeringTuning = useMemo(() => tuning.midiNotes.map((midi) => midi + capo), [tuning, capo]);
@@ -292,75 +292,19 @@ export function GuitarStage({ source, control, translator, i18n, theme = "light"
 
 	const handleBarJump = (target: BarBeatTarget): void => {
 		setActiveBar(target.bar);
-		setCurrentTimeSec(target.timeSec);
-		mixer.seek(target.timeSec);
+		seek(target.timeSec);
 	};
 
 	const handleLoopSelect = (selection: BarLoopSelection): void => {
 		setActiveClip(null);
-		setLoopSection(null);
-		setLoopRange({ startBar: selection.startBar, endBar: selection.endBar });
-		mixer.setLoopBounds({ startSec: selection.startSec, endSec: selection.endSec });
+		loop.loopBars(selection);
 	};
 
 	const handleSelectFocusClip = (clip: SongFocusClip): void => {
 		setActiveClip(clip);
-		setLoopSection(null);
-		setLoopRange({ startBar: clip.startBar, endBar: clip.endBar });
+		loop.focusBars({ startBar: clip.startBar, endBar: clip.endBar });
 		setActiveBar(clip.startBar);
 	};
-
-	const selectSection = (section: SongSection): void => {
-		if (loopSection === section.id) {
-			setLoopSection(null);
-			setLoopRange(null);
-			mixer.setLoopBounds(null);
-
-			return;
-		}
-
-		setActiveClip(null);
-		setLoopSection(section.id);
-
-		setLoopRange(
-			section.startBar !== undefined && section.endBar !== undefined
-				? { startBar: section.startBar, endBar: section.endBar }
-				: null,
-		);
-
-		if (section.startBar !== undefined) {
-			setActiveBar(section.startBar);
-		}
-
-		setCurrentTimeSec(section.startSec);
-		mixer.seek(section.startSec);
-		mixer.setLoopBounds({ startSec: section.startSec, endSec: section.endSec });
-	};
-
-	const sectionPills = (source.sections ?? []).map((section) => (
-		<button
-			key={section.id}
-			type="button"
-			className="tom-sec-pill"
-			data-tom-guitar-section={section.id}
-			aria-pressed={loopSection === section.id}
-			onClick={() => {
-				selectSection(section);
-			}}
-		>
-			{section.label}
-		</button>
-	));
-
-	const loopedSection = source.sections?.find((section) => section.id === loopSection);
-
-	let loopLabel = "Off";
-
-	if (loopedSection !== undefined) {
-		loopLabel = loopedSection.label;
-	} else if (loopRange !== null) {
-		loopLabel = `${String(loopRange.startBar)}–${String(loopRange.endBar)}`;
-	}
 
 	useStageControl(control, {
 		stage: "guitar",
@@ -368,10 +312,7 @@ export function GuitarStage({ source, control, translator, i18n, theme = "light"
 		source,
 		media,
 		loaded,
-		loop:
-			loopRange === null && loopedSection === undefined
-				? null
-				: { label: loopLabel, ...(loopRange ?? {}), ...(loopSection === null ? {} : { sectionId: loopSection }) },
+		loop: loop.looped,
 		layers,
 		setLayers,
 		seek: (timeSec) => {
@@ -381,35 +322,14 @@ export function GuitarStage({ source, control, translator, i18n, theme = "light"
 				setActiveBar(bar);
 			}
 
-			setCurrentTimeSec(timeSec);
-			mixer.seek(timeSec);
+			seek(timeSec);
 		},
-		setLoop: (loop: StageLoop | null) => {
-			setActiveClip(null);
-			setLoopSection(loop?.sectionId ?? null);
-
-			setLoopRange(
-				loop?.startBar !== undefined && loop.endBar !== undefined
-					? { startBar: loop.startBar, endBar: loop.endBar }
-					: null,
-			);
-
-			if (loop !== null) {
-				if (loop.startBar !== undefined) {
-					setActiveBar(loop.startBar);
-				}
-
-				setCurrentTimeSec(loop.startSec);
-				mixer.seek(loop.startSec);
-			}
-
-			mixer.setLoopBounds(loop === null ? null : { startSec: loop.startSec, endSec: loop.endSec });
-		},
+		setLoop: loop.set,
 	});
 
 	return (
-		<div style={{ display: "flex", flexDirection: "column", gap: "12px" }} data-tom-guitar-stage="true">
-			<div className="tom-guitar-top">
+		<div className="tom-stage-body" data-tom-guitar-stage="true">
+			<div className="tom-guitar-top" data-tom-has-video={media === "video" ? "true" : "false"}>
 				{media === "video" ? (
 					<section className="tom-video-box" data-tom-guitar-video="true" data-name="Synced cover video">
 						<div className="tom-video-frame">
@@ -492,43 +412,10 @@ export function GuitarStage({ source, control, translator, i18n, theme = "light"
 								</svg>
 							) : null}
 						</div>
-
-						<div className="tom-video-bar">
-							<div className="tom-sec-pills" data-name="Section loop pills">
-								{sectionPills}
-							</div>
-							<span className="tom-mono" style={{ color: "#9ca3af" }}>
-								{formatTimecode(currentTimeSec)} / {formatTimecode(mixerDurationSec)}
-							</span>
-						</div>
 					</section>
-				) : (
-					<section className="tom-stage-card tom-media-card" data-tom-media-card={media} data-name="Stage media">
-						<div className="tom-media-card-head">
-							<strong data-tom-media-unavailable={media === "none" ? "true" : undefined}>
-								{translator.t(MEDIA_LABELS[media])}
-							</strong>
-							<span className="tom-mono" data-tom-stage-time="true">
-								{formatTimecode(currentTimeSec)} / {formatTimecode(mixerDurationSec)}
-							</span>
-						</div>
+				) : null}
 
-						<div className="tom-sec-pills" data-name="Section loop pills">
-							{sectionPills}
-						</div>
-					</section>
-				)}
-
-				<StemMixerBar
-					translator={translator}
-					media={media}
-					stemsAvailable={stems.length > 0}
-					loaded={loaded}
-					mixer={mixer}
-					speedRamp={speedRamp}
-					loopLabel={loopLabel}
-					title="Stems"
-				/>
+				<StemMixerBar translator={translator} stemsAvailable={stems.length > 0} mixer={mixer} title="Stems" />
 			</div>
 
 			{source.scoreSource !== undefined && source.format !== undefined ? (
@@ -544,7 +431,7 @@ export function GuitarStage({ source, control, translator, i18n, theme = "light"
 					analysis={source.analysis}
 					syncPoints={source.syncPoints}
 					currentTimeSec={currentTimeSec}
-					loopRange={loopRange}
+					loopRange={loop.range}
 					focusClip={activeClip}
 					theme={theme}
 					onBarJump={handleBarJump}
@@ -579,8 +466,7 @@ export function GuitarStage({ source, control, translator, i18n, theme = "light"
 							<label style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
 								<span>Tuning</span>
 								<select
-									className="tom-select"
-									style={{ height: "26px", fontSize: "12px" }}
+									className="tom-select small"
 									aria-label="Guitar tuning"
 									data-tom-guitar-tuning="true"
 									value={tuningId}
@@ -665,6 +551,19 @@ export function GuitarStage({ source, control, translator, i18n, theme = "light"
 
 				{activeVoicing !== null ? <ChordDiagramCard voicing={activeVoicing} capo={capo} /> : null}
 			</div>
+
+			<StageTransport
+				mixer={mixer}
+				translator={translator}
+				media={media}
+				loaded={loaded}
+				currentTimeSec={currentTimeSec}
+				durationSec={mixerDurationSec}
+				sections={source.sections ?? []}
+				loop={loop}
+				speedRamp={speedRamp}
+				onSeek={seek}
+			/>
 		</div>
 	);
 }

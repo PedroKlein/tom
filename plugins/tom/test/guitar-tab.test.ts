@@ -210,7 +210,7 @@ describe(
 			await page.browser.wait(`document.querySelector('[data-tom-live-fretboard]') !== null`);
 			assert.equal(await page.browser.evaluate<string>(dots), "next:2-3 now:2-1");
 
-			await page.browser.click('[data-tom-guitar-section="verse"]');
+			await page.browser.click('[data-tom-transport-section="verse"]');
 			await page.browser.wait(`${dots} === "next:1-0 now:2-3"`);
 
 			await page.browser.click('[data-tom-bar="4"]');

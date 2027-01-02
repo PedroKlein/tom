@@ -169,24 +169,24 @@ describe(
 			await rm(tempRoot, { recursive: true, force: true });
 		});
 
-		it("shows a compact synthesized-score card, no video frame or stems, and Play advances the transport", async () => {
+		it("shows no video frame or stems, and the bottom transport plays the synthesized score", async () => {
 			await page.browser.click('[data-tom-nav-topic="partido-alto"]');
 			await page.browser.wait(`document.querySelector('[data-tom-study-practise="study-technique"]') !== null`);
 			await page.browser.click('[data-tom-study-practise="study-technique"]');
-			await page.browser.wait(`document.querySelector('[data-tom-media-card="synth"]') !== null`);
+
+			await page.browser.wait(
+				`document.querySelector('[data-tom-transport] [data-tom-media-kind="synth"]') !== null`,
+			);
 
 			const layout = await page.browser.evaluate<{
 				video: boolean;
-				cardHeight: number;
 				stemsDisabled: boolean;
 				playDisabled: boolean;
 				kind: string;
 			}>(`(() => {
-			const card = document.querySelector('[data-tom-media-card="synth"]');
 			const fieldset = document.querySelector('[data-tom-stem-mixer] fieldset');
 			return {
 				video: document.querySelector('[data-tom-guitar-video], video') !== null,
-				cardHeight: card.getBoundingClientRect().height,
 				stemsDisabled: fieldset !== null && fieldset.disabled,
 				playDisabled: document.querySelector('[data-tom-transport-play]').disabled,
 				kind: document.querySelector('[data-tom-media-kind]').getAttribute('data-tom-media-kind'),
@@ -194,7 +194,6 @@ describe(
 		})()`);
 
 			assert.equal(layout.video, false);
-			assert.ok(layout.cardHeight < 140, `media card should be compact, got ${String(layout.cardHeight)}px`);
 			assert.equal(layout.stemsDisabled, true);
 			assert.equal(layout.playDisabled, false);
 			assert.equal(layout.kind, "synth");

@@ -76,7 +76,7 @@ export function StageView({
 	}
 
 	return (
-		<div data-tom-view="stage" data-tom-practice-source={source.sourcePath}>
+		<div className="tom-stage-view" data-tom-view="stage" data-tom-practice-source={source.sourcePath}>
 			<StageShell
 				activeStage={activeStage}
 				onSelectStage={setActiveStage}

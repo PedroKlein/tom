@@ -278,7 +278,7 @@ describe("The Coach sees and drives the open Stage in Chromium", { skip: BROWSER
 
 		assert.equal(
 			await page.browser.evaluate<string>(
-				`document.querySelector('[data-tom-guitar-section="verse"]').getAttribute("aria-pressed")`,
+				`document.querySelector('[data-tom-transport-section="verse"]').getAttribute("aria-pressed")`,
 			),
 			"true",
 		);

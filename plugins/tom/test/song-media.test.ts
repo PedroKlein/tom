@@ -230,7 +230,7 @@ describe("The Guitar Stage plays a learned song's recording and stems in Chromiu
 		const time = `document.querySelector('[data-tom-stage-time]').textContent`;
 
 		// The score's own tempo (80 BPM) would put 2 s in bar 1: the recording's bars say bar 2.
-		await page.browser.click('[data-tom-guitar-section="verse"]');
+		await page.browser.click('[data-tom-transport-section="verse"]');
 		await page.browser.wait(`document.querySelector('[data-tom-loop-label]').textContent === "Verse"`);
 		await page.browser.wait(active(2));
 		assert.equal(await page.browser.evaluate<string>(time), "0:02 / 0:12");
@@ -259,7 +259,7 @@ describe("The Guitar Stage plays a learned song's recording and stems in Chromiu
 
 		await page.browser.click('[data-tom-speed-dec="true"]');
 		await page.browser.wait(`document.querySelector('[data-tom-speed-value]').textContent === "95%"`);
-		await page.browser.click('[data-tom-guitar-section="intro"]');
+		await page.browser.click('[data-tom-transport-section="intro"]');
 		await page.browser.wait(`document.querySelector('[data-tom-loop-label]').textContent === "Intro"`);
 		await page.browser.click('[data-tom-transport-play="true"]');
 		await page.browser.wait(active(2));

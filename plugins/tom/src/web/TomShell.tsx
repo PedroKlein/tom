@@ -5,7 +5,7 @@ import type { ThemePreference } from "../config/index.ts";
 import { type TomTopicRef, useTomSession } from "./chat/useTomSession.ts";
 import { createTomTranslator, resolveBilingualMode } from "./i18n.ts";
 import { useMetronome } from "./metronome.ts";
-import { RhythmPage, StagePage } from "./practice/LivePractice.tsx";
+import { parseStageRoute, RhythmPage, StagePage } from "./practice/LivePractice.tsx";
 import { PracticeLogView } from "./practice/PracticeLogView.tsx";
 import type { TomViewId } from "./route.ts";
 import { LibraryView } from "./study/LibraryView.tsx";
@@ -60,6 +60,7 @@ export function TomShell({
 	const studyView = activeView === "topic" && topic !== undefined && topicMode === "study";
 	const chatView = activeView === "home" || (activeView === "topic" && !studyView);
 	const chat = useTomSession(topic === undefined ? {} : { topic: topic.id }, chatView);
+	const stageOpen = activeView === "stage" && parseStageRoute(routeInner).target !== undefined;
 
 	const music = useMemo(
 		() => ({
@@ -305,50 +306,52 @@ export function TomShell({
 						) : null}
 						{studyView || activeView === "library" ? null : (
 							<div className="tom-tools">
-								<div className="tom-pill" data-tom-metronome="true">
-									<span
-										className="tom-beat-dot"
-										data-active={metronome.playing && metronome.beat === 1 ? "true" : "false"}
-									/>
-									<button
-										type="button"
-										className="tom-pill-btn"
-										data-tom-metronome-toggle="true"
-										aria-label={metronome.playing ? t("transportStop") : t("transportPlay")}
-										onClick={metronome.toggle}
-									>
-										{metronome.playing ? t("transportStop") : t("transportPlay")}
-									</button>
-									<button
-										type="button"
-										className="tom-pill-btn"
-										aria-label="-BPM"
-										onClick={() => {
-											metronome.setBpm(metronome.bpm - 2);
-										}}
-									>
-										−
-									</button>
-									<span data-tom-metronome-bpm="true">{t("transportBpm", metronome.bpm)}</span>
-									<button
-										type="button"
-										className="tom-pill-btn"
-										aria-label="+BPM"
-										onClick={() => {
-											metronome.setBpm(metronome.bpm + 2);
-										}}
-									>
-										+
-									</button>
-									<button
-										type="button"
-										className="tom-pill-btn"
-										data-tom-metronome-tap="true"
-										onClick={metronome.tap}
-									>
-										· {t("transportTapTempo")}
-									</button>
-								</div>
+								{stageOpen && !metronome.playing ? null : (
+									<div className="tom-pill" data-tom-metronome="true">
+										<span
+											className="tom-beat-dot"
+											data-active={metronome.playing && metronome.beat === 1 ? "true" : "false"}
+										/>
+										<button
+											type="button"
+											className="tom-pill-btn"
+											data-tom-metronome-toggle="true"
+											aria-label={metronome.playing ? t("transportStop") : t("transportPlay")}
+											onClick={metronome.toggle}
+										>
+											{metronome.playing ? t("transportStop") : t("transportPlay")}
+										</button>
+										<button
+											type="button"
+											className="tom-pill-btn"
+											aria-label="-BPM"
+											onClick={() => {
+												metronome.setBpm(metronome.bpm - 2);
+											}}
+										>
+											−
+										</button>
+										<span data-tom-metronome-bpm="true">{t("transportBpm", metronome.bpm)}</span>
+										<button
+											type="button"
+											className="tom-pill-btn"
+											aria-label="+BPM"
+											onClick={() => {
+												metronome.setBpm(metronome.bpm + 2);
+											}}
+										>
+											+
+										</button>
+										<button
+											type="button"
+											className="tom-pill-btn"
+											data-tom-metronome-tap="true"
+											onClick={metronome.tap}
+										>
+											· {t("transportTapTempo")}
+										</button>
+									</div>
+								)}
 
 								<button
 									type="button"
@@ -463,7 +466,7 @@ export function TomShell({
 							/>
 						</main>
 					) : null}
-					<main className="tom-scroll" hidden={chatView}>
+					<main className="tom-scroll" hidden={chatView} data-tom-frame={stageOpen ? "fill" : undefined}>
 						{activeView === "repertoire" ? (
 							<RepertoireView
 								snapshot={snapshot}

@@ -1,11 +1,10 @@
-import { type JSX, useEffect, useMemo, useRef, useState } from "react";
+import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SpeedRampController, StemMixer, type StemMixerSnapshot, type VocalPreset } from "../../audio/index.ts";
 import type { PitchRange, SongFocusClip } from "../../domain/index.ts";
 import type { MusicI18nPreferences } from "../../i18n/index.ts";
 import {
 	type BarBeatTarget,
 	type BarLoopSelection,
-	type FocusBarRange,
 	mergeNotationLayers,
 	type NotationLayers,
 	type ScoreTheme,
@@ -23,8 +22,10 @@ import {
 } from "../../stages/index.ts";
 import type { TomTranslator } from "../i18n.ts";
 import { ScoreCanvas } from "./ScoreCanvas.tsx";
+import { StageTransport } from "./StageTransport.tsx";
 import { StemMixerBar } from "./StemMixerBar.tsx";
 import { type StageControl, useStageControl } from "./useStageControl.ts";
+import { useStageLoop } from "./useStageLoop.ts";
 import { useStageMedia } from "./useStageMedia.ts";
 
 export interface VocalKaraokeStageProps {
@@ -137,9 +138,20 @@ export function VocalKaraokeStage({
 	const [mixerSnap, setMixerSnap] = useState<StemMixerSnapshot>(() => mixer.getSnapshot());
 	const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
 	const { kind: media, stems, loaded } = useStageMedia(mixer, source, null, setCurrentTimeSec);
-	const [loopRange, setLoopRange] = useState<FocusBarRange | null>(null);
 	const [layers, setLayers] = useState<NotationLayers>(() => mergeNotationLayers("melody"));
 	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(source.focusClips?.[0] ?? null);
+
+	const seek = useCallback(
+		(timeSec: number): void => {
+			setCurrentTimeSec(timeSec);
+			mixer.seek(timeSec);
+		},
+		[mixer],
+	);
+
+	const loop = useStageLoop(mixer, source.sections ?? [], seek, () => {
+		setActiveClip(null);
+	});
 
 	const [micActive, setMicActive] = useState<boolean>(false);
 	const [micError, setMicError] = useState<string | null>(null);
@@ -244,14 +256,12 @@ export function VocalKaraokeStage({
 	};
 
 	const handleBarJump = (target: BarBeatTarget): void => {
-		setCurrentTimeSec(target.timeSec);
-		mixer.seek(target.timeSec);
+		seek(target.timeSec);
 	};
 
 	const handleLoopSelect = (selection: BarLoopSelection): void => {
 		setActiveClip(null);
-		setLoopRange({ startBar: selection.startBar, endBar: selection.endBar });
-		mixer.setLoopBounds({ startSec: selection.startSec, endSec: selection.endSec });
+		loop.loopBars(selection);
 	};
 
 	useStageControl(control, {
@@ -260,32 +270,11 @@ export function VocalKaraokeStage({
 		source,
 		media,
 		loaded,
-		loop:
-			loopRange === null
-				? null
-				: { label: `${String(loopRange.startBar)}–${String(loopRange.endBar)}`, ...loopRange },
+		loop: loop.looped,
 		layers,
 		setLayers,
-		seek: (timeSec) => {
-			setCurrentTimeSec(timeSec);
-			mixer.seek(timeSec);
-		},
-		setLoop: (loop) => {
-			setActiveClip(null);
-
-			setLoopRange(
-				loop?.startBar !== undefined && loop.endBar !== undefined
-					? { startBar: loop.startBar, endBar: loop.endBar }
-					: null,
-			);
-
-			if (loop !== null) {
-				setCurrentTimeSec(loop.startSec);
-				mixer.seek(loop.startSec);
-			}
-
-			mixer.setLoopBounds(loop === null ? null : { startSec: loop.startSec, endSec: loop.endSec });
-		},
+		seek,
+		setLoop: loop.set,
 	});
 
 	const activeLine = (source.lyricLines ?? []).find(
@@ -316,7 +305,7 @@ export function VocalKaraokeStage({
 	const lastPoint = contour[contour.length - 1];
 
 	return (
-		<div style={{ display: "flex", flexDirection: "column", gap: "12px" }} data-tom-vocal-stage="true">
+		<div className="tom-stage-body" data-tom-vocal-stage="true">
 			<div className="tom-stage-toolbar" data-name="Vocal stem and formant-safe transpose bar">
 				<div className="tom-stage-toolbar-group">
 					<strong>Vocals stem:</strong>
@@ -406,7 +395,7 @@ export function VocalKaraokeStage({
 					i18n={i18n}
 					syncPoints={source.syncPoints}
 					currentTimeSec={currentTimeSec}
-					loopRange={loopRange}
+					loopRange={loop.range}
 					focusClip={activeClip}
 					theme={theme}
 					heading={`Shared Sheet Music Engine (Melody Staff · ${transposedKey})`}
@@ -432,8 +421,7 @@ export function VocalKaraokeStage({
 								data-tom-lyric-line={line.id}
 								data-active={isCurrent ? "true" : "false"}
 								onClick={() => {
-									setCurrentTimeSec(line.startSec);
-									mixer.seek(line.startSec);
+									seek(line.startSec);
 								}}
 							>
 								<span className="tom-lyric-chords" data-tom-lyric-chords="true">
@@ -462,13 +450,9 @@ export function VocalKaraokeStage({
 
 				<StemMixerBar
 					translator={translator}
-					media={media}
 					stemsAvailable={stems.length > 0}
-					loaded={loaded}
 					mixer={mixer}
-					speedRamp={speedRamp}
 					title="Karaoke Stems"
-					loopLabel={loopRange !== null ? `${String(loopRange.startBar)}–${String(loopRange.endBar)}` : "Off"}
 				/>
 			</div>
 
@@ -594,6 +578,20 @@ export function VocalKaraokeStage({
 					</svg>
 				</div>
 			</section>
+
+			<StageTransport
+				mixer={mixer}
+				translator={translator}
+				media={media}
+				loaded={loaded}
+				currentTimeSec={currentTimeSec}
+				durationSec={source.durationSec ?? mixer.getSnapshot().durationSec}
+				sections={source.sections ?? []}
+				loop={loop}
+				speedRamp={speedRamp}
+				transpose={false}
+				onSeek={seek}
+			/>
 		</div>
 	);
 }
