@@ -526,6 +526,22 @@
 	align-items: center;
 }
 
+/* The nearest size container is the composer's panel: in a narrow side pane the button keeps its dot only. */
+@container (inline-size < 26rem) {
+	.tom-s-record-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.tom-s-record .tom-s-btn {
+		padding: 0 10px;
+	}
+}
+
 @media (max-width: 720px) {
 	.tom-s-mix-grid {
 		grid-template-columns: 1fr;

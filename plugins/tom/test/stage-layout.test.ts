@@ -200,7 +200,11 @@ describe("The Stage keeps one transport at its bottom and a resizable Coach besi
 
 		assert.ok(Math.abs((await coachWidth()) - 476) <= 2);
 
-		await page.browser.evaluate(`document.querySelector('[data-tom-pane-handle="stage-coach"]').focus()`);
+		assert.equal(
+			await page.browser.evaluate<string | undefined>(`document.activeElement?.dataset.tomPaneHandle`),
+			"stage-coach",
+		);
+
 		await press("ArrowRight");
 
 		await page.browser.wait(
@@ -262,6 +266,13 @@ describe("The Stage keeps one transport at its bottom and a resizable Coach besi
 		})()`);
 
 		assert.deepEqual(coach.clipped, []);
+
+		// Other plugins add composer buttons too (Pi's own, a "Later" one): Tom's record button keeps to its dot here.
+		assert.ok(
+			(await page.browser.box('[data-tom-stage-chat] [data-tom-record-riff="true"]')).width < 48,
+			"the record button should shrink to its dot in a narrow Coach",
+		);
+
 		assert.equal(coach.footerLines, 1);
 		assert.ok(Math.abs(coach.chat.y + coach.chat.height - (coach.pane.y + coach.pane.height)) <= 1);
 		assert.ok(coach.chat.width >= coach.pane.width - 1);

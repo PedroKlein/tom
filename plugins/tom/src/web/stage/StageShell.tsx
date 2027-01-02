@@ -50,7 +50,7 @@ export function StageShell({
 			data-tom-stage-kind={activeStage}
 			data-chat-collapsed={chatCollapsed ? "true" : "false"}
 		>
-			<div className="tom-stage-main">
+			<div className="tom-stage-main" data-name="Stage scroll area">
 				<header className="tom-stage-header" data-name="Stage header">
 					<div className="tom-stage-title">
 						<div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
@@ -123,7 +123,7 @@ export function StageShell({
 					minWidth={320}
 					maxWidth={720}
 				>
-					<aside className="tom-stage-chat" data-tom-stage-chat="true" data-name="Tom stage coaching chat">
+					<aside className="tom-stage-chat" data-tom-stage-chat="true" data-name="Tom agent session chat">
 						{chatSlot}
 					</aside>
 				</ResizablePane>
