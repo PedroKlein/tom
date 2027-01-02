@@ -145,7 +145,7 @@ export const TomStage = tomPlugin.remote("stage", {
 		commands: whileFollowed(arr(obj({ id: str(), page: str(), command: StageCommandSchema }), { max: 50 })),
 	},
 	methods: {
-		report: method(obj({ page: StagePageIdSchema, state: StageLiveSchema }), nul()),
+		report: method(obj({ page: StagePageIdSchema, activeAt: num({ min: 0 }), state: StageLiveSchema }), nul()),
 		ack: method(
 			obj({
 				page: StagePageIdSchema,

@@ -75,6 +75,22 @@ export function useCoachLink(session: WorkspaceId | undefined, control: PageStag
 
 		let sent = "";
 		let sentAt = 0;
+		let activeAt = Date.now();
+		const used = new AbortController();
+
+		// Which of the person's open Stages the Coach follows: the one they touched last.
+		const touch = (): void => {
+			if (globalThis.document.visibilityState === "visible") {
+				activeAt = Date.now();
+				sentAt = 0;
+			}
+		};
+
+		for (const kind of ["pointerdown", "keydown", "visibilitychange"] as const) {
+			globalThis.document.addEventListener(kind, touch, { capture: true, signal: used.signal });
+		}
+
+		globalThis.addEventListener("focus", touch, { signal: used.signal });
 
 		const tick = (): void => {
 			const state = control.handler()?.read();
@@ -93,7 +109,7 @@ export function useCoachLink(session: WorkspaceId | undefined, control: PageStag
 			if (text !== sent || Date.now() - sentAt >= HEARTBEAT_MS) {
 				sent = text;
 				sentAt = Date.now();
-				stage.report({ page, state: shown }, BACKGROUND_CONTEXT).catch(() => undefined);
+				stage.report({ page, activeAt, state: shown }, BACKGROUND_CONTEXT).catch(() => undefined);
 			}
 		};
 
@@ -101,6 +117,7 @@ export function useCoachLink(session: WorkspaceId | undefined, control: PageStag
 		const timer = globalThis.setInterval(tick, REPORT_MS);
 
 		return () => {
+			used.abort();
 			globalThis.clearInterval(timer);
 			stage.leave({ page }, BACKGROUND_CONTEXT).catch(() => undefined);
 		};

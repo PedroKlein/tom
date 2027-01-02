@@ -19,7 +19,7 @@ import {
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { MusicSessionKind, TomApp, TomChat, TomStudio } from "../contract.ts";
+import { MusicSessionKind, TomApp, TomChat, TomStage, TomStudio } from "../contract.ts";
 import { TomChatStore } from "../src/chat/store.ts";
 import { TopicStore } from "../src/library/index.ts";
 import { COACH_TOOL_NAMES } from "../src/session/entries.ts";
@@ -317,6 +317,7 @@ describe("The Coach sees and drives the open Stage in Chromium", { skip: BROWSER
 
 		assert.match(sought.text, /at 0:06\.0 of 0:12\.0, bar 3, section verse/);
 		await page.browser.wait(`document.querySelector('[data-tom-bar="3"]')?.dataset.active === "true"`);
+		assert.match(h.sections().get("tom_stage") ?? "", /Paused at 0:06\.0 of 0:12\.0, bar 3, section verse/);
 
 		const staffOnly = await callTool(COACH_TOOL_NAMES.scoreView, { standardStaff: true, tab: false });
 
@@ -355,6 +356,54 @@ describe("The Coach sees and drives the open Stage in Chromium", { skip: BROWSER
 			await page.browser.evaluate<string>(`document.querySelector('[data-tom-coach-sees]').textContent`),
 			/Coach sees.*Guitar Stage.*80%.*guitar muted/,
 		);
+	});
+
+	it("follows the Stage the person used last when the song is open in two tabs", async () => {
+		const tab = async (activeAt: number | undefined): Promise<void> => {
+			const client = await page.server.client(
+				{ kind: "person", person: page.as.person, name: page.as.name },
+				context,
+			);
+
+			await client.root(async (ctx) => {
+				const stage = await ctx.get(TomStage, { session: h.workspace });
+
+				try {
+					await (activeAt === undefined
+						? stage.leave({ page: "other-tab" }, ctx)
+						: stage.report(
+								{
+									page: "other-tab",
+									activeAt,
+									state: {
+										stage: "piano",
+										media: "none",
+										loaded: false,
+										playing: false,
+										timeSec: 0,
+										durationSec: 0,
+										loop: null,
+										speedPercent: 100,
+										transpose: 0,
+										stems: [],
+									},
+								},
+								ctx,
+							));
+				} finally {
+					stage.release();
+				}
+			}, context);
+		};
+
+		await tab(1);
+		assert.match((await callTool(COACH_TOOL_NAMES.stageState, {})).text, /Open now: Guitar Stage, media audio/);
+
+		await tab(Date.now() + 60_000);
+		assert.match((await callTool(COACH_TOOL_NAMES.stageState, {})).text, /didn't answer in time/);
+
+		await tab(undefined);
+		assert.match((await callTool(COACH_TOOL_NAMES.stageState, {})).text, /Open now: Guitar Stage/);
 	});
 
 	it("changes the draft score only when the person accepts the Coach's fix", async () => {

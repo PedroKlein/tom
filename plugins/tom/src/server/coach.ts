@@ -8,6 +8,7 @@ import {
 	method,
 	nul,
 	nullable,
+	num,
 	obj,
 	opt,
 	PersonId,
@@ -59,7 +60,16 @@ const CoachLinks = tomPlugin.local("coach-links", {
 	params: {},
 	members: {
 		commands: arr(CommandRow),
-		report: method(obj({ session: WorkspaceIdSchema, person: PersonId, page: str(), state: StageLiveSchema }), nul()),
+		report: method(
+			obj({
+				session: WorkspaceIdSchema,
+				person: PersonId,
+				page: str(),
+				activeAt: num({ min: 0 }),
+				state: StageLiveSchema,
+			}),
+			nul(),
+		),
 		ack: method(
 			obj({
 				session: WorkspaceIdSchema,
@@ -80,6 +90,7 @@ interface Link {
 	readonly page: string;
 	readonly state: StageLive;
 	readonly seenAt: number;
+	readonly activeAt: number;
 }
 
 interface Waiter {
@@ -89,7 +100,7 @@ interface Waiter {
 
 export function serveCoach(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(CoachLinks, (_params, self) => {
-		const links = new Map<WorkspaceId, Link>();
+		const links = new Map<WorkspaceId, Map<string, Link>>();
 		const waiters = new Map<string, Waiter>();
 		const commands = self.writable<Static<typeof CommandRow>[]>([]);
 
@@ -97,16 +108,37 @@ export function serveCoach(host: FacetHost<PiRoamPrincipal>): void {
 			commands.set(commands.value.filter((row) => row.id !== id));
 		};
 
-		const fresh = (session: WorkspaceId): Link | undefined => {
-			const link = links.get(session);
+		const keep = (session: WorkspaceId, link: Link): void => {
+			const pages = links.get(session) ?? new Map<string, Link>();
 
-			return link !== undefined && Date.now() - link.seenAt <= STALE_MS ? link : undefined;
+			pages.set(link.page, link);
+			links.set(session, pages);
+		};
+
+		// The person may have the song's Stage open in several tabs: the Coach sees and drives the one they used last.
+		const fresh = (session: WorkspaceId): Link | undefined => {
+			const now = Date.now();
+			let chosen: Link | undefined;
+
+			for (const [page, link] of links.get(session) ?? []) {
+				if (now - link.seenAt > STALE_MS) {
+					links.get(session)?.delete(page);
+				} else if (
+					chosen === undefined ||
+					link.activeAt > chosen.activeAt ||
+					(link.activeAt === chosen.activeAt && link.seenAt > chosen.seenAt)
+				) {
+					chosen = link;
+				}
+			}
+
+			return chosen;
 		};
 
 		return {
 			commands: self.derive([commands], ([value]) => value),
-			report: async ({ session, page, state }) => {
-				links.set(session, { page, state, seenAt: Date.now() });
+			report: async ({ session, page, activeAt, state }) => {
+				keep(session, { page, state, activeAt, seenAt: Date.now() });
 
 				return Promise.resolve(null);
 			},
@@ -121,8 +153,10 @@ export function serveCoach(host: FacetHost<PiRoamPrincipal>): void {
 				drop(command);
 				waiters.delete(command);
 
-				if (state !== undefined) {
-					links.set(session, { page, state, seenAt: Date.now() });
+				const link = links.get(session)?.get(page);
+
+				if (state !== undefined && link !== undefined) {
+					keep(session, { ...link, state, seenAt: Date.now() });
 				}
 
 				if (error !== undefined) {
@@ -136,9 +170,7 @@ export function serveCoach(host: FacetHost<PiRoamPrincipal>): void {
 				return Promise.resolve(null);
 			},
 			leave: async ({ session, page }) => {
-				if (links.get(session)?.page === page) {
-					links.delete(session);
-				}
+				links.get(session)?.delete(page);
 
 				return Promise.resolve(null);
 			},
@@ -206,10 +238,10 @@ export function serveCoach(host: FacetHost<PiRoamPrincipal>): void {
 				commands: self.derive([links.commands], ([all]) =>
 					all.filter((row) => row.session === session).map(({ id, page, command }) => ({ id, page, command })),
 				),
-				report: async ({ page, state }, ctx) => {
+				report: async ({ page, activeAt, state }, ctx) => {
 					await own(ctx);
 
-					return links.report({ session, person, page, state }, ctx);
+					return links.report({ session, person, page, activeAt, state }, ctx);
 				},
 				ack: async ({ page, command, error, state }, ctx) => {
 					await own(ctx);
