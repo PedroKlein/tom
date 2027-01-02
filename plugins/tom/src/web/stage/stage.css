@@ -921,3 +921,7 @@
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
+
+.tom-guitar-bottom[data-single] {
+	grid-template-columns: minmax(0, 1fr);
+}
