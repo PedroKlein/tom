@@ -159,7 +159,29 @@ export const TomStage = tomPlugin.remote("stage", {
 	},
 });
 
-export const StageAgentResultSchema = obj({ done: bool(), message: str({ max: 4000 }) });
+export const StageAgentResultSchema = obj({ done: bool(), message: str({ max: 16_000 }) });
+
+export const ReadScoreInputSchema = obj({ fromBar: opt(int({ min: 1 })), toBar: opt(int({ min: 1 })) });
+
+export const FrameCropSchema = obj({
+	x: num({ min: 0, max: 1 }),
+	y: num({ min: 0, max: 1 }),
+	w: num({ min: 0.05, max: 1 }),
+	h: num({ min: 0.05, max: 1 }),
+});
+
+export const VideoFramesInputSchema = obj({
+	times: arr(num({ min: 0 }), { min: 1, max: 6 }),
+	crop: opt(FrameCropSchema),
+	width: opt(int({ min: 160, max: 1280 })),
+});
+
+export const VideoFramesResultSchema = obj({
+	message: str({ max: 2000 }),
+	frames: arr(obj({ timeSec: num({ min: 0 }), data: str({ max: 3_000_000 }), mimeType: lit("image/jpeg") }), {
+		max: 6,
+	}),
+});
 
 export const ScoreFixEditsSchema = arr(obj({ old: str({ min: 1, max: 4000 }), new: str({ max: 4000 }) }), {
 	min: 1,
@@ -175,6 +197,13 @@ export const ScoreFixSchema = obj({
 	proposedAt: str({ max: 64 }),
 	decidedAt: opt(str({ max: 64 })),
 	lines: arr(obj({ op: oneOf("add", "remove"), text: str({ max: 4000 }) }), { max: 400 }),
+	tuning: opt(obj({ from: str({ max: 80 }), to: str({ min: 1, max: 80 }) })),
+});
+
+export const ScoreFixInputSchema = obj({
+	note: str({ min: 1, max: 1000 }),
+	edits: opt(ScoreFixEditsSchema),
+	tuning: opt(str({ min: 1, max: 80 })),
 });
 
 export const TAKE_AUDIO_MAX_CHARS = 12_000_000;
@@ -1353,9 +1382,14 @@ export const TomStudio = tomPlugin.remote("studio", {
 		agentCoachContext: method(obj({}), obj({ song: nullable(str()), stage: nullable(str()) })),
 		agentStageState: method(obj({}), StageAgentResultSchema),
 		agentStageCommand: method(StageCommandSchema, StageAgentResultSchema),
-		agentReadScore: method(obj({}), StageAgentResultSchema),
+		agentReadScore: method(ReadScoreInputSchema, StageAgentResultSchema),
+		agentVideoFrames: method(VideoFramesInputSchema, VideoFramesResultSchema),
+		reviewDraft: method(
+			obj({ songId: TopicIdSchema, text: str({ min: 1, max: 2000 }) }),
+			obj({ session: WorkspaceId }),
+		),
 		agentProposeScoreFix: method(
-			obj({ note: str({ min: 1, max: 1000 }), edits: ScoreFixEditsSchema }),
+			ScoreFixInputSchema,
 			obj({ fix: str(), cardPlaced: bool(), changedLines: int({ min: 0 }) }),
 		),
 		readScoreFix: method(obj({ songId: TopicIdSchema, fix: str({ min: 1, max: 80 }) }), nullable(ScoreFixSchema)),

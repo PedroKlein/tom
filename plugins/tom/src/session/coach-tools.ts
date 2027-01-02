@@ -2,11 +2,14 @@ import { bool, int, num, obj, oneOf, opt, type Static, str } from "@earendil-wor
 import { chord, type PromptSection } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, type HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
-	ScoreFixEditsSchema,
+	ReadScoreInputSchema,
+	ScoreFixInputSchema,
 	StageAgentResultSchema,
 	type StageCommandSchema,
 	StageLayersSchema,
 	TomStudio,
+	VideoFramesInputSchema,
+	VideoFramesResultSchema,
 } from "../../contract.ts";
 import { COACH_TOOL_NAMES } from "./entries.ts";
 
@@ -101,18 +104,42 @@ export const coachTools: readonly HarnessTool[] = [
 		replay: "safe",
 		description:
 			"Reads this song's draft transcription (alphaTex, one bar per line, numbered for you) before you correct it. Only for a song learned from a recording.",
-		parameters: obj({}),
+		parameters: ReadScoreInputSchema,
 		structuredOutputSchema: StageAgentResultSchema,
-		execute: async (_args, _api, context) =>
-			answered(await chord(async (ctx) => (await ctx.get(TomStudio, {})).agentReadScore({}, ctx), context)),
+		execute: async (args, _api, context) =>
+			answered(await chord(async (ctx) => (await ctx.get(TomStudio, {})).agentReadScore(args, ctx), context)),
+	}),
+	defineTool({
+		name: COACH_TOOL_NAMES.videoFrames,
+		direct: true,
+		replay: "safe",
+		description:
+			"Look at frames of this song's learned video at given times in seconds (up to 6). Optional crop: x/y/w/h fractions of the frame; width defaults 960. No path input: only this Coach's song's own media. For a requested draft review, inspect the fretting hand and open strings, read tom_read_score, compare tom_transcribe_recording, then propose corrections with tom_propose_score_fix for the person to accept. Never invent music.",
+		parameters: VideoFramesInputSchema,
+		structuredOutputSchema: VideoFramesResultSchema,
+		execute: async (args, _api, context) => {
+			const result = await chord(async (ctx) => (await ctx.get(TomStudio, {})).agentVideoFrames(args, ctx), context);
+
+			return {
+				output: [
+					...result.frames.map((frame) => ({
+						type: "image" as const,
+						data: frame.data,
+						mimeType: frame.mimeType,
+					})),
+					{ type: "text" as const, text: result.message },
+				],
+				structuredOutput: result,
+			};
+		},
 	}),
 	defineTool({
 		name: COACH_TOOL_NAMES.proposeScoreFix,
 		direct: true,
 		description:
-			"Proposes a correction of this song's draft transcription, from what the recording plays: wrong notes, octaves or rhythm. Each edit replaces its old text, which must occur exactly once in the score as it is now, with new text. Shows the person a card with the diff; nothing is written until they accept it, and you cannot accept it. " +
+			"Proposes a correction of this song's draft transcription, from what the recording plays: wrong notes, octaves or rhythm. Optional tuning names six open strings with octaves, highest first (E4 C4 G3 D3 A2 E2); include it to change song.tuning, which drives the Stage's fingering. Each edit replaces its old text, which must occur exactly once in the score as it is now, with new text. Shows the person a card with the diff; nothing is written until they accept it, and you cannot accept it. " +
 			"Only for a song learned from a recording, never for the person's own compositions, and never to add or change notes the recording doesn't play.",
-		parameters: obj({ note: str({ min: 1, max: 1000 }), edits: ScoreFixEditsSchema }),
+		parameters: ScoreFixInputSchema,
 		structuredOutputSchema: obj({ fix: str(), cardPlaced: bool(), changedLines: int({ min: 0 }) }),
 		execute: async (args, _api, context) =>
 			answered(await chord(async (ctx) => (await ctx.get(TomStudio, {})).agentProposeScoreFix(args, ctx), context)),

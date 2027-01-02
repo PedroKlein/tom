@@ -3,6 +3,7 @@ import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { type DragEvent, type JSX, useEffect, useRef, useState } from "react";
 import { LEARN_CHUNK_MAX_CHARS, type LearnRun, TomLearn } from "../../../contract.ts";
 import type { TomTranslator } from "../i18n.ts";
+import { ReviewDraftButton } from "./ReviewDraftButton.tsx";
 import "./learn.css";
 
 type Stage = LearnRun["stages"][number];
@@ -165,6 +166,16 @@ export function RunCard({
 						>
 							{t("learnOpenStage")}
 						</button>
+						{transcription?.status === "done" ? (
+							<ReviewDraftButton
+								songId={run.songId}
+								title={run.songTitle ?? run.source.label}
+								translator={translator}
+								onSent={() => {
+									onOpenStage(run.songId ?? "");
+								}}
+							/>
+						) : null}
 						<button
 							type="button"
 							className="tom-btn small"

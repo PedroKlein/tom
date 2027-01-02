@@ -39,6 +39,7 @@ export const COACH_TOOL_NAMES = {
 	scoreView: "tom_stage_score_view",
 	readScore: "tom_read_score",
 	proposeScoreFix: "tom_propose_score_fix",
+	videoFrames: "tom_video_frames",
 } as const;
 
 export interface ScoreFixEntryData extends Record<string, JsonValue> {

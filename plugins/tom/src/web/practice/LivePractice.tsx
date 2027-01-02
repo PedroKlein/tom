@@ -8,6 +8,7 @@ import type { StageLive } from "../../stages/stage-control.ts";
 import { TomConversation } from "../chat/TomConversation.tsx";
 import { type TomChatTarget, useTomSession } from "../chat/useTomSession.ts";
 import type { TomTranslator } from "../i18n.ts";
+import { ReviewDraftButton } from "../learn/ReviewDraftButton.tsx";
 import { TranscribeSong } from "../learn/TranscribeSong.tsx";
 import { StageView } from "../stage/index.ts";
 import { useLoaded } from "../study/useLoaded.ts";
@@ -295,6 +296,11 @@ export function StagePage({
 			initialStage={stage}
 			source={practice}
 			control={control}
+			draftAction={
+				practice.songId === undefined ? undefined : (
+					<ReviewDraftButton songId={practice.songId} title={practice.title} translator={translator} />
+				)
+			}
 			chatSlot={<StageCoach snapshot={snapshot} source={practice} control={control} translator={translator} />}
 			scoreSlot={
 				practice.songId !== undefined &&

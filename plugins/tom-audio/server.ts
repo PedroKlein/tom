@@ -20,7 +20,9 @@ import {
 	type ToolInstallResult,
 } from "./src/index.ts";
 import { deriveSourceKey } from "./src/pipeline/cache.ts";
+import { extractFrames } from "./src/pipeline/frames.ts";
 import { runLearnStep, runTranscription } from "./src/pipeline/learn.ts";
+import { execCommandRunner } from "./src/runner.ts";
 
 export interface TomAudioServerHarness {
 	readonly checkHealth: (options?: CheckToolHealthOptions) => Promise<ToolHealthReport>;
@@ -114,6 +116,7 @@ export default defineFacet((host) => {
 					running.delete(job);
 				}
 			},
+			frames: async (input) => ({ frames: await extractFrames(input, execCommandRunner) }),
 			cancel: async ({ job }) => {
 				running.get(job)?.abort();
 
