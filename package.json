@@ -12,7 +12,7 @@
 		"node": ">=26.15.1"
 	},
 	"scripts": {
-		"setup": "npm install --ignore-scripts && npm install --prefix plugins/tom --omit=dev --ignore-scripts && npm install --prefix plugins/tom-audio --omit=dev --ignore-scripts",
+		"setup": "npm install --ignore-scripts && node -e \"require('node:fs').rmSync('plugins/tom/node_modules/tom-audio', { recursive: true, force: true })\" && npm install --prefix plugins/tom --omit=dev --ignore-scripts --install-links --legacy-peer-deps && npm install --prefix plugins/tom-audio --omit=dev --ignore-scripts",
 		"format": "eslint . --fix --max-warnings 0; biome check --write .",
 		"format:check": "biome format .",
 		"lint": "biome lint --error-on-warnings . && eslint . --max-warnings 0",

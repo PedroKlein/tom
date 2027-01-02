@@ -6,6 +6,7 @@ export interface CommandSpec {
 	readonly cwd?: string;
 	readonly env?: Readonly<Record<string, string | undefined>>;
 	readonly timeoutMs?: number;
+	readonly signal?: AbortSignal;
 }
 
 export interface CommandResult {
@@ -47,6 +48,7 @@ export async function execCommandRunner(spec: CommandSpec): Promise<CommandResul
 			timeout: spec.timeoutMs ?? 300_000,
 			maxBuffer: 16 * 1024 * 1024,
 			windowsHide: true,
+			...(spec.signal === undefined ? {} : { signal: spec.signal }),
 		};
 
 		execFile(spec.command, [...spec.args], options, (error, stdout, stderr) => {

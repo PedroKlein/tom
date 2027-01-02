@@ -173,6 +173,7 @@ export interface StudioActions {
 	readonly scanObsidian: (vaultDir: string) => Promise<ObsidianPreviewSummary>;
 	readonly importObsidian: (vaultDir: string) => Promise<ObsidianImportSummary>;
 	readonly runHealthCheck: () => Promise<ToolHealthReport>;
+	readonly refresh: () => Promise<StudioSnapshot>;
 	readonly decideStudies?: DecideStudies;
 	readonly study?: StudyCardActions;
 }

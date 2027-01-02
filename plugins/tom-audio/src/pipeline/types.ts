@@ -23,6 +23,7 @@ export interface MediaCacheLayout {
 
 export interface MediaMetadata {
 	readonly title?: string;
+	readonly artist?: string;
 	readonly durationSec?: number;
 	readonly sampleRate?: number;
 	readonly channels?: number;

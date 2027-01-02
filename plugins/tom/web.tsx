@@ -105,6 +105,7 @@ function TomAppView({ route }: AppProps<TomViewId | undefined>): JSX.Element {
 			scanObsidian: async (vaultDir) => plain.scanObsidian({ vaultDir }, BACKGROUND_CONTEXT),
 			importObsidian: async (vaultDir) => plain.importObsidian({ vaultDir }, BACKGROUND_CONTEXT),
 			runHealthCheck: async () => plain.runHealthCheck({}, BACKGROUND_CONTEXT),
+			refresh: async () => plain.refresh({}, BACKGROUND_CONTEXT),
 			decideStudies: async (input) => plain.decideStudies(input, BACKGROUND_CONTEXT),
 			study: {
 				accept: async (input) => plain.acceptStudy(input, BACKGROUND_CONTEXT),
