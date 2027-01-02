@@ -390,6 +390,7 @@ export function PianoStage({
 							mode="grand-staff"
 							i18n={i18n}
 							romanNumeralsByBar={source.romanNumeralsByBar}
+							syncPoints={source.syncPoints}
 							currentTimeSec={transportSec ?? stepTimeSec}
 							loopRange={loopRange}
 							focusClip={activeClip}

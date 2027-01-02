@@ -59,7 +59,13 @@ async function readSource(
 			key: song.key,
 			...(bpm !== undefined ? { bpm } : {}),
 			...(format !== undefined ? { format } : {}),
-			...(scoreSource !== undefined ? { scoreSource } : {}),
+			...(scoreSource !== undefined && song.score !== undefined
+				? {
+						scoreSource,
+						syncPoints: song.score.syncPoints,
+						...(song.media === undefined ? {} : { scoreDraft: true }),
+					}
+				: {}),
 			...(song.tuning !== undefined ? { tuning: song.tuning } : {}),
 			...(song.capo !== undefined ? { capo: song.capo } : {}),
 			focusClips: song.focusClips,

@@ -6,6 +6,7 @@ import type { PracticeSource, StageKind } from "../../stages/index.ts";
 import { TomConversation } from "../chat/TomConversation.tsx";
 import { useTomSession } from "../chat/useTomSession.ts";
 import type { TomTranslator } from "../i18n.ts";
+import { TranscribeSong } from "../learn/TranscribeSong.tsx";
 import { StageView } from "../stage/index.ts";
 import { useLoaded } from "../study/useLoaded.ts";
 import type { StudioActions } from "../types.ts";
@@ -211,6 +212,19 @@ export function StagePage({
 			initialStage={stage}
 			source={practice}
 			chatSlot={<StageChat snapshot={snapshot} topicId={practice.topicId} />}
+			scoreSlot={
+				practice.songId !== undefined &&
+				practice.scoreSource === undefined &&
+				(practice.audioUrl !== undefined || Object.keys(practice.stemUrls ?? {}).length > 0) ? (
+					<TranscribeSong
+						songId={practice.songId}
+						translator={translator}
+						onScore={() => {
+							void actions.refresh();
+						}}
+					/>
+				) : undefined
+			}
 			{...(practice.topicId !== undefined
 				? {
 						onBack: () => {

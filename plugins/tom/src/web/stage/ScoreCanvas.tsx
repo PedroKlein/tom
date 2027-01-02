@@ -54,6 +54,8 @@ const LAYER_CONTROLS: readonly (readonly [keyof NotationLayers, string])[] = [
 	["lyrics", "Lyrics"],
 ];
 
+const NO_SYNC_POINTS: readonly ScoreSyncPoint[] = [];
+
 interface DragState {
 	readonly anchorBar: number;
 	readonly anchorBeat: number;
@@ -110,7 +112,7 @@ export function ScoreCanvas({
 	i18n,
 	analysis,
 	romanNumeralsByBar,
-	syncPoints = [],
+	syncPoints = NO_SYNC_POINTS,
 	currentTimeSec,
 	loopRange = null,
 	focusClip = null,

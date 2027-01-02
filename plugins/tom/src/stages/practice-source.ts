@@ -23,6 +23,7 @@ export interface PracticeSource {
 	readonly sourcePath: string;
 	readonly format?: ScoreFormat;
 	readonly scoreSource?: string;
+	readonly scoreDraft?: boolean;
 	readonly bpm?: number;
 	readonly key?: string;
 	readonly durationSec?: number;

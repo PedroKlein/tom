@@ -42,7 +42,7 @@ export interface LearnedLibrary {
  */
 export async function seedLearnedSong(
 	root: string,
-	options: { readonly video?: boolean; readonly linkedStem?: boolean } = {},
+	options: { readonly video?: boolean; readonly linkedStem?: boolean; readonly score?: boolean } = {},
 ): Promise<LearnedLibrary> {
 	const libraryDir = join(root, "library");
 	const cacheDir = join(root, "cache");
@@ -58,9 +58,9 @@ export async function seedLearnedSong(
 		}),
 	);
 
-	await writeFile(join(mediaDir, "source.wav"), toneWav(3, 220));
-	await writeFile(join(mediaDir, "stems", "guitar.wav"), toneWav(3, 330));
-	await writeFile(join(mediaDir, "stems", "other.wav"), toneWav(3, 440));
+	await writeFile(join(mediaDir, "source.wav"), toneWav(12, 220));
+	await writeFile(join(mediaDir, "stems", "guitar.wav"), toneWav(12, 330));
+	await writeFile(join(mediaDir, "stems", "other.wav"), toneWav(12, 440));
 	await writeFile(secretPath, toneWav(1, 880));
 
 	if (options.linkedStem === true) {
@@ -87,13 +87,32 @@ export async function seedLearnedSong(
 		updatedAt: STAMP,
 	} as const;
 
+	const score =
+		options.score === true
+			? {
+					format: "alphatex" as const,
+					fileName: await library.saveSongScore(
+						"learned",
+						"alphatex",
+						"\\tempo 80 \\ts 4 4 \\staff {score} . C4.1 | D4.1 | E4.1 | F4.1 |",
+					),
+					syncPoints: [
+						{ bar: 1, timeSec: 0 },
+						{ bar: 2, timeSec: 1.5 },
+						{ bar: 3, timeSec: 6 },
+						{ bar: 4, timeSec: 9 },
+					],
+				}
+			: undefined;
+
 	await library.saveSong({
 		...base,
+		...(score === undefined ? {} : { score }),
 		id: "learned",
 		title: "Learned song",
 		sections: [
-			{ id: "intro", label: "Intro", startSec: 0, endSec: 1.5, startBar: 1, endBar: 2 },
-			{ id: "verse", label: "Verse", startSec: 1.5, endSec: 3, startBar: 2, endBar: 4 },
+			{ id: "intro", label: "Intro", startSec: 0, endSec: 2, startBar: 1, endBar: 2 },
+			{ id: "verse", label: "Verse", startSec: 2, endSec: 12, startBar: 2, endBar: 4 },
 		],
 		media: {
 			sourceKey: "yt-test",

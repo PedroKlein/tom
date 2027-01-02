@@ -63,6 +63,7 @@ const LearnJobs = tomPlugin.local("learn-jobs", {
 				storage: StorageSchema,
 				url: opt(str()),
 				upload: opt(str()),
+				songId: opt(str()),
 				title: opt(str()),
 			}),
 			obj({ run: str() }),
@@ -77,6 +78,7 @@ interface RunSpec {
 	readonly storage: Static<typeof StorageSchema>;
 	readonly url?: string | undefined;
 	readonly upload?: Upload | undefined;
+	readonly song?: { readonly id: string; readonly sourceKey: string } | undefined;
 	readonly title?: string | undefined;
 }
 
@@ -229,6 +231,37 @@ async function writeSong(
 	});
 }
 
+async function writeScore(spec: RunSpec, songId: string, outputs: ReadonlyMap<Step, StepOutput>): Promise<Song> {
+	const store = new TomLibraryStore(spec.storage.libraryDir);
+	const song = await store.getSong(songId);
+	const transcription = outputs.get("transcription")?.transcription;
+
+	if (song?.media === undefined || transcription === undefined) {
+		throw new Error(`the song "${songId}" or its transcription is gone`);
+	}
+
+	const { media } = song;
+
+	return store.saveSong({
+		...song,
+		score: {
+			format: "alphatex",
+			fileName: await store.saveSongScore(song.id, "alphatex", transcription.alphaTex),
+			syncPoints: transcription.syncPoints,
+		},
+		media: {
+			sourceKey: media.sourceKey,
+			audioPath: media.audioPath,
+			...(media.videoPath === undefined ? {} : { videoPath: media.videoPath }),
+			...(media.stems === undefined ? {} : { stems: media.stems }),
+			...(media.stemBackend === undefined ? {} : { stemBackend: media.stemBackend }),
+			...(media.beatsPath === undefined ? {} : { beatsPath: media.beatsPath }),
+			learnedAt: media.learnedAt,
+		},
+		updatedAt: new Date().toISOString(),
+	});
+}
+
 function personOf(ctx: Ctx<PiRoamPrincipal>): PersonId {
 	if (ctx.principal?.kind !== "person") {
 		throw forbidden("Tom: only a person starts learning from a recording");
@@ -299,7 +332,9 @@ export function serveLearn(
 					const audio = await root.get(TomAudioCovers, {}, { readyTimeout: 10_000 });
 
 					try {
-						const sourceKey = spec.upload === undefined ? undefined : `file-${await fileHash(spec.upload.path)}`;
+						const sourceKey =
+							spec.song?.sourceKey ??
+							(spec.upload === undefined ? undefined : `file-${await fileHash(spec.upload.path)}`);
 
 						const layout = await audio.layout(
 							{ cacheDir, ...(sourceKey === undefined ? { sourceUrl: spec.url ?? "" } : { sourceKey }) },
@@ -308,6 +343,15 @@ export function serveLearn(
 
 						sourceDir = layout.sourceDir;
 						fresh = !layout.exists;
+
+						if (spec.song !== undefined && !layout.exists) {
+							fail(
+								first,
+								`the song's recording is no longer in Tom's cache (${layout.sourceDir}); learn it again`,
+							);
+
+							return;
+						}
 
 						for (const stage of stages) {
 							if (cancelled.has(spec.run)) {
@@ -349,7 +393,7 @@ export function serveLearn(
 											}),
 									endedAt,
 								});
-							} else if (result.unavailable === true) {
+							} else if (result.unavailable === true && spec.song === undefined) {
 								transcriptionUnavailable =
 									result.installHint === undefined
 										? result.message
@@ -391,7 +435,10 @@ export function serveLearn(
 							return;
 						}
 
-						const song = await writeSong(spec, layout.sourceKey, outputs, transcriptionUnavailable);
+						const song =
+							spec.song === undefined
+								? await writeSong(spec, layout.sourceKey, outputs, transcriptionUnavailable)
+								: await writeScore(spec, spec.song.id, outputs);
 
 						discard(false);
 
@@ -454,7 +501,47 @@ export function serveLearn(
 
 				return { upload: id, bytes: staged.bytes };
 			},
-			start: async ({ person, storage: dirs, url, upload, title }) => {
+			start: async ({ person, storage: dirs, url, upload, songId, title }) => {
+				if (songId !== undefined) {
+					if (url !== undefined || upload !== undefined) {
+						throw invalid("args", "Tom: transcribe a song, or learn from a link or a file");
+					}
+
+					const song = await new TomLibraryStore(dirs.libraryDir).getSong(songId);
+
+					if (song?.media === undefined) {
+						throw invalid("args", `Tom: the song "${songId}" has no learned recording to transcribe`);
+					}
+
+					if (song.score !== undefined) {
+						throw invalid("args", `Tom: "${song.title}" already has a score`);
+					}
+
+					if (runs.value.some((run) => run.status === "running" && run.songId === song.id)) {
+						throw invalid("args", `Tom: "${song.title}" is already being transcribed`);
+					}
+
+					const id = randomUUID();
+
+					runs.set([
+						...runs.value,
+						{
+							id,
+							person,
+							source: { kind: "song", label: song.title },
+							status: "running",
+							stages: [{ stage: "transcription", status: "pending" }],
+							startedAt: new Date().toISOString(),
+							songId: song.id,
+							songTitle: song.title,
+						},
+					]);
+
+					void execute({ run: id, storage: dirs, song: { id: song.id, sourceKey: song.media.sourceKey } });
+
+					return { run: id };
+				}
+
 				const link = url?.trim();
 
 				if ((link === undefined) === (upload === undefined)) {

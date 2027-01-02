@@ -124,7 +124,7 @@ export const LearnStageSchema = obj({
 export const LearnRunSchema = obj({
 	id: str({ min: 1, max: 80 }),
 	person: PersonId,
-	source: obj({ kind: oneOf("url", "file"), label: str({ min: 1, max: 4000 }) }),
+	source: obj({ kind: oneOf("url", "file", "song"), label: str({ min: 1, max: 4000 }) }),
 	status: oneOf("running", "done", "failed", "cancelled"),
 	stages: arr(LearnStageSchema, { max: 8 }),
 	startedAt: str({ max: 40 }),
@@ -137,8 +137,9 @@ export type LearnRun = Static<typeof LearnRunSchema>;
 
 /**
  * Learn from a recording: a person pastes a link or drops a file and Tom's server runs Tom Audio's cover pipeline on it
- * (download, stems, beats and sections, transcription), then adds a song to the library. People only: an agent has no
- * way to start a download.
+ * (download, stems, beats and sections, transcription), then adds a song to the library. Given a learned song without a
+ * score, it runs only the transcription and writes the song's draft score. People only: an agent has no way to start a
+ * download.
  */
 export const TomLearn = tomPlugin.remote("learn", {
 	version: 1,
@@ -161,6 +162,7 @@ export const TomLearn = tomPlugin.remote("learn", {
 			obj({
 				url: opt(str({ min: 1, max: 4000 })),
 				upload: opt(str({ min: 1, max: 80 })),
+				songId: opt(str({ min: 1, max: 120 })),
 				title: opt(str({ max: 200 })),
 			}),
 			obj({ run: str() }),

@@ -70,7 +70,7 @@ interface LearnFromRecordingProps {
 	readonly onClose?: () => void;
 }
 
-function RunCard({
+export function RunCard({
 	run,
 	translator,
 	onCancel,
@@ -82,8 +82,8 @@ function RunCard({
 	readonly translator: TomTranslator;
 	readonly onCancel: () => void;
 	readonly onDismiss: () => void;
-	readonly onOpenStage: (songId: string) => void;
-	readonly onAsk: (prompt: string) => void;
+	readonly onOpenStage?: (songId: string) => void;
+	readonly onAsk?: (prompt: string) => void;
 }): JSX.Element {
 	const { t } = translator;
 	const failed = run.stages.find((stage) => stage.status === "failed");
@@ -125,9 +125,7 @@ function RunCard({
 							{failed.installHint}
 						</code>
 					)}
-					{failed.tool === undefined && failed.message !== undefined ? (
-						<pre className="tom-learn-message">{failed.message}</pre>
-					) : null}
+					{failed.message !== undefined ? <pre className="tom-learn-message">{failed.message}</pre> : null}
 				</div>
 			)}
 			{run.status === "done" && transcription?.status === "done" ? (
@@ -154,7 +152,7 @@ function RunCard({
 						{t("learnCancel")}
 					</button>
 				) : null}
-				{run.status === "done" && run.songId !== undefined ? (
+				{run.status === "done" && run.songId !== undefined && onOpenStage !== undefined && onAsk !== undefined ? (
 					<>
 						<button
 							type="button"
