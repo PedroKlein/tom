@@ -1,11 +1,10 @@
-import { type JSX, useEffect, useMemo, useState } from "react";
+import { type JSX, useCallback, useEffect, useMemo, useState } from "react";
 import { SpeedRampController, StemMixer } from "../../audio/index.ts";
 import type { SongFocusClip } from "../../domain/index.ts";
 import type { MusicI18nPreferences } from "../../i18n/index.ts";
 import {
 	type BarBeatTarget,
 	type BarLoopSelection,
-	type FocusBarRange,
 	mergeNotationLayers,
 	type NotationLayers,
 	type ScoreTheme,
@@ -25,8 +24,10 @@ import {
 import { barAt } from "../../stages/stage-control.ts";
 import type { TomTranslator } from "../i18n.ts";
 import { ScoreCanvas } from "./ScoreCanvas.tsx";
+import { StageTransport } from "./StageTransport.tsx";
 import { StemMixerBar } from "./StemMixerBar.tsx";
 import { type StageControl, useStageControl } from "./useStageControl.ts";
+import { useStageLoop } from "./useStageLoop.ts";
 import { useStageMedia } from "./useStageMedia.ts";
 
 interface MidiAccessLike {
@@ -108,7 +109,6 @@ export function PianoStage({
 	theme = "light",
 	requestMidiAccess = defaultRequestMidiAccess(),
 }: PianoStageProps): JSX.Element {
-	const [loopRange, setLoopRange] = useState<FocusBarRange | null>(null);
 	const [layers, setLayers] = useState<NotationLayers>(() => mergeNotationLayers("grand-staff"));
 	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(source.focusClips?.[0] ?? null);
 	const [midiStatus, setMidiStatus] = useState<string>("On-screen keyboard");
@@ -155,6 +155,22 @@ export function PianoStage({
 
 	const [transportSec, setTransportSec] = useState<number | null>(null);
 	const { kind: media, stems, loaded } = useStageMedia(mixer, source, null, setTransportSec);
+
+	const seek = useCallback(
+		(timeSec: number): void => {
+			setTransportSec(timeSec);
+			mixer.seek(timeSec);
+		},
+		[mixer],
+	);
+
+	const loop = useStageLoop(mixer, source.sections ?? [], seek, (startBar) => {
+		setActiveClip(null);
+
+		if (startBar !== undefined) {
+			controller.jumpToBar(startBar);
+		}
+	});
 
 	const [waitSnapshot, setWaitSnapshot] = useState<PianoWaitSnapshot>(() => controller.getSnapshot());
 
@@ -247,13 +263,12 @@ export function PianoStage({
 
 	const handleBarJump = (target: BarBeatTarget): void => {
 		controller.jumpToBar(target.bar);
-		mixer.seek(target.timeSec);
+		seek(target.timeSec);
 	};
 
 	const handleLoopSelect = (selection: BarLoopSelection): void => {
 		setActiveClip(null);
-		setLoopRange({ startBar: selection.startBar, endBar: selection.endBar });
-		mixer.setLoopBounds({ startSec: selection.startSec, endSec: selection.endSec });
+		loop.loopBars(selection);
 		controller.jumpToBar(selection.startBar);
 	};
 
@@ -263,10 +278,7 @@ export function PianoStage({
 		source,
 		media,
 		loaded,
-		loop:
-			loopRange === null
-				? null
-				: { label: `${String(loopRange.startBar)}–${String(loopRange.endBar)}`, ...loopRange },
+		loop: loop.looped,
 		layers,
 		setLayers,
 		seek: (timeSec) => {
@@ -276,27 +288,9 @@ export function PianoStage({
 				controller.jumpToBar(bar);
 			}
 
-			mixer.seek(timeSec);
+			seek(timeSec);
 		},
-		setLoop: (loop) => {
-			setActiveClip(null);
-
-			setLoopRange(
-				loop?.startBar !== undefined && loop.endBar !== undefined
-					? { startBar: loop.startBar, endBar: loop.endBar }
-					: null,
-			);
-
-			if (loop !== null) {
-				if (loop.startBar !== undefined) {
-					controller.jumpToBar(loop.startBar);
-				}
-
-				mixer.seek(loop.startSec);
-			}
-
-			mixer.setLoopBounds(loop === null ? null : { startSec: loop.startSec, endSec: loop.endSec });
-		},
+		setLoop: loop.set,
 	});
 
 	const playKey = (midi: number): void => {
@@ -403,7 +397,7 @@ export function PianoStage({
 	};
 
 	return (
-		<div style={{ display: "flex", flexDirection: "column", gap: "12px" }} data-tom-piano-stage="true">
+		<div className="tom-stage-body" data-tom-piano-stage="true">
 			<div className="tom-stage-toolbar" data-name="Hand isolation and Wait Mode toolbar">
 				<div className="tom-stage-toolbar-group">
 					<strong>Hands:</strong>
@@ -497,7 +491,7 @@ export function PianoStage({
 							romanNumeralsByBar={source.romanNumeralsByBar}
 							syncPoints={source.syncPoints}
 							currentTimeSec={playheadSec}
-							loopRange={loopRange}
+							loopRange={loop.range}
 							focusClip={activeClip}
 							theme={theme}
 							heading="Grand Staff (Treble + Bass)"
@@ -511,13 +505,9 @@ export function PianoStage({
 
 				<StemMixerBar
 					translator={translator}
-					media={media}
 					stemsAvailable={stems.length > 0}
-					loaded={loaded}
 					mixer={mixer}
-					speedRamp={speedRamp}
 					title="Backing Stems"
-					loopLabel={loopRange !== null ? `${String(loopRange.startBar)}–${String(loopRange.endBar)}` : "Off"}
 				/>
 			</div>
 
@@ -553,6 +543,19 @@ export function PianoStage({
 					</div>
 				</div>
 			</section>
+
+			<StageTransport
+				mixer={mixer}
+				translator={translator}
+				media={media}
+				loaded={loaded}
+				currentTimeSec={playheadSec}
+				durationSec={source.durationSec ?? mixer.getSnapshot().durationSec}
+				sections={source.sections ?? []}
+				loop={loop}
+				speedRamp={speedRamp}
+				onSeek={seek}
+			/>
 		</div>
 	);
 }

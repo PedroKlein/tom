@@ -14,6 +14,7 @@ import {
 	SpeedRampController,
 	StemMixer,
 } from "../src/audio/index.ts";
+import { createDefaultTomConfig } from "../src/config/index.ts";
 import type { FormHarmonicAnalysis, ScoreSyncPoint } from "../src/domain/index.ts";
 import type { MusicI18nPreferences } from "../src/i18n/index.ts";
 import {
@@ -414,7 +415,9 @@ import { useMemo, useState } from "react";
 import { Translations, defineFacet } from "@earendil-works/pi-roam/v1";
 import { MenuBookIcon, appView } from "@earendil-works/pi-roam/v1/web";
 import { testPlugin } from "./plugin.ts";
-import { ScoreCanvas, StemMixerBar } from "./src/web/stage/index.ts";
+import { ScoreCanvas, StageTransport, StemMixerBar } from "./src/web/stage/index.ts";
+import { useStageLoop } from "./src/web/stage/useStageLoop.ts";
+import type { TomTranslator } from "./src/web/i18n.ts";
 import { SpeedRampController, StemMixer } from "./src/audio/index.ts";
 
 const StageTestApp = testPlugin.app("app");
@@ -423,7 +426,15 @@ const ALPHATEX = ${JSON.stringify(CLASSICAL_GUITAR_ALPHATEX)};
 const MUSICXML = ${JSON.stringify(PIANO_GRAND_STAFF_MUSICXML)};
 const ANALYSIS = ${JSON.stringify(SAMPLE_ANALYSIS)};
 const I18N = ${JSON.stringify(BRAZILIAN_I18N)};
-const TRANSLATOR = { t: (key: string) => key };
+const TRANSLATOR: TomTranslator = {
+	locale: "en",
+	i18n: ${JSON.stringify(createDefaultTomConfig().i18n)},
+	t: (key) => key,
+	chord: (raw) => raw,
+	chordLine: (line) => line,
+	keyLabel: (key) => key,
+	term: (term) => term,
+};
 
 function StageHarness(): JSX.Element {
 	const [format, setFormat] = useState<"alphatex" | "musicxml">("alphatex");
@@ -435,6 +446,7 @@ function StageHarness(): JSX.Element {
 		() => new SpeedRampController({ enabled: false, startPercent: 75, targetPercent: 90, stepPercent: 5, passesPerStep: 2 }),
 		[],
 	);
+	const loop = useStageLoop(mixer, [], (sec) => mixer.seek(sec));
 
 	return (
 		<div className="tom-root" data-tom-theme="light" style={{ padding: "16px", overflow: "auto" }}>
@@ -465,13 +477,21 @@ function StageHarness(): JSX.Element {
 			/>
 
 			<div style={{ marginTop: "16px", maxWidth: "440px" }}>
-				<StemMixerBar
+				<StemMixerBar mixer={mixer} stemsAvailable />
+				<div>
+				<StageTransport
 					mixer={mixer}
-					mediaAvailable
-					stemsAvailable
+					translator={TRANSLATOR}
+					media="synth"
+					loaded
+					currentTimeSec={0}
+					durationSec={96}
+					sections={[]}
+					loop={loop}
 					speedRamp={speedRamp}
-					loopLabel={loopRange !== null ? \`\${loopRange.startBar}–\${loopRange.endBar}\` : "Off"}
+					onSeek={(sec) => mixer.seek(sec)}
 				/>
+				</div>
 			</div>
 		</div>
 	);
@@ -595,7 +615,7 @@ export default defineFacet((_host, self) => {
 		assert.deepEqual(page.server.errors, []);
 	});
 
-	it("updates StemMixerBar mute, solo, gain, vocal 25% guide preset, transpose, and speed ramp state", async () => {
+	it("updates StemMixerBar mute, solo, gain and vocal 25% guide preset, and the transport's transpose and speed ramp", async () => {
 		await page.browser.wait(`document.querySelector('[data-tom-stem-mixer="true"]') !== null`);
 
 		const stemRows = await page.browser.evaluate<number>(`document.querySelectorAll('[data-tom-stem-row]').length`);
@@ -618,15 +638,15 @@ export default defineFacet((_host, self) => {
 		await page.browser.click('[data-tom-vocal-preset="guide-25"]');
 		await page.browser.wait(`document.querySelector('[data-tom-stem-pct="vocals"]')?.textContent === "25%"`);
 
-		// Transpose +1 semitone & toggle Formant-safe ON
+		assert.equal(
+			await page.browser.evaluate<number>(
+				`document.querySelectorAll('[data-tom-stem-mixer] :is([data-tom-transport-play], [data-tom-speed-dec], [data-tom-transpose-inc], [data-tom-ramp-toggle])').length`,
+			),
+			0,
+		);
+
 		await page.browser.click('[data-tom-transpose-inc="true"]');
 		await page.browser.wait(`document.querySelector('[data-tom-transpose-value="true"]')?.textContent === "+1 st"`);
-
-		await page.browser.click('[data-tom-formant-toggle="true"]');
-
-		await page.browser.wait(
-			`document.querySelector('[data-tom-formant-toggle="true"]')?.getAttribute("aria-pressed") === "true"`,
-		);
 
 		// Enable Speed Ramp (75% -> 90%, step 5%, 2 passes) -> speed snaps to 75%, 2 clean passes bump to 80%
 		await page.browser.click('[data-tom-ramp-toggle="true"]');

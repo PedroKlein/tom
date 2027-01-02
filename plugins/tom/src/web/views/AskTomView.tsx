@@ -7,6 +7,7 @@ import { TomConversation } from "../chat/TomConversation.tsx";
 import type { TomSessionState, TomTopicRef } from "../chat/useTomSession.ts";
 import type { TomTranslator } from "../i18n.ts";
 import { LearnFromRecording } from "../learn/LearnFromRecording.tsx";
+import { ResizablePane } from "../pane/ResizablePane.tsx";
 import { ProposalList } from "../session/ProposalList.tsx";
 import { TomLogo } from "../theme/TomLogo.tsx";
 import type { StudioActions } from "../types.ts";
@@ -419,8 +420,11 @@ export function AskTomView({
 	const shownOpened = opened !== undefined && opened.workspace === workspace ? opened : undefined;
 
 	let pane: JSX.Element | null;
+	let paneId = "today";
 
 	if (learning && topic === undefined) {
+		paneId = "learn";
+
 		pane = (
 			<aside className="tom-chat-pane" data-name="Learn side pane">
 				<LearnFromRecording
@@ -442,6 +446,8 @@ export function AskTomView({
 			</aside>
 		);
 	} else if (shownOpened !== undefined) {
+		paneId = "opened";
+
 		pane = (
 			<OpenedPane
 				workspace={shownOpened.workspace}
@@ -457,6 +463,7 @@ export function AskTomView({
 	} else if (topic === undefined) {
 		pane = <TodayPane snapshot={snapshot} actions={actions} translator={translator} onLearn={openLearn} />;
 	} else {
+		paneId = "topic";
 		pane = <TopicPane snapshot={snapshot} actions={actions} translator={translator} topicId={topic.id} />;
 	}
 
@@ -496,7 +503,17 @@ export function AskTomView({
 					)}
 				</section>
 			)}
-			{pane}
+			{pane === null ? null : (
+				<ResizablePane
+					id={`chat-${paneId}`}
+					label={t("paneResize")}
+					defaultWidth={paneId === "opened" ? 440 : 340}
+					minWidth={280}
+					maxWidth={760}
+				>
+					{pane}
+				</ResizablePane>
+			)}
 		</div>
 	);
 }

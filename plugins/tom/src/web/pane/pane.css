@@ -1,0 +1,50 @@
+.tom-pane {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	inline-size: var(--tom-pane-width);
+	max-inline-size: 62vw;
+	min-inline-size: 0;
+	min-block-size: 0;
+	border-inline-start: 1px solid var(--tom-line);
+	background: var(--tom-surface);
+}
+
+.tom-pane > :not(.tom-pane-handle) {
+	flex: 1;
+	min-block-size: 0;
+}
+
+.tom-pane-handle {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: -5px;
+	inline-size: 9px;
+	z-index: 3;
+	cursor: col-resize;
+	touch-action: none;
+	outline: none;
+}
+
+.tom-pane-handle::after {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: 4px;
+	inline-size: 1px;
+	background: transparent;
+	transition: background 120ms ease;
+}
+
+.tom-pane-handle:hover::after,
+.tom-pane-handle[data-dragging="true"]::after {
+	inline-size: 2px;
+	inset-inline-start: 3px;
+	background: var(--tom-main);
+}
+
+.tom-pane-handle:focus-visible::after {
+	inline-size: 3px;
+	inset-inline-start: 3px;
+	background: var(--tom-main);
+}

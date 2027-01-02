@@ -323,6 +323,21 @@
 	padding: var(--tom-s5);
 }
 
+.tom-scroll[data-tom-frame="fill"] {
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+}
+
+.tom-scroll[data-tom-frame="fill"] > * {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow-y: auto;
+}
+
 .tom-box {
 	background: var(--tom-surface);
 	border: 1px solid var(--tom-line);
@@ -507,6 +522,13 @@
 .tom-input,
 .tom-select {
 	height: 34px;
+}
+
+.tom-select.small {
+	width: auto;
+	height: 28px;
+	padding-block: 0;
+	font-size: var(--tom-text-xs);
 }
 
 .tom-textarea {
@@ -998,4 +1020,16 @@
 	.tom-mx-grid {
 		grid-template-columns: 1fr;
 	}
+}
+
+.tom-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
 }

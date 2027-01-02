@@ -269,7 +269,7 @@ export function StagePage({
 
 	if (source.kind === "failed") {
 		return (
-			<div data-tom-view="stage">
+			<div className="tom-stage-state" data-tom-view="stage">
 				<p role="alert">{source.error}</p>
 				<StagePicker snapshot={snapshot} actions={actions} translator={translator} stage={stage} />
 			</div>
@@ -278,7 +278,7 @@ export function StagePage({
 
 	if (source.kind === "loading" || source.value === null) {
 		return (
-			<div data-tom-view="stage">
+			<div className="tom-stage-state" data-tom-view="stage">
 				<p className="tom-muted">{translator.t("loading")}</p>
 			</div>
 		);
