@@ -2,12 +2,14 @@ import { type JSX, useMemo, useState } from "react";
 import type { StudioSnapshot } from "../../../contract.ts";
 import { REFERENCE_PURPOSES, type ReferencePurpose, SONG_STATES, type SongState } from "../../domain/index.ts";
 import type { TomTranslator } from "../i18n.ts";
+import { LearnFromRecording } from "../learn/LearnFromRecording.tsx";
 import type { StudioActions } from "../types.ts";
 
 interface RepertoireViewProps {
 	readonly snapshot: StudioSnapshot;
 	readonly actions: StudioActions;
 	readonly translator: TomTranslator;
+	readonly onAsk: (prompt: string) => void;
 }
 
 function stateBadgeClass(state: SongState): string {
@@ -36,7 +38,7 @@ function stateLabelKey(state: SongState): string {
 	}
 }
 
-export function RepertoireView({ snapshot, actions, translator }: RepertoireViewProps): JSX.Element {
+export function RepertoireView({ snapshot, actions, translator, onAsk }: RepertoireViewProps): JSX.Element {
 	const { t } = translator;
 	const [activeTab, setActiveTab] = useState<"repertoire" | "references">("repertoire");
 	const [search, setSearch] = useState<string>("");
@@ -47,6 +49,7 @@ export function RepertoireView({ snapshot, actions, translator }: RepertoireView
 	const [selectedSongId, setSelectedSongId] = useState<string | null>(snapshot.songs[0]?.id ?? null);
 
 	const [showAddSong, setShowAddSong] = useState<boolean>(false);
+	const [showLearn, setShowLearn] = useState<boolean>(false);
 	const [newSongTitle, setNewSongTitle] = useState<string>("");
 	const [newSongArtist, setNewSongArtist] = useState<string>("");
 	const [newSongKey, setNewSongKey] = useState<string>("C");
@@ -216,15 +219,28 @@ export function RepertoireView({ snapshot, actions, translator }: RepertoireView
 
 				<div className="tom-tools">
 					{activeTab === "repertoire" ? (
-						<button
-							type="button"
-							className="tom-btn main small"
-							onClick={() => {
-								setShowAddSong((prev) => !prev);
-							}}
-						>
-							+ {t("addSong")}
-						</button>
+						<>
+							<button
+								type="button"
+								className="tom-btn small"
+								data-tom-learn-open="library"
+								aria-pressed={showLearn}
+								onClick={() => {
+									setShowLearn((prev) => !prev);
+								}}
+							>
+								{t("learnTitle")}
+							</button>
+							<button
+								type="button"
+								className="tom-btn main small"
+								onClick={() => {
+									setShowAddSong((prev) => !prev);
+								}}
+							>
+								+ {t("addSong")}
+							</button>
+						</>
 					) : (
 						<button
 							type="button"
@@ -238,6 +254,23 @@ export function RepertoireView({ snapshot, actions, translator }: RepertoireView
 					)}
 				</div>
 			</div>
+
+			{showLearn && activeTab === "repertoire" ? (
+				<LearnFromRecording
+					translator={translator}
+					where="library"
+					onClose={() => {
+						setShowLearn(false);
+					}}
+					onOpenStage={(songId) => {
+						actions.openStage?.("guitar", songId);
+					}}
+					onAsk={onAsk}
+					onSong={() => {
+						void actions.refresh();
+					}}
+				/>
+			) : null}
 
 			{showAddSong ? (
 				<div className="tom-box" data-tom-add-song-form="true">

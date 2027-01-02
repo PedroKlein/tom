@@ -107,6 +107,69 @@ export const TomTakes = tomPlugin.remote("takes", {
 	},
 });
 
+export const LEARN_CHUNK_MAX_CHARS = 8_000_000;
+
+export const LearnStageIdSchema = oneOf("download", "import", "stems", "structure", "transcription");
+
+export const LearnStageSchema = obj({
+	stage: LearnStageIdSchema,
+	status: oneOf("pending", "running", "done", "cached", "failed", "unavailable", "cancelled"),
+	message: opt(str({ max: 4000 })),
+	tool: opt(str({ max: 40 })),
+	installHint: opt(str({ max: 1000 })),
+	startedAt: opt(str({ max: 40 })),
+	endedAt: opt(str({ max: 40 })),
+});
+
+export const LearnRunSchema = obj({
+	id: str({ min: 1, max: 80 }),
+	person: PersonId,
+	source: obj({ kind: oneOf("url", "file"), label: str({ min: 1, max: 4000 }) }),
+	status: oneOf("running", "done", "failed", "cancelled"),
+	stages: arr(LearnStageSchema, { max: 8 }),
+	startedAt: str({ max: 40 }),
+	endedAt: opt(str({ max: 40 })),
+	songId: opt(str({ max: 120 })),
+	songTitle: opt(str({ max: 200 })),
+});
+
+export type LearnRun = Static<typeof LearnRunSchema>;
+
+/**
+ * Learn from a recording: a person pastes a link or drops a file and Tom's server runs Tom Audio's cover pipeline on it
+ * (download, stems, beats and sections, transcription), then adds a song to the library. People only: an agent has no
+ * way to start a download.
+ */
+export const TomLearn = tomPlugin.remote("learn", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({ person: PersonId }),
+	state: {
+		runs: whileFollowed(arr(LearnRunSchema, { max: 100 })),
+	},
+	methods: {
+		upload: method(
+			obj({
+				upload: opt(str({ min: 1, max: 80 })),
+				chunk: str({ max: LEARN_CHUNK_MAX_CHARS }),
+				fileName: str({ min: 1, max: 300 }),
+			}),
+			obj({ upload: str(), bytes: int({ min: 0 }) }),
+		),
+		start: method(
+			obj({
+				url: opt(str({ min: 1, max: 4000 })),
+				upload: opt(str({ min: 1, max: 80 })),
+				title: opt(str({ max: 200 })),
+			}),
+			obj({ run: str() }),
+		),
+		cancel: method(obj({ run: str({ min: 1, max: 80 }) }), nul()),
+		dismiss: method(obj({ run: str({ min: 1, max: 80 }) }), nul()),
+	},
+});
+
 export const StageTargetSchema = oneOf("guitar", "piano", "vocal");
 
 export const MusicSessionContextSchema = obj({
@@ -305,6 +368,18 @@ export const SongSchema = obj({
 			notes: opt(str({ max: 500 })),
 		}),
 		{ max: 100 },
+	),
+	media: opt(
+		obj({
+			sourceKey: str({ min: 1, max: 120 }),
+			audioPath: str({ min: 1, max: 4000 }),
+			videoPath: opt(str({ max: 4000 })),
+			stems: opt(map(str({ max: 4000 }))),
+			stemBackend: opt(str({ max: 80 })),
+			beatsPath: opt(str({ max: 4000 })),
+			transcriptionUnavailable: opt(str({ max: 1000 })),
+			learnedAt: str({ min: 1, max: 64 }),
+		}),
 	),
 	verifiedBars: arr(int({ min: 1 }), { max: 500 }),
 	analysis: opt(FormHarmonicAnalysisSchema),

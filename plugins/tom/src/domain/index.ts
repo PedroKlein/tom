@@ -83,6 +83,7 @@ export {
 	type Song,
 	type SongBpmRecord,
 	type SongFocusClip,
+	type SongMedia,
 	type SongScoreMetadata,
 	type SongSection,
 	type SongState,

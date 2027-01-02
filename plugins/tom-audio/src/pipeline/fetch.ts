@@ -87,13 +87,20 @@ export function parseFfprobeMetadata(rawJson: string): MediaMetadata {
 		}
 	}
 
-	const title =
-		typeof tags?.["title"] === "string" && tags["title"].trim().length > 0 ? tags["title"].trim() : undefined;
+	const tag = (name: string): string | undefined => {
+		const value = tags?.[name];
+
+		return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+	};
+
+	const title = tag("title");
+	const artist = tag("artist");
 
 	const durationSec = parseFiniteNumber(format?.["duration"]);
 
 	return {
 		title,
+		artist,
 		durationSec,
 		sampleRate,
 		channels,
@@ -154,6 +161,7 @@ export async function fetchMedia(options: FetchMediaOptions): Promise<FetchMedia
 			buildYtDlpCommand(
 				[
 					"--no-playlist",
+					"--embed-metadata",
 					"-f",
 					"bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
 					"--merge-output-format",

@@ -1,5 +1,5 @@
 import { ConfirmPopover } from "@earendil-works/pi-roam/v1/web";
-import { type JSX, useMemo, useState } from "react";
+import { type JSX, useCallback, useMemo, useState } from "react";
 import type { StudioSnapshot } from "../../contract.ts";
 import type { ThemePreference } from "../config/index.ts";
 import { type TomTopicRef, useTomSession } from "./chat/useTomSession.ts";
@@ -48,6 +48,12 @@ export function TomShell({
 	const { t } = translator;
 	const metronome = useMetronome(92);
 	const [tunerActive, setTunerActive] = useState<boolean>(false);
+	const [draft, setDraft] = useState<string>();
+
+	const clearDraft = useCallback(() => {
+		setDraft(undefined);
+	}, []);
+
 	const effectiveTheme = snapshot.config.theme;
 	const modules = snapshot.config.modules;
 	const collabCount = snapshot.collabThreads.reduce((sum, thread) => sum + thread.comments.length, 0);
@@ -452,12 +458,22 @@ export function TomShell({
 								translator={translator}
 								topic={topic}
 								session={chat.state}
+								draft={topic === undefined ? draft : undefined}
+								onDraftUsed={clearDraft}
 							/>
 						</main>
 					) : null}
 					<main className="tom-scroll" hidden={chatView}>
 						{activeView === "repertoire" ? (
-							<RepertoireView snapshot={snapshot} actions={actions} translator={translator} />
+							<RepertoireView
+								snapshot={snapshot}
+								actions={actions}
+								translator={translator}
+								onAsk={(prompt) => {
+									setDraft(prompt);
+									actions.navigate("home");
+								}}
+							/>
 						) : null}
 						{activeView === "stage" ? (
 							<StagePage snapshot={snapshot} actions={actions} translator={translator} inner={routeInner} />

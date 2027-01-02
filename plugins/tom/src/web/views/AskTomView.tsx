@@ -1,11 +1,12 @@
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { HostedView } from "@earendil-works/pi-roam/v1/web";
 import type { SessionComposerHandle } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type JSX, type RefObject, useCallback, useRef, useState } from "react";
+import { type JSX, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { StudioSnapshot } from "../../../contract.ts";
 import { TomConversation } from "../chat/TomConversation.tsx";
 import type { TomSessionState, TomTopicRef } from "../chat/useTomSession.ts";
 import type { TomTranslator } from "../i18n.ts";
+import { LearnFromRecording } from "../learn/LearnFromRecording.tsx";
 import { ProposalList } from "../session/ProposalList.tsx";
 import { TomLogo } from "../theme/TomLogo.tsx";
 import type { StudioActions } from "../types.ts";
@@ -17,6 +18,8 @@ interface AskTomViewProps {
 	readonly translator: TomTranslator;
 	readonly topic?: TomTopicRef | undefined;
 	readonly session: TomSessionState;
+	readonly draft?: string | undefined;
+	readonly onDraftUsed?: () => void;
 }
 
 const DAY_MS = 86_400_000;
@@ -82,11 +85,13 @@ function StartFrom({
 	actions,
 	translator,
 	composer,
+	onLearn,
 }: {
 	readonly snapshot: StudioSnapshot;
 	readonly actions: StudioActions;
 	readonly translator: TomTranslator;
 	readonly composer: RefObject<SessionComposerHandle | null>;
+	readonly onLearn: () => void;
 }): JSX.Element {
 	const { t } = translator;
 	const audioReady = snapshot.toolHealth.readyCount > 0;
@@ -108,14 +113,7 @@ function StartFrom({
 					>
 						{t("chatStartObsidian")}
 					</button>
-					<button
-						type="button"
-						className="tom-chat-chip"
-						data-tom-start="youtube"
-						onClick={() => {
-							composer.current?.fill(t("chatStartYoutubePrompt"));
-						}}
-					>
+					<button type="button" className="tom-chat-chip" data-tom-start="youtube" onClick={onLearn}>
 						{t("chatStartYoutube")}
 					</button>
 					<button
@@ -177,10 +175,12 @@ function TodayPane({
 	snapshot,
 	actions,
 	translator,
+	onLearn,
 }: {
 	readonly snapshot: StudioSnapshot;
 	readonly actions: StudioActions;
 	readonly translator: TomTranslator;
+	readonly onLearn: () => void;
 }): JSX.Element {
 	const { t } = translator;
 	const pending = snapshot.studies.filter((study) => study.pendingRevision !== undefined);
@@ -197,6 +197,9 @@ function TodayPane({
 
 	return (
 		<aside className="tom-chat-pane" data-name="Today side pane">
+			<button type="button" className="tom-btn small" data-tom-learn-open="home" onClick={onLearn}>
+				{t("learnTitle")}
+			</button>
 			<div>
 				<div className="tom-chat-pane-head">
 					<span>{t("todayWaiting")}</span>
@@ -359,10 +362,43 @@ function OpenedPane({
 	);
 }
 
-export function AskTomView({ snapshot, actions, translator, topic, session }: AskTomViewProps): JSX.Element {
+export function AskTomView({
+	snapshot,
+	actions,
+	translator,
+	topic,
+	session,
+	draft,
+	onDraftUsed,
+}: AskTomViewProps): JSX.Element {
 	const { t } = translator;
 	const composer = useRef<SessionComposerHandle>(null);
 	const [answered, setAnswered] = useState<boolean>(false);
+	const [learning, setLearning] = useState<boolean>(false);
+	const ready = session.kind === "ready";
+
+	useEffect(() => {
+		if (draft === undefined || !ready) {
+			return;
+		}
+
+		const fill = setInterval(() => {
+			if (composer.current !== null) {
+				composer.current.fill(draft);
+				onDraftUsed?.();
+				clearInterval(fill);
+			}
+		}, 100);
+
+		return () => {
+			clearInterval(fill);
+		};
+	}, [draft, ready, onDraftUsed]);
+
+	const openLearn = useCallback(() => {
+		setLearning(true);
+	}, []);
+
 	const [opened, setOpened] = useState<{ readonly workspace: WorkspaceId; readonly thing: ThingId }>();
 	const workspace = session.kind === "ready" ? session.workspace : undefined;
 
@@ -384,7 +420,28 @@ export function AskTomView({ snapshot, actions, translator, topic, session }: As
 
 	let pane: JSX.Element | null;
 
-	if (shownOpened !== undefined) {
+	if (learning && topic === undefined) {
+		pane = (
+			<aside className="tom-chat-pane" data-name="Learn side pane">
+				<LearnFromRecording
+					translator={translator}
+					where="home"
+					onClose={() => {
+						setLearning(false);
+					}}
+					onOpenStage={(songId) => {
+						actions.openStage?.("guitar", songId);
+					}}
+					onAsk={(prompt) => {
+						composer.current?.fill(prompt);
+					}}
+					onSong={() => {
+						void actions.refresh();
+					}}
+				/>
+			</aside>
+		);
+	} else if (shownOpened !== undefined) {
 		pane = (
 			<OpenedPane
 				workspace={shownOpened.workspace}
@@ -398,7 +455,7 @@ export function AskTomView({ snapshot, actions, translator, topic, session }: As
 	} else if (intro) {
 		pane = null;
 	} else if (topic === undefined) {
-		pane = <TodayPane snapshot={snapshot} actions={actions} translator={translator} />;
+		pane = <TodayPane snapshot={snapshot} actions={actions} translator={translator} onLearn={openLearn} />;
 	} else {
 		pane = <TopicPane snapshot={snapshot} actions={actions} translator={translator} topicId={topic.id} />;
 	}
@@ -418,7 +475,13 @@ export function AskTomView({ snapshot, actions, translator, topic, session }: As
 					intro={intro ? <EmptyIntro translator={translator} /> : undefined}
 					belowComposer={
 						intro ? (
-							<StartFrom snapshot={snapshot} actions={actions} translator={translator} composer={composer} />
+							<StartFrom
+								snapshot={snapshot}
+								actions={actions}
+								translator={translator}
+								composer={composer}
+								onLearn={openLearn}
+							/>
 						) : undefined
 					}
 					onOpen={onOpen}

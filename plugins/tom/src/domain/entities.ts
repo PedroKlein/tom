@@ -229,6 +229,17 @@ export interface SongScoreMetadata {
 	readonly syncPoints: readonly ScoreSyncPoint[];
 }
 
+export interface SongMedia {
+	readonly sourceKey: string;
+	readonly audioPath: string;
+	readonly videoPath?: string;
+	readonly stems?: Readonly<Record<string, string>>;
+	readonly stemBackend?: string;
+	readonly beatsPath?: string;
+	readonly transcriptionUnavailable?: string;
+	readonly learnedAt: string;
+}
+
 export interface SongFocusClip {
 	readonly id: string;
 	readonly label: string;
@@ -254,6 +265,7 @@ export interface Song {
 	readonly sourceUrl?: string;
 	readonly sections: readonly SongSection[];
 	readonly score?: SongScoreMetadata;
+	readonly media?: SongMedia;
 	readonly focusClips: readonly SongFocusClip[];
 	readonly verifiedBars: readonly number[];
 	readonly analysis?: FormHarmonicAnalysis;
@@ -286,6 +298,34 @@ function parseOptionalSongScore(value: unknown, field: string): SongScoreMetadat
 	};
 }
 
+function parseOptionalSongMedia(value: unknown, field: string): SongMedia | undefined {
+	if (value === undefined) {
+		return undefined;
+	}
+
+	const rec = expectRecord(value, field);
+	const videoPath = expectOptionalString(rec["videoPath"], `${field}.videoPath`);
+	const stems = rec["stems"] === undefined ? undefined : expectStringRecord(rec["stems"], `${field}.stems`);
+	const stemBackend = expectOptionalString(rec["stemBackend"], `${field}.stemBackend`);
+	const beatsPath = expectOptionalString(rec["beatsPath"], `${field}.beatsPath`);
+
+	const transcriptionUnavailable = expectOptionalString(
+		rec["transcriptionUnavailable"],
+		`${field}.transcriptionUnavailable`,
+	);
+
+	return {
+		sourceKey: expectString(rec["sourceKey"], `${field}.sourceKey`),
+		audioPath: expectString(rec["audioPath"], `${field}.audioPath`),
+		...(videoPath !== undefined ? { videoPath } : {}),
+		...(stems !== undefined ? { stems } : {}),
+		...(stemBackend !== undefined ? { stemBackend } : {}),
+		...(beatsPath !== undefined ? { beatsPath } : {}),
+		...(transcriptionUnavailable !== undefined ? { transcriptionUnavailable } : {}),
+		learnedAt: expectIsoDateString(rec["learnedAt"], `${field}.learnedAt`),
+	};
+}
+
 export function parseSong(value: unknown, field = "song"): Song {
 	const rec = expectRecord(value, field);
 	const tuning = expectOptionalString(rec["tuning"], `${field}.tuning`);
@@ -294,6 +334,7 @@ export function parseSong(value: unknown, field = "song"): Song {
 	const bpmCurrent = expectOptionalNumber(rec["bpmCurrent"], `${field}.bpmCurrent`, { min: 1, max: 400 });
 	const sourceUrl = expectOptionalString(rec["sourceUrl"], `${field}.sourceUrl`);
 	const score = parseOptionalSongScore(rec["score"], `${field}.score`);
+	const media = parseOptionalSongMedia(rec["media"], `${field}.media`);
 
 	const analysis =
 		rec["analysis"] !== undefined ? parseFormHarmonicAnalysis(rec["analysis"], `${field}.analysis`) : undefined;
@@ -345,6 +386,7 @@ export function parseSong(value: unknown, field = "song"): Song {
 			};
 		}),
 		...(score !== undefined ? { score } : {}),
+		...(media !== undefined ? { media } : {}),
 		focusClips: expectArray(rec["focusClips"], `${field}.focusClips`, (item, itemField) => {
 			const clip = expectRecord(item, itemField);
 			const startBar = expectNumber(clip["startBar"], `${itemField}.startBar`, { integer: true, min: 1 });

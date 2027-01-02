@@ -351,16 +351,45 @@ export async function readContext(scope: DeskScope, input: ContextInput): Promis
 		probes: probes.filter((result) => result.date >= from && result.date <= to),
 		repertoire: songs
 			.filter((song) => forInstrument(song.instrumentIds))
-			.map(({ id, title, artist, state, key, bpmCurrent, bpmTarget, lastPracticedAt }) => ({
-				id,
-				title,
-				artist,
-				state,
-				key,
-				...(bpmCurrent !== undefined ? { bpmCurrent } : {}),
-				...(bpmTarget !== undefined ? { bpmTarget } : {}),
-				...(lastPracticedAt !== undefined ? { lastPracticedAt } : {}),
-			})),
+			.map(
+				({
+					id,
+					title,
+					artist,
+					state,
+					key,
+					bpmCurrent,
+					bpmTarget,
+					lastPracticedAt,
+					sourceUrl,
+					sections,
+					media,
+				}) => ({
+					id,
+					title,
+					artist,
+					state,
+					key,
+					...(bpmCurrent !== undefined ? { bpmCurrent } : {}),
+					...(bpmTarget !== undefined ? { bpmTarget } : {}),
+					...(lastPracticedAt !== undefined ? { lastPracticedAt } : {}),
+					...(media !== undefined
+						? {
+								recording: {
+									...(sourceUrl !== undefined ? { sourceUrl } : {}),
+									...media,
+									sections: sections.map(({ label, startSec, endSec, startBar, endBar }) => ({
+										label,
+										startSec,
+										endSec,
+										...(startBar !== undefined ? { startBar } : {}),
+										...(endBar !== undefined ? { endBar } : {}),
+									})),
+								},
+							}
+						: {}),
+				}),
+			),
 		...(topic !== undefined ? { topic } : {}),
 		acceptedItems: listing.items
 			.filter((item) => item.status === "accepted" && forInstrument(item.instrumentIds))
@@ -373,6 +402,7 @@ export async function readContext(scope: DeskScope, input: ContextInput): Promis
 		notes: [
 			"Unknown ability stays unknown until observed: ask for a short probe when there is no baseline.",
 			"Dropped items were declined by the person: do not propose the same thing again.",
+			"A song with a recording was learned from a recording the person chose: its audio, video, stems and beats.json (beats, downbeats, sections) are local files to read. Its key is ? until someone hears it; transcriptionUnavailable says why no transcription exists. Never download media yourself.",
 		],
 	};
 }

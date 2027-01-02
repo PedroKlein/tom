@@ -1,4 +1,6 @@
-import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { access } from "node:fs/promises";
+import { allow, constant, defineFacet, deny, forbidden } from "@earendil-works/pi-roam/v1";
+import { TomAudioCovers } from "./contract.ts";
 import {
 	type AnalyzeMixOptions,
 	analyzeMix,
@@ -27,6 +29,8 @@ import {
 	type ToolInstallResult,
 	TranscriptionError,
 } from "./src/index.ts";
+import { deriveSourceKey } from "./src/pipeline/cache.ts";
+import { runLearnStep } from "./src/pipeline/learn.ts";
 
 export type TranscribeCoverOptions = Omit<RunTranscriptionPipelineOptions, "gatewayClient" | "gatewayAlias"> & {
 	readonly gatewayClient?: GatewayModelClient;
@@ -115,6 +119,47 @@ export {
 	runTranscriptionPipeline,
 };
 
-export default defineFacet(() => {
-	// Phase 3: uv/uvx tool health-check and local cacheDir media pipeline runtime.
+export default defineFacet((host) => {
+	const running = new Map<string, AbortController>();
+
+	host.serve(
+		TomAudioCovers,
+		() => ({
+			layout: async ({ cacheDir, sourceUrl, sourceKey }) => {
+				const layout = getMediaCacheLayout(cacheDir, sourceKey ?? deriveSourceKey(sourceUrl ?? ""));
+
+				const exists = await access(layout.sourceDir).then(
+					() => true,
+					() => false,
+				);
+
+				return { sourceKey: layout.sourceKey, sourceDir: layout.sourceDir, exists };
+			},
+			run: async ({ job, ...input }) => {
+				if (running.has(job)) {
+					throw forbidden(`Tom Audio: job ${job} is already running a step`);
+				}
+
+				const abort = new AbortController();
+				running.set(job, abort);
+
+				try {
+					return await runLearnStep(input, abort.signal);
+				} finally {
+					running.delete(job);
+				}
+			},
+			cancel: async ({ job }) => {
+				running.get(job)?.abort();
+
+				return Promise.resolve(null);
+			},
+		}),
+		{
+			admit: (_params, principal) =>
+				constant(
+					principal.kind === "server" ? allow({}) : deny("Tom Audio's cover pipeline is started by Tom's server."),
+				),
+		},
+	);
 });
