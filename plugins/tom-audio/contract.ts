@@ -19,7 +19,7 @@ import { tomAudioPlugin } from "./plugin.ts";
 const PathSchema = str({ min: 1, max: 4000 });
 const SourceKeySchema = str({ min: 1, max: 120 });
 
-export const LearnStepSchema = oneOf("download", "import", "stems", "structure", "transcription");
+export const LearnStepSchema = oneOf("download", "import", "stems", "beats", "structure", "transcription");
 
 export const LearnToolSchema = oneOf(
 	"uv",
@@ -29,6 +29,7 @@ export const LearnToolSchema = oneOf(
 	"allin1",
 	"digital-ear",
 	"basic-pitch",
+	"beat-this",
 );
 
 export const TranscriptionInstrumentSchema = oneOf("guitar", "piano", "bass", "any");
@@ -39,7 +40,10 @@ export const TranscriptionSchema = obj({
 	coverage: map(num({ min: 0, max: 1 })),
 	durationSec: num({ min: 0 }),
 	elapsedSec: num({ min: 0 }),
-	beatSource: oneOf("allin1", "librosa", "stated", "steady"),
+	beatSource: oneOf("allin1", "beat_this", "librosa", "stated", "steady"),
+	musicSpan: opt(obj({ startSec: num({ min: 0 }), endSec: num({ min: 0 }) })),
+	key: opt(obj({ key: str({ min: 1, max: 8 }), confidence: num({ min: 0, max: 1 }) })),
+	tuning: opt(obj({ tuning: str({ min: 1, max: 80 }), heard: bool() })),
 	bpm: num({ min: 1, max: 400 }),
 	beatsPerBar: int({ min: 1, max: 32 }),
 	barCount: int({ min: 1 }),
@@ -105,7 +109,7 @@ export const TranscribeResultSchema = union([
 
 /**
  * Tom Audio's cover pipeline, one step at a time, for Tom's server: it runs the local tools (yt-dlp, ffmpeg, a stem
- * separator, allin1, basic-pitch) into `cacheDir`, and transcribes a recording Tom's server has already confined. Only the server may hold it; Tom's server decides who may start a run.
+ * separator, beat_this, allin1, basic-pitch) into `cacheDir`, and transcribes a recording Tom's server has already confined. Only the server may hold it; Tom's server decides who may start a run.
  */
 export const TomAudioCovers = tomAudioPlugin.remote("covers", {
 	version: 1,

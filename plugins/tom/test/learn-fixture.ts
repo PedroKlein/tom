@@ -47,19 +47,20 @@ fs.writeFileSync(path.join(args[args.indexOf("--out-dir") + 1], path.parse(audio
 }));
 `;
 
-// Answers Tom Audio's basic-pitch script the way the real one does: the stems it was offered, the allin1 beats it was
-// given, and a C major arpeggio with a quiet octave overtone on its first note that cleaning drops.
+// Answers Tom Audio's beat_this and basic-pitch scripts the way the real ones do: beat_this a 120 BPM grid; basic-pitch
+// the stems it was offered, the beats it was given, and a C major arpeggio with a quiet octave overtone on its first note that cleaning drops.
 const FAKE_UV = `
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 if (args.includes("--offline")) { console.log("basic-pitch 0.4.0"); return; }
+if (args.includes("beat-this==1.1.0")) { fs.accessSync(args[args.length - 1]); console.log(JSON.stringify({ beats: [0, 0.5, 1, 1.5, 2], downbeats: [0, 2] })); return; }
 const value = (flag) => args[args.indexOf(flag) + 1];
 const stems = args.flatMap((arg, i) => (args[i - 1] === "--stem" ? [arg.split("=")[0]] : []));
 const grid = args.includes("--beats-json") ? JSON.parse(fs.readFileSync(value("--beats-json"), "utf8")) : undefined;
 fs.accessSync(value("--audio"));
 console.log(JSON.stringify({
 	engine: "basic-pitch 0.4.0", source: "mix", coverage: Object.fromEntries(stems.map((stem) => [stem, 0.3])), durationSec: 2,
-	beatSource: grid === undefined ? "librosa" : "allin1", beats: grid?.beats ?? [0, 0.5, 1, 1.5, 2], downbeats: grid?.downbeats ?? [],
+	beatSource: grid === undefined ? "librosa" : value("--beat-source"), beats: grid?.beats ?? [0, 0.5, 1, 1.5, 2], downbeats: grid?.downbeats ?? [],
 	notes: [[0, 0.5, 60, 90], [0, 0.4, 72, 40], [0.5, 1, 64, 90], [1, 1.5, 67, 90], [1.5, 2, 72, 90]],
 }));
 `;

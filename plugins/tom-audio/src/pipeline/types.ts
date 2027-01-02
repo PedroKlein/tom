@@ -15,6 +15,7 @@ export interface MediaCacheLayout {
 	readonly sourceVideoPath: string;
 	readonly sourceAudioPath: string;
 	readonly beatsPath: string;
+	readonly beatGridPath: string;
 	readonly stemsDir: string;
 	readonly stemPaths: CanonicalStemPaths;
 	readonly clipsDir: string;

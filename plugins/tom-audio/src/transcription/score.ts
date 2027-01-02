@@ -33,6 +33,7 @@ const SLOTS_PER_BEAT = 4;
 const LEGATO_GAP_SLOTS = 1;
 const MAX_CHORD_NOTES = 6;
 const DEFAULT_BPM = 120;
+const EARLY_FIRST_NOTE_BEATS = 1.5 / SLOTS_PER_BEAT;
 
 // basic-pitch hears a plucked string's overtones (octave, twelfth, two octaves) as quieter notes struck with it, and a
 // ringing note's decay as a fresh, softer attack. Both read as wrong notes on a chart, so they fold into the note heard.
@@ -211,7 +212,8 @@ export function notesToScore(
 	const beatsPerBar = stated === undefined && grid.beats.length >= 4 ? beatsPerBarOf(grid) : 4;
 	const downbeat = grid.downbeats[0];
 	const anchor = stated === undefined && downbeat !== undefined ? Math.round(timeline.beatAt(downbeat)) : 0;
-	const firstBar = Math.floor((timeline.beatAt(first.startSec) - anchor) / beatsPerBar);
+	// A first note up to a sixteenth before a downbeat is played on it, not a pickup bar of its own.
+	const firstBar = Math.floor((timeline.beatAt(first.startSec) - anchor + EARLY_FIRST_NOTE_BEATS) / beatsPerBar);
 	const origin = anchor + firstBar * beatsPerBar;
 	const slotsPerBar = beatsPerBar * SLOTS_PER_BEAT;
 	const slotOf = (timeSec: number): number => Math.round((timeline.beatAt(timeSec) - origin) * SLOTS_PER_BEAT);

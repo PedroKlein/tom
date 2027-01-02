@@ -236,6 +236,8 @@ export interface SongMedia {
 	readonly stems?: Readonly<Record<string, string>>;
 	readonly stemBackend?: string;
 	readonly beatsPath?: string;
+	/** The tuning is standard by assumption: nothing in the recording told it. */
+	readonly tuningUncertain?: boolean;
 	readonly transcriptionUnavailable?: string;
 	readonly learnedAt: string;
 }
@@ -308,6 +310,7 @@ function parseOptionalSongMedia(value: unknown, field: string): SongMedia | unde
 	const stems = rec["stems"] === undefined ? undefined : expectStringRecord(rec["stems"], `${field}.stems`);
 	const stemBackend = expectOptionalString(rec["stemBackend"], `${field}.stemBackend`);
 	const beatsPath = expectOptionalString(rec["beatsPath"], `${field}.beatsPath`);
+	const tuningUncertain = expectOptionalBoolean(rec["tuningUncertain"], `${field}.tuningUncertain`);
 
 	const transcriptionUnavailable = expectOptionalString(
 		rec["transcriptionUnavailable"],
@@ -321,6 +324,7 @@ function parseOptionalSongMedia(value: unknown, field: string): SongMedia | unde
 		...(stems !== undefined ? { stems } : {}),
 		...(stemBackend !== undefined ? { stemBackend } : {}),
 		...(beatsPath !== undefined ? { beatsPath } : {}),
+		...(tuningUncertain === true ? { tuningUncertain } : {}),
 		...(transcriptionUnavailable !== undefined ? { transcriptionUnavailable } : {}),
 		learnedAt: expectIsoDateString(rec["learnedAt"], `${field}.learnedAt`),
 	};

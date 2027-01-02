@@ -18,6 +18,7 @@ import {
 	type PlatformInfo,
 } from "../runner.ts";
 import { type TranscribeRecordingInput, TranscriptionFailed, transcribeRecording } from "../transcription/index.ts";
+import { BeatTrackingSetupFailed, trackBeats } from "./beats.ts";
 import { ensureMediaCacheDirs, getMediaCacheLayout, readManifest, updateManifest } from "./cache.ts";
 import { fetchMedia, parseFfprobeMetadata } from "./fetch.ts";
 import { separateStems } from "./stems.ts";
@@ -241,6 +242,18 @@ async function runStep(
 			return { cached: stems.cached, backend: stems.backend, model: stems.model, stems: { ...stems.stems } };
 		}
 
+		case "beats": {
+			const grid = await trackBeats({ cacheDir, sourceKey, runner });
+
+			return {
+				cached: grid.cached,
+				bpm: grid.bpm,
+				beatsPath: grid.beatsPath,
+				beatCount: grid.beats.length,
+				downbeats: [...grid.downbeats],
+			};
+		}
+
 		case "structure": {
 			const structure = await analyzeStructure({
 				cacheDir,
@@ -336,13 +349,20 @@ async function transcribeSource(input: LearnStepInput, signal: AbortSignal): Pro
 	const layout = getMediaCacheLayout(input.cacheDir, input.sourceKey);
 	const manifest = await readManifest(layout);
 	const stems = await existing(TRANSCRIBED_STEMS.map((stem) => [stem, layout.stemPaths[stem]] as const));
-	const beats = await existing([["beats", layout.beatsPath]]);
+
+	const beats = await existing([
+		["beat_this", layout.beatGridPath],
+		["allin1", layout.beatsPath],
+	]);
+
+	const beatSource = beats["beat_this"] === undefined ? "allin1" : "beat_this";
 
 	const result = await runTranscription(
 		{
 			audioPath: layout.sourceAudioPath,
 			stems,
-			beatsPath: beats["beats"],
+			beatsPath: beats[beatSource],
+			beatSource,
 			instrument: "any",
 			title: manifest?.fetch?.metadata.title ?? "Transcription",
 		},
@@ -373,7 +393,18 @@ export async function runLearnStep(input: LearnStepInput, signal: AbortSignal): 
 		}
 
 		if (error instanceof MissingToolError) {
-			return missingTool(error, platformInfo);
+			return { ...missingTool(error, platformInfo), ...(step === "beats" ? { unavailable: true } : {}) };
+		}
+
+		// Without beat_this the transcription lays its bars on allin1's beats, as before.
+		if (error instanceof BeatTrackingSetupFailed) {
+			return {
+				ok: false,
+				unavailable: true,
+				message: tail(error.message),
+				tool: "beat-this",
+				installHint: getToolDefinition("beat-this", platformInfo).installCommand.display,
+			};
 		}
 
 		return { ok: false, message: tail(error instanceof Error ? error.message : String(error)) };

@@ -9,6 +9,8 @@ import {
 import {
 	BASIC_PITCH_CHECK,
 	BASIC_PITCH_UV_ARGS,
+	BEAT_THIS_CHECK,
+	BEAT_THIS_UV_ARGS,
 	getToolDefinition,
 	getToolRegistry,
 	isTomAudioToolId,
@@ -337,14 +339,15 @@ async function checkDigitalEar(
 }
 
 // --offline: the check only reads uv's cache, so a first install is the guided installer's job, not a silent download.
-async function checkBasicPitch(
+async function checkUvEnvironment(
 	definition: ToolDefinition,
+	env: { readonly uvArgs: readonly string[]; readonly check: string },
 	uvInstalled: boolean,
 	runner: CommandRunner,
 ): Promise<ToolHealthEntry> {
 	if (!uvInstalled) {
 		return buildEntry(definition, missingStatusFor(definition), {
-			detail: "Requires uv to run basic-pitch in an isolated environment.",
+			detail: `Requires uv to run ${definition.name} in an isolated environment.`,
 		});
 	}
 
@@ -353,7 +356,7 @@ async function checkBasicPitch(
 	try {
 		result = await runner({
 			command: "uv",
-			args: ["run", "--offline", "--no-project", ...BASIC_PITCH_UV_ARGS, "python", "-c", BASIC_PITCH_CHECK],
+			args: ["run", "--offline", "--no-project", ...env.uvArgs, "python", "-c", env.check],
 			timeoutMs: 60_000,
 		});
 	} catch (error) {
@@ -362,13 +365,13 @@ async function checkBasicPitch(
 
 	if (result.exitCode === 0) {
 		return buildEntry(definition, "installed", {
-			version: firstNonEmptyLine(result.stdout) ?? "basic-pitch",
+			version: firstNonEmptyLine(result.stdout) ?? definition.name,
 			backend: "uvx-isolated",
 		});
 	}
 
 	return buildEntry(definition, missingStatusFor(definition), {
-		detail: `${errorLine(result.stderr) ?? "basic-pitch is not in uv's cache yet."} Install with "${definition.installCommand.display}".`,
+		detail: `${errorLine(result.stderr) ?? `${definition.name} is not in uv's cache yet.`} Install with "${definition.installCommand.display}".`,
 	});
 }
 
@@ -423,7 +426,26 @@ export async function checkToolHealth(options: CheckToolHealthOptions = {}): Pro
 				entries.push(await checkDigitalEar(definition, uvInstalled, runner));
 				break;
 			case "basic-pitch":
-				entries.push(await checkBasicPitch(definition, uvInstalled, runner));
+				entries.push(
+					await checkUvEnvironment(
+						definition,
+						{ uvArgs: BASIC_PITCH_UV_ARGS, check: BASIC_PITCH_CHECK },
+						uvInstalled,
+						runner,
+					),
+				);
+
+				break;
+			case "beat-this":
+				entries.push(
+					await checkUvEnvironment(
+						definition,
+						{ uvArgs: BEAT_THIS_UV_ARGS, check: BEAT_THIS_CHECK },
+						uvInstalled,
+						runner,
+					),
+				);
+
 				break;
 		}
 	}

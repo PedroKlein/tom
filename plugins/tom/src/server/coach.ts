@@ -385,7 +385,7 @@ export async function songText(libraryDir: string, song: Song): Promise<string> 
 
 	const lines = [
 		`This chat is the Coach for the song "${song.title}"${song.artist.length > 0 ? ` by ${song.artist}` : ""} (library songs/${song.id}/). The person practises it on a Tom Stage beside this chat; answer about what they are doing there, using the live Stage state below.`,
-		`Key: ${song.key === "?" || song.key.length === 0 ? "unknown" : song.key}. Tempo: ${bpm === undefined ? "unknown" : `${String(bpm)} BPM`}${song.bpmCurrent !== undefined && song.bpmTarget !== undefined ? ` (target ${String(song.bpmTarget)})` : ""}.${song.tuning === undefined ? "" : ` Tuning: ${song.tuning}.`}${song.capo === undefined ? "" : ` Capo: ${String(song.capo)}.`} State: ${song.state}.`,
+		`Key: ${song.key === "?" || song.key.length === 0 ? "unknown" : `${song.key}${song.media === undefined ? "" : " (estimated from the draft's notes)"}`}. Tempo: ${bpm === undefined ? "unknown" : `${String(bpm)} BPM`}${song.bpmCurrent !== undefined && song.bpmTarget !== undefined ? ` (target ${String(song.bpmTarget)})` : ""}.${song.tuning === undefined ? "" : ` Tuning: ${song.tuning}${song.media?.tuningUncertain === true ? " (assumed: the recording's notes didn't tell it; the video may)" : ""}.`}${song.capo === undefined ? "" : ` Capo: ${String(song.capo)}.`} State: ${song.state}.`,
 		song.sections.length === 0
 			? "Sections: none known."
 			: `Sections (id · label · bars · time):\n${song.sections

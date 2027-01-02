@@ -6,12 +6,15 @@ const execFileAsync = promisify(execFile);
 
 const PROBE_TIMEOUT_MS = 1500;
 
-// Same pins as tom-audio's allin1 and basic-pitch installs (plugins/tom-audio/src/health/registry.ts).
+// Same pins as tom-audio's allin1, basic-pitch and beat_this installs (plugins/tom-audio/src/health/registry.ts).
 const ALLIN1_INSTALL_COMMAND =
 	"CXXFLAGS=-Wno-invalid-specialization uv tool install allin1 --python 3.11 --with git+https://github.com/CPJKU/madmom --with natten==0.17.4 --with torch==2.7.1 --with setuptools --no-build-isolation-package natten";
 
 const BASIC_PITCH_INSTALL_COMMAND =
 	'uv run --no-project --python 3.11 --with basic-pitch==0.4.0 --with "setuptools<81" --with scikit-learn==1.5.1 python -c "import basic_pitch"';
+
+const BEAT_THIS_INSTALL_COMMAND =
+	'uv run --no-project --python 3.11 --with beat-this==1.1.0 --with torch==2.7.1 --with torchaudio==2.7.1 --with soundfile==0.13.1 python -c "import beat_this"';
 
 interface BinaryProbeResult {
 	readonly found: boolean;
@@ -84,9 +87,16 @@ export async function checkTomAudioToolHealth(): Promise<ToolHealthReport> {
 		{
 			id: "allin1",
 			name: "allin1",
-			detail: "Beats, downbeats & form sections",
+			detail: "Form sections (intro, verse, chorus…)",
 			status: uv.found ? "optional" : "missing",
 			installCommand: ALLIN1_INSTALL_COMMAND,
+		},
+		{
+			id: "beat-this",
+			name: "beat_this",
+			detail: "Beats, downbeats and tempo: the bar grid of a learned song",
+			status: uv.found ? "optional" : "missing",
+			installCommand: BEAT_THIS_INSTALL_COMMAND,
 		},
 		{
 			id: "basic-pitch",

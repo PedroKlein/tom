@@ -147,6 +147,10 @@ describe("tom-audio tool health check & guided installer", () => {
 			}
 
 			if (spec.command === "uv" && spec.args[0] === "run" && spec.args[1] === "--offline") {
+				if (spec.args.includes("beat-this==1.1.0")) {
+					return { exitCode: 0, stdout: "beat_this 1.1.0\n", stderr: "" };
+				}
+
 				return spec.args.includes("basic-pitch==0.4.0")
 					? { exitCode: 0, stdout: "basic-pitch 0.4.0\n", stderr: "" }
 					: { exitCode: 0, stdout: "librosa 0.11.0, pyloudnorm 0.1.1\n", stderr: "" };
@@ -164,7 +168,7 @@ describe("tom-audio tool health check & guided installer", () => {
 		assert.equal(report.ready, true);
 		assert.equal(report.appleSilicon, true);
 		assert.equal(report.checkedAt, "2026-04-01T12:00:00.000Z");
-		assert.equal(report.tools.length, 7);
+		assert.equal(report.tools.length, 8);
 
 		for (const tool of report.tools) {
 			assert.equal(tool.status, "installed", `expected ${tool.id} to be installed`);
@@ -179,6 +183,7 @@ describe("tom-audio tool health check & guided installer", () => {
 		assert.ok(digitalEar !== undefined);
 		assert.equal(digitalEar.version, "librosa 0.11.0, pyloudnorm 0.1.1");
 		assert.equal(report.tools.find((item) => item.id === "basic-pitch")?.version, "basic-pitch 0.4.0");
+		assert.equal(report.tools.find((item) => item.id === "beat-this")?.version, "beat_this 1.1.0");
 	});
 
 	it("reports ready=false when uv is missing and marks optional tools optional-missing without calling uv run", async () => {
