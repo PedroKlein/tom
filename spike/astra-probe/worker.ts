@@ -16,8 +16,8 @@ function headersOf(a: Auth): Record<string, string> {
 	return h;
 }
 
-async function run(a: Auth, body: object, out: string): Promise<void> {
-	const base = (a.auth.baseUrl ?? "https://api.openai.com/v1").replace(/\/$/, "");
+async function run(a: Auth, body: object, out: string, override?: string): Promise<void> {
+	const base = (override ?? a.auth.baseUrl ?? "https://api.openai.com/v1").replace(/\/$/, "");
 	const started = Date.now();
 	const log = async (x: object) => writeFile(out, JSON.stringify({ ...x, elapsedSec: (Date.now() - started) / 1000 }, null, 1));
 	try {
@@ -117,8 +117,9 @@ export default defineFacet((_host, self) => {
 					effort: opt(str()),
 					check: opt(num()),
 					geminiBase: opt(str()),
+					openaiBase: opt(str()),
 				}),
-				execute: async ({ provider, model, audio, prompt, out, effort, check, geminiBase }, _api, context) => {
+				execute: async ({ provider, model, audio, prompt, out, effort, check, geminiBase, openaiBase }, _api, context) => {
 					const held = things.find((t) => t.thing === provider);
 					const use = held === undefined ? undefined : withTicks(held.ref, "use");
 					if (use === undefined) return answered({ error: "provider not held with Use", held: things.map((t) => t.thing) });
@@ -136,7 +137,7 @@ export default defineFacet((_host, self) => {
 						reasoning: { effort: effort ?? "high" },
 						input: [{ role: "user", content: [check === 2 ? { type: "input_file", filename: "song.mp3", file_data: `data:audio/mpeg;base64,${data}` } : { type: "input_audio", audio_url: `data:audio/mpeg;base64,${data}` }, { type: "input_text", text: prompt }] }],
 					};
-					void run(a, body, out);
+					void run(a, body, out, openaiBase);
 					return answered({ started: true, out });
 				},
 			}),
