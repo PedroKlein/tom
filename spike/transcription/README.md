@@ -17,3 +17,9 @@ Song: "Eleanor Rigby (Jacob's Version)", 125 s, solo steel-string guitar and voi
 | `bp_sweep.py`, `basic_pitch_run.py`, `yourmt3_run.py`, `beat_this_run.py` | run the candidate models |
 
 Run everything with `uv run --no-project --python 3.11 --with …` (see the report for the exact deps).
+
+## Audio-native LLMs (spike/astra-probe)
+
+`spike/astra-probe` is a throwaway Pi Roam plugin: one agent tool that gets a held model provider's credentials for one
+request (`ModelProvider.authorize`) and posts a local audio or video file to OpenAI's Responses API (`input_audio`) or to
+a Gemini endpoint (`inlineData`). It was installed in the live Pi only for the test and removed afterwards.

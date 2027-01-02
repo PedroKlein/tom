@@ -3,7 +3,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import * as alphaTab from "/Users/i572543/Dev/github.com/PedroKlein/tom/main/plugins/tom/node_modules/@coderline/alphatab/dist/alphaTab.core.mjs";
 const imp = new alphaTab.importer.AlphaTexImporter();
 imp.initFromString(readFileSync(process.argv[2], "utf8"), new alphaTab.Settings());
-const score = imp.readScore();
+let score;
+try { score = imp.readScore(); } catch (e) {
+	const d = [...(imp.parserDiagnostics?.items ?? []), ...(imp.semanticDiagnostics?.items ?? []), ...(imp.lexerDiagnostics?.items ?? [])].filter((x) => x.severity >= 2 || /rror/.test(String(x.severity)));
+	for (const x of d.slice(0, 30)) console.error(`line ${x.start?.line}:${x.start?.col} ${x.message}`);
+	process.exit(1);
+}
 const staff = score.tracks[0].staves[0];
 const notes = [];
 staff.bars.forEach((bar, i) => bar.voices.forEach((voice) => voice.beats.forEach((beat) => beat.notes.forEach((n) => {

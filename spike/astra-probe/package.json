@@ -1,0 +1,8 @@
+{
+	"name": "@pedroklein/astra-probe",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"peerDependencies": { "@earendil-works/pi-roam": "*" },
+	"peerDependenciesMeta": { "@earendil-works/pi-roam": { "optional": true } }
+}
