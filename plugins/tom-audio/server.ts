@@ -23,6 +23,7 @@ import { deriveSourceKey } from "./src/pipeline/cache.ts";
 import { extractFrames } from "./src/pipeline/frames.ts";
 import { runLearnStep, runTranscription } from "./src/pipeline/learn.ts";
 import { execCommandRunner } from "./src/runner.ts";
+import { alignScoreToRecording } from "./src/transcription/align.ts";
 
 export interface TomAudioServerHarness {
 	readonly checkHealth: (options?: CheckToolHealthOptions) => Promise<ToolHealthReport>;
@@ -117,6 +118,34 @@ export default defineFacet((host) => {
 				}
 			},
 			frames: async (input) => ({ frames: await extractFrames(input, execCommandRunner) }),
+			align: async ({ job, ...input }) => {
+				if (running.has(job)) {
+					throw forbidden(`Tom Audio: job ${job} is already running`);
+				}
+
+				const abort = new AbortController();
+				running.set(job, abort);
+
+				try {
+					const alignment = await alignScoreToRecording(input, async (spec) =>
+						execCommandRunner({ ...spec, signal: abort.signal }),
+					);
+
+					return {
+						ok: true as const,
+						engine: alignment.engine,
+						quarterTimes: [...alignment.quarterTimes],
+						onsetErrorMs: { ...alignment.onsetErrorMs },
+					};
+				} catch (error) {
+					return {
+						ok: false as const,
+						message: (error instanceof Error ? error.message : String(error)).slice(-4000),
+					};
+				} finally {
+					running.delete(job);
+				}
+			},
 			cancel: async ({ job }) => {
 				running.get(job)?.abort();
 

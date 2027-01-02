@@ -109,7 +109,7 @@ export const TranscribeResultSchema = union([
 
 /**
  * Tom Audio's cover pipeline, one step at a time, for Tom's server: it runs the local tools (yt-dlp, ffmpeg, a stem
- * separator, beat_this, allin1, basic-pitch) into `cacheDir`, transcribes a recording and takes frames of a video Tom's server has already confined. Only the server may hold it; Tom's server decides who may start a run.
+ * separator, beat_this, allin1, basic-pitch) into `cacheDir`, transcribes a recording, aligns a written score to it and takes frames of a video, each file already confined by Tom's server. Only the server may hold it; Tom's server decides who may start a run.
  */
 export const TomAudioCovers = tomAudioPlugin.remote("covers", {
 	version: 1,
@@ -163,6 +163,24 @@ export const TomAudioCovers = tomAudioPlugin.remote("covers", {
 					max: 6,
 				}),
 			}),
+		),
+		align: method(
+			obj({
+				job: str({ min: 1, max: 80 }),
+				audioPath: PathSchema,
+				notes: arr(obj({ q: num({ min: 0 }), pitch: int({ min: 0, max: 127 }) }), { min: 1, max: 20_000 }),
+				bpm: num({ min: 10, max: 400 }),
+				endQuarter: num({ min: 0 }),
+			}),
+			union([
+				obj({
+					ok: lit(true),
+					engine: str({ max: 200 }),
+					quarterTimes: arr(obj({ quarter: num({ min: 0 }), timeSec: num({ min: 0 }) }), { max: 100_000 }),
+					onsetErrorMs: obj({ median: num(), p90: num(), within50: num(), within100: num() }),
+				}),
+				obj({ ok: lit(false), message: str({ max: 4000 }) }),
+			]),
 		),
 		cancel: method(obj({ job: str({ min: 1, max: 80 }) }), nul()),
 	},

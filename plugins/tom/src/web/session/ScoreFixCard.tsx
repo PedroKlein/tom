@@ -91,7 +91,7 @@ export function ScoreFixEntryCard({ entry }: EntryRendererProps<ScoreFixEntryDat
 			<header className="tom-s-card-head">
 				<div>
 					<span>
-						{tr.t("scoreFixTitle")} · {fix.title}
+						{tr.t(fix.replacement === undefined ? "scoreFixTitle" : "scoreFixTabTitle")} · {fix.title}
 					</span>
 				</div>
 				<span className="tom-sc-status" data-state={STATUS_STATES[fix.status]}>
@@ -101,6 +101,14 @@ export function ScoreFixEntryCard({ entry }: EntryRendererProps<ScoreFixEntryDat
 			<section className="tom-sc-sec">
 				<p>{fix.note}</p>
 			</section>
+			{fix.replacement === undefined ? null : (
+				<section className="tom-sc-sec" data-tom-score-fix-tab="true">
+					<p>{tr.t("scoreFixTab", fix.replacement.bars, fix.replacement.medianMs, fix.replacement.within50)}</p>
+					{fix.replacement.chords.length === 0 ? null : (
+						<p>{tr.t("scoreFixChords", fix.replacement.chords.join(", "))}</p>
+					)}
+				</section>
+			)}
 			{fix.tuning === undefined ? null : (
 				<section className="tom-sc-sec" data-tom-score-fix-tuning="true">
 					<p>{tr.t("scoreFixTuning", fix.tuning.from, fix.tuning.to)}</p>
@@ -143,7 +151,7 @@ export function ScoreFixEntryCard({ entry }: EntryRendererProps<ScoreFixEntryDat
 							disabled={busy}
 							onClick={() => void decide(true)}
 						>
-							{tr.t("scoreFixAccept")}
+							{tr.t(fix.replacement === undefined ? "scoreFixAccept" : "scoreFixUseTab")}
 						</button>
 					</span>
 				</footer>

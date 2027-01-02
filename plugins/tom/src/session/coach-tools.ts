@@ -1,4 +1,4 @@
-import { bool, int, num, obj, oneOf, opt, type Static, str } from "@earendil-works/pi-roam/v1";
+import { arr, bool, int, num, obj, oneOf, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 import { chord, type PromptSection } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, type HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
@@ -7,6 +7,7 @@ import {
 	StageAgentResultSchema,
 	type StageCommandSchema,
 	StageLayersSchema,
+	TabProposalInputSchema,
 	TomStudio,
 	VideoFramesInputSchema,
 	VideoFramesResultSchema,
@@ -143,6 +144,27 @@ export const coachTools: readonly HarnessTool[] = [
 		structuredOutputSchema: obj({ fix: str(), cardPlaced: bool(), changedLines: int({ min: 0 }) }),
 		execute: async (args, _api, context) =>
 			answered(await chord(async (ctx) => (await ctx.get(TomStudio, {})).agentProposeScoreFix(args, ctx), context)),
+	}),
+	defineTool({
+		name: COACH_TOOL_NAMES.proposeTab,
+		direct: true,
+		description:
+			"Proposes replacing this song's draft with a tab the person gave you, aligned to the song's recording so the Stage follows the video. " +
+			'From a screenshot, photo or PDF, read the tab yourself and write it as alphaTex (format alphatex): a \\tuning line with six open strings highest first (e.g. \\tuning (E4 C4 G3 D3 A2 E2)), \\staff {score tabs}, then bars of fret.string notes with durations, and the chord names the tab shows as {ch "Em"} on their beats; a file\'s content as is (musicxml text, or guitarpro bytes in base64), with track when it has several. ' +
+			"Tom reads it, aligns its notes to the recording (dynamic time warping, a few seconds) and shows the person a card with the bars, chords, tuning and how close the alignment landed; nothing is written until they accept. It answers alphaTex errors with line and column: fix them and call again. " +
+			"Only for a tab the person gave you of a song learned from a recording; never fetch tabs from Songsterr or any site that forbids automated access, and never for the person's own compositions.",
+		parameters: TabProposalInputSchema,
+		structuredOutputSchema: obj({
+			fix: str(),
+			cardPlaced: bool(),
+			bars: int({ min: 0 }),
+			tuning: opt(str()),
+			chords: arr(str()),
+			medianMs: num(),
+			within50: num(),
+		}),
+		execute: async (args, _api, context) =>
+			answered(await chord(async (ctx) => (await ctx.get(TomStudio, {})).agentProposeTab(args, ctx), context)),
 	}),
 ];
 
