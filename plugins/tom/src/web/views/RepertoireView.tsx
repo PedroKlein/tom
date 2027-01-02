@@ -40,6 +40,15 @@ function stateLabelKey(state: SongState): string {
 
 export function RepertoireView({ snapshot, actions, translator, onAsk }: RepertoireViewProps): JSX.Element {
 	const { t } = translator;
+
+	const tempoLabel = (song: StudioSnapshot["songs"][number]): string => {
+		if (song.bpmTarget !== undefined) {
+			return t("songTempoTarget", String(song.bpmTarget));
+		}
+
+		return song.bpmCurrent !== undefined ? `${String(song.bpmCurrent)} BPM` : "—";
+	};
+
 	const [activeTab, setActiveTab] = useState<"repertoire" | "references">("repertoire");
 	const [search, setSearch] = useState<string>("");
 	const [instrumentFilter, setInstrumentFilter] = useState<string>("all");
@@ -612,7 +621,7 @@ export function RepertoireView({ snapshot, actions, translator, onAsk }: Reperto
 																</span>
 															</>
 														) : (
-															"—"
+															tempoLabel(song)
 														)}
 													</td>
 													<td className="tom-num">{String(song.focusClips.length)}</td>

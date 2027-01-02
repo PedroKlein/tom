@@ -126,7 +126,7 @@ export function VocalKaraokeStage({
 
 	const [mixerSnap, setMixerSnap] = useState<StemMixerSnapshot>(() => mixer.getSnapshot());
 	const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
-	const media = useStageMedia(mixer, source, null, setCurrentTimeSec);
+	const { kind: media, stems, loaded } = useStageMedia(mixer, source, null, setCurrentTimeSec);
 	const [loopRange, setLoopRange] = useState<FocusBarRange | null>(null);
 	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(source.focusClips?.[0] ?? null);
 
@@ -414,6 +414,8 @@ export function VocalKaraokeStage({
 				<StemMixerBar
 					translator={translator}
 					media={media}
+					stemsAvailable={stems.length > 0}
+					loaded={loaded}
 					mixer={mixer}
 					speedRamp={speedRamp}
 					title="Karaoke Stems"

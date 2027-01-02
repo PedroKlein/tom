@@ -140,7 +140,7 @@ export function PianoStage({
 	);
 
 	const [transportSec, setTransportSec] = useState<number | null>(null);
-	const media = useStageMedia(mixer, source, null, setTransportSec);
+	const { kind: media, stems, loaded } = useStageMedia(mixer, source, null, setTransportSec);
 
 	const [waitSnapshot, setWaitSnapshot] = useState<PianoWaitSnapshot>(() => controller.getSnapshot());
 
@@ -406,6 +406,8 @@ export function PianoStage({
 				<StemMixerBar
 					translator={translator}
 					media={media}
+					stemsAvailable={stems.length > 0}
+					loaded={loaded}
 					mixer={mixer}
 					speedRamp={speedRamp}
 					title="Backing Stems"

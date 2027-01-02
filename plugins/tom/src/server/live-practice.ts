@@ -1,4 +1,5 @@
-import { type Ctx, forbidden, invalid, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import { type Ctx, forbidden, invalid, type PiRoamPrincipal, type Reference } from "@earendil-works/pi-roam/v1";
+import type { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { type DeskScope, openPractice } from "../agent/desk.ts";
 import type { TomConfig } from "../config/index.ts";
 import { parseDrill, parseMotif, parseRhythmPattern } from "../domain/index.ts";
@@ -6,6 +7,7 @@ import { StudyConflictError, StudyStateError, StudyStore, StudyValidationError, 
 import { extractScoreSummary, loadAlphaTabScore, scoreNoteEvents } from "../notation/index.ts";
 import type { PracticeSource } from "../stages/practice-source.ts";
 import { TomLibraryStore } from "../store/library-store.ts";
+import { songMediaUrls } from "./song-media.ts";
 
 const STAGE_FAMILIES: Readonly<Record<SourceInput["stage"], readonly string[]>> = {
 	guitar: ["guitar", "bass", "strings"],
@@ -29,7 +31,12 @@ function person(ctx: Ctx<PiRoamPrincipal>): string {
 	return ctx.principal.person;
 }
 
-async function readSource(config: TomConfig, input: SourceInput): Promise<PracticeSource> {
+async function readSource(
+	config: TomConfig,
+	input: SourceInput,
+	signIns: Reference<typeof SignIns>,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<PracticeSource> {
 	const library = new TomLibraryStore(config.storage.libraryDir);
 	const studies = new StudyStore(config.storage.libraryDir);
 
@@ -42,6 +49,7 @@ async function readSource(config: TomConfig, input: SourceInput): Promise<Practi
 
 		const format = song.score?.format;
 		const scoreSource = format === undefined ? undefined : await library.readSongScore(song.id, format);
+		const bpm = song.bpmCurrent ?? song.bpmTarget;
 
 		return {
 			songId: song.id,
@@ -49,7 +57,7 @@ async function readSource(config: TomConfig, input: SourceInput): Promise<Practi
 			artist: song.artist,
 			sourcePath: `songs/${song.id}/${song.score?.fileName ?? "song.json"}`,
 			key: song.key,
-			...(song.bpmCurrent !== undefined ? { bpm: song.bpmCurrent } : {}),
+			...(bpm !== undefined ? { bpm } : {}),
 			...(format !== undefined ? { format } : {}),
 			...(scoreSource !== undefined ? { scoreSource } : {}),
 			...(song.tuning !== undefined ? { tuning: song.tuning } : {}),
@@ -57,6 +65,7 @@ async function readSource(config: TomConfig, input: SourceInput): Promise<Practi
 			focusClips: song.focusClips,
 			sections: song.sections,
 			...(song.analysis !== undefined ? { analysis: song.analysis } : {}),
+			...(await songMediaUrls(song, signIns, ctx)),
 		};
 	}
 
@@ -179,13 +188,14 @@ interface PracticeRpc {
 export function livePracticeRpc(
 	config: () => TomConfig,
 	refresh: (ctx: Ctx<PiRoamPrincipal>) => Promise<unknown>,
+	signIns: Reference<typeof SignIns>,
 ): PracticeRpc {
 	return {
 		readPracticeSource: async (input, ctx) => {
 			person(ctx);
 
 			try {
-				return JSON.stringify(await readSource(config(), input));
+				return JSON.stringify(await readSource(config(), input, signIns, ctx));
 			} catch (error) {
 				if (error instanceof StudyStateError || error instanceof StudyValidationError) {
 					throw invalid("args", error.message);
