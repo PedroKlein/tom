@@ -122,16 +122,17 @@ export function parseGuitarTuning(raw?: string): GuitarTuning {
 	}
 
 	const normalized = raw.trim().toLowerCase();
+	const letters = normalized.replace(/[\s,-]/g, "");
 
-	if (normalized.includes("dadgad")) {
+	if (normalized.includes("dadgad") || letters === "dadgad") {
 		return GUITAR_TUNINGS.dadgad;
 	}
 
-	if (normalized.includes("drop d") || normalized.includes("drop-d") || normalized === "dadgbe") {
+	if (normalized.includes("drop d") || normalized.includes("drop-d") || letters === "dadgbe") {
 		return GUITAR_TUNINGS["drop-d"];
 	}
 
-	if (normalized.includes("standard") || normalized === "eadgbe") {
+	if (normalized.includes("standard") || letters === "eadgbe") {
 		return GUITAR_TUNINGS.standard;
 	}
 

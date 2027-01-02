@@ -18,6 +18,8 @@ const PREV_LIBRARY_DIR = process.env["TOM_LIBRARY_DIR"];
 
 const SCORE: ScoreNoteEvents = {
 	tempo: 60,
+	beatsPerBar: 4,
+	barCount: 1,
 	stringCount: 6,
 	events: [
 		{ timeSec: 0, durationSec: 1, notes: [{ midi: 60 }] },

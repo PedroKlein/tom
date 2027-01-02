@@ -25,7 +25,7 @@ import {
 	transposeChordSymbol,
 } from "../../drills/index.ts";
 import type { MusicI18nPreferences } from "../../i18n/index.ts";
-import { type ScoreNote, type ScoreNoteEvents, scoreNoteEvents } from "../../notation/index.ts";
+import { type ScoreNoteEvents, scoreNoteEvents } from "../../notation/index.ts";
 import { stepsPerBeat } from "../../rhythm/index.ts";
 import { buildPianoKeyboardLayout } from "../../stages/index.ts";
 import { TomVisualHost } from "../../visual-sdk/TomVisualHost.tsx";
@@ -310,19 +310,26 @@ function ScoreBlock({ ctx, block }: { readonly ctx: BlockContext; readonly block
 
 	return (
 		<div className="tom-study-score" data-tom-study-score={name}>
-			<ScoreCanvas compact source={source} format={scoreFormat(name)} i18n={ctx.music} theme={ctx.theme} />
+			<ScoreCanvas
+				compact
+				source={source}
+				format={scoreFormat(name)}
+				translator={ctx.translator}
+				i18n={ctx.music}
+				theme={ctx.theme}
+			/>
 		</div>
 	);
 }
 
-function noteEventsOf(ctx: BlockContext, name: string | undefined): ScoreNoteEvents {
+function noteEventsOf(ctx: BlockContext, name: string | undefined, tuning?: readonly number[]): ScoreNoteEvents {
 	const source = name === undefined ? undefined : ctx.files.get(name);
 
 	if (source === undefined || name === undefined) {
 		throw new BlockError(name ?? "");
 	}
 
-	return scoreNoteEvents(source, scoreFormat(name));
+	return scoreNoteEvents(source, scoreFormat(name), tuning);
 }
 
 function AudioBlock({ ctx, block }: { readonly ctx: BlockContext; readonly block: RenderBlockData }): JSX.Element {
@@ -402,32 +409,14 @@ function AudioBlock({ ctx, block }: { readonly ctx: BlockContext; readonly block
 
 const STANDARD_TUNING = [40, 45, 50, 55, 59, 64];
 
-function fretPosition(note: ScoreNote, stringCount: number): { readonly string: number; readonly fret: number } | null {
-	if (note.string !== undefined && note.fret !== undefined && stringCount > 0) {
-		return { string: note.string, fret: note.fret };
-	}
-
-	for (let index = STANDARD_TUNING.length - 1; index >= 0; index -= 1) {
-		const fret = note.midi - (STANDARD_TUNING[index] ?? 0);
-
-		if (fret >= 0 && fret <= 15) {
-			return { string: index + 1, fret };
-		}
-	}
-
-	return null;
-}
-
 function Fretboard({ events, ctx }: { readonly events: ScoreNoteEvents; readonly ctx: BlockContext }): JSX.Element {
 	const strings = events.stringCount > 0 ? events.stringCount : 6;
 	const positions = new Map<string, { string: number; fret: number }>();
 
 	for (const event of events.events) {
 		for (const note of event.notes) {
-			const pos = fretPosition(note, events.stringCount);
-
-			if (pos !== null) {
-				positions.set(`${String(pos.string)}:${String(pos.fret)}`, pos);
+			if (note.string !== undefined && note.fret !== undefined) {
+				positions.set(`${String(note.string)}:${String(note.fret)}`, { string: note.string, fret: note.fret });
 			}
 		}
 	}
@@ -435,7 +424,7 @@ function Fretboard({ events, ctx }: { readonly events: ScoreNoteEvents; readonly
 	const maxFret = Math.max(5, ...[...positions.values()].map((pos) => pos.fret + 1));
 	const width = 40 + maxFret * 44;
 	const height = 20 + (strings - 1) * 22 + 20;
-	const yOf = (string: number): number => 20 + (strings - string) * 22;
+	const yOf = (string: number): number => 20 + (string - 1) * 22;
 
 	return (
 		<svg
@@ -528,9 +517,11 @@ function InstrumentBlock({ ctx, block }: { readonly ctx: BlockContext; readonly 
 		return <p className="tom-study-prov">{ctx.translator.t("studyInstrumentNoNotes")}</p>;
 	}
 
-	const events = noteEventsOf(ctx, name);
-
-	return block.view === "keyboard" ? <Keyboard events={events} ctx={ctx} /> : <Fretboard events={events} ctx={ctx} />;
+	return block.view === "keyboard" ? (
+		<Keyboard events={noteEventsOf(ctx, name)} ctx={ctx} />
+	) : (
+		<Fretboard events={noteEventsOf(ctx, name, STANDARD_TUNING)} ctx={ctx} />
+	);
 }
 
 interface ProbePayload {

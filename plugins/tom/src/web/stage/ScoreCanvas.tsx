@@ -18,13 +18,17 @@ import {
 	renderScoreSvg,
 	timeSecToBarBeat,
 } from "../../notation/index.ts";
+import type { TomTranslator } from "../i18n.ts";
 import "../theme/tokens.css";
 import "./stage.css";
 
 export interface ScoreCanvasProps {
 	readonly source: string;
 	readonly format: ScoreFormat;
+	readonly translator: Pick<TomTranslator, "t">;
 	readonly mode?: NotationMode;
+	/** Open strings' MIDI pitches from the lowest: a pitch-only score gets a tab for them. */
+	readonly tuning?: readonly number[];
 	readonly initialLayers?: Partial<NotationLayers>;
 	readonly layers?: NotationLayers;
 	readonly onLayersChange?: (layers: NotationLayers) => void;
@@ -45,14 +49,30 @@ export interface ScoreCanvasProps {
 	readonly onLoopSelect?: (selection: BarLoopSelection) => void;
 }
 
-const LAYER_CONTROLS: readonly (readonly [keyof NotationLayers, string])[] = [
-	["standardStaff", "Standard Staff"],
-	["tab", "Tab"],
-	["chordSymbols", "Chords"],
-	["romanNumerals", "Roman"],
-	["fingerings", "Fingerings"],
-	["lyrics", "Lyrics"],
+type AnnotationLayer = "chordSymbols" | "romanNumerals" | "fingerings" | "lyrics";
+
+const LAYER_CONTROLS: readonly (readonly [AnnotationLayer, string])[] = [
+	["chordSymbols", "scoreLayerChords"],
+	["romanNumerals", "scoreLayerRoman"],
+	["fingerings", "scoreLayerFingerings"],
+	["lyrics", "scoreLayerLyrics"],
 ];
+
+type ScoreView = "staff" | "tab" | "both";
+
+const VIEWS: readonly (readonly [ScoreView, string])[] = [
+	["staff", "scoreViewStaff"],
+	["tab", "scoreViewTab"],
+	["both", "scoreViewBoth"],
+];
+
+function viewOf(layers: NotationLayers): ScoreView {
+	if (layers.standardStaff && layers.tab) {
+		return "both";
+	}
+
+	return layers.tab ? "tab" : "staff";
+}
 
 const NO_SYNC_POINTS: readonly ScoreSyncPoint[] = [];
 
@@ -105,7 +125,9 @@ function SvgChunk({
 export function ScoreCanvas({
 	source,
 	format,
+	translator,
 	mode = "standard",
+	tuning,
 	initialLayers,
 	layers: controlledLayers,
 	onLayersChange,
@@ -152,8 +174,10 @@ export function ScoreCanvas({
 				width,
 				theme,
 				syncPoints,
+				...(tuning !== undefined ? { tuning } : {}),
 			}),
 		[
+			tuning,
 			source,
 			format,
 			mode,
@@ -200,19 +224,30 @@ export function ScoreCanvas({
 		};
 	}, [playhead, rendered.barBounds]);
 
-	const handleToggleLayer = (key: keyof NotationLayers): void => {
-		const next: NotationLayers = { ...activeLayers, [key]: !activeLayers[key] };
-
-		if (!next.standardStaff && !next.tab) {
-			return;
-		}
-
+	const applyLayers = (next: NotationLayers): void => {
 		if (controlledLayers === undefined) {
 			setInternalLayers(next);
 		}
 
 		onLayersChange?.(next);
 	};
+
+	const handleToggleLayer = (key: AnnotationLayer): void => {
+		applyLayers({ ...activeLayers, [key]: !activeLayers[key] });
+	};
+
+	const handleView = (view: ScoreView): void => {
+		applyLayers({ ...activeLayers, standardStaff: view !== "tab", tab: view !== "staff" });
+	};
+
+	const layerHasData: Readonly<Record<AnnotationLayer, boolean>> = {
+		chordSymbols: rendered.summary.bars.some((bar) => bar.chords.length > 0),
+		romanNumerals: rendered.summary.bars.some((bar) => bar.romanNumerals.length > 0),
+		fingerings: rendered.summary.bars.some((bar) => bar.fingerings.length > 0),
+		lyrics: rendered.summary.bars.some((bar) => bar.lyrics.length > 0),
+	};
+
+	const currentView = rendered.tabAvailable ? viewOf(activeLayers) : "staff";
 
 	const resolveBeatForPointer = (bar: BarBounds, event: PointerEvent<HTMLButtonElement>): number => {
 		if (bar.beats.length === 0) {
@@ -311,6 +346,7 @@ export function ScoreCanvas({
 			data-tom-score-canvas="true"
 			data-tom-score-format={format}
 			data-tom-score-mode={mode}
+			data-tom-score-shows={currentView}
 			data-compact={compact ? "true" : undefined}
 			onPointerUp={() => {
 				finishInteraction();
@@ -319,12 +355,30 @@ export function ScoreCanvas({
 			{compact ? null : (
 				<div className="tom-score-head">
 					<div className="tom-score-title">
-						<strong>{heading ?? "Shared Sheet Music + Tab Engine"}</strong>
-						<span>Click any bar to jump · Drag across bars to loop</span>
+						<strong>{heading ?? translator.t("scoreTitle")}</strong>
+						<span>{translator.t("scoreHint")}</span>
 					</div>
 
 					<div className="tom-layer-bar" data-tom-layer-toolbar="true">
-						{LAYER_CONTROLS.map(([key, label]) => (
+						{rendered.tabAvailable ? (
+							<fieldset className="tom-segment tom-score-views" data-tom-score-views="true">
+								<legend className="tom-sr">{translator.t("scoreViewLabel")}</legend>
+								{VIEWS.map(([view, label]) => (
+									<button
+										key={view}
+										type="button"
+										data-tom-score-view={view}
+										aria-pressed={currentView === view}
+										onClick={() => {
+											handleView(view);
+										}}
+									>
+										{translator.t(label)}
+									</button>
+								))}
+							</fieldset>
+						) : null}
+						{LAYER_CONTROLS.filter(([key]) => layerHasData[key]).map(([key, label]) => (
 							<button
 								key={key}
 								type="button"
@@ -335,7 +389,7 @@ export function ScoreCanvas({
 									handleToggleLayer(key);
 								}}
 							>
-								{label}: {activeLayers[key] ? "ON" : "OFF"}
+								{translator.t(label)}
 							</button>
 						))}
 					</div>

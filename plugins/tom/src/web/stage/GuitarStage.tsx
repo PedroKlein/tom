@@ -3,6 +3,7 @@ import { SpeedRampController, StemMixer } from "../../audio/index.ts";
 import type { SongFocusClip, SongSection } from "../../domain/index.ts";
 import type { MusicI18nPreferences } from "../../i18n/index.ts";
 import type { BarBeatTarget, BarLoopSelection, FocusBarRange, ScoreTheme } from "../../notation/index.ts";
+import { scoreNoteEvents } from "../../notation/index.ts";
 import {
 	clampCapo,
 	computeFretboardNote,
@@ -16,6 +17,7 @@ import {
 	resolveGuitarVoicing,
 } from "../../stages/index.ts";
 import type { TomTranslator } from "../i18n.ts";
+import { FretboardNeck, type FretDot, fretCountFor, LiveFretboard } from "./Fretboard.tsx";
 import { ScoreCanvas } from "./ScoreCanvas.tsx";
 import { StemMixerBar } from "./StemMixerBar.tsx";
 import { useStageMedia } from "./useStageMedia.ts";
@@ -28,6 +30,7 @@ export interface GuitarStageProps {
 }
 
 const FRET_COUNT = 12;
+const NO_EVENTS = { tempo: 120, beatsPerBar: 4, barCount: 0, stringCount: 0, events: [] } as const;
 
 const MEDIA_LABELS = {
 	audio: "stageRecording",
@@ -177,201 +180,34 @@ function ChordDiagramCard({
 	);
 }
 
-function InteractiveFretboardSvg({
-	tuning,
-	capo,
-	voicing,
-	i18n,
-}: {
-	readonly tuning: GuitarTuning;
-	readonly capo: number;
-	readonly voicing: GuitarChordVoicing;
-	readonly i18n?: MusicI18nPreferences;
-}): JSX.Element {
-	const leftPad = 42;
-	const fretW = 54;
-	const topPad = 24;
-	const rowH = 22;
-	const width = leftPad + FRET_COUNT * fretW + 18;
-	const height = topPad + 6 * rowH + 14;
-	const inlayFrets = [3, 5, 7, 9, 12];
+function voicingDots(
+	voicing: GuitarChordVoicing,
+	tuning: GuitarTuning,
+	capo: number,
+	i18n?: MusicI18nPreferences,
+): FretDot[] {
+	return voicing.frets.flatMap((fret, stringIndex) => {
+		if (fret === null) {
+			return [];
+		}
 
-	// Visual order: high e (string index 5) at top, low E (string index 0) at bottom.
-	const visualStrings = [5, 4, 3, 2, 1, 0];
+		const interval = voicing.intervals[stringIndex] ?? null;
 
-	return (
-		<div className="tom-fretboard-svg-wrap">
-			<svg
-				viewBox={`0 0 ${String(width)} ${String(height)}`}
-				width="100%"
-				height={height}
-				role="img"
-				aria-label={`Interactive guitar fretboard (${tuning.label}, Capo ${String(capo)})`}
-				data-tom-guitar-fretboard="true"
-				data-tom-tuning={tuning.id}
-				data-tom-capo={capo}
-			>
-				<rect
-					x={leftPad}
-					y={topPad - 8}
-					width={FRET_COUNT * fretW}
-					height={6 * rowH}
-					rx="6"
-					fill="var(--tom-sunken)"
-					stroke="var(--tom-line-2)"
-				/>
+		const info = computeFretboardNote(stringIndex, Math.max(0, fret - capo), tuning, capo, {
+			rootPitchClass: voicing.rootPitchClass,
+			...(i18n !== undefined ? { i18n } : {}),
+		});
 
-				{/* Fret wires & numbers */}
-				{Array.from({ length: FRET_COUNT }, (_, idx) => {
-					const fretNum = idx + 1;
-					const x = leftPad + fretNum * fretW;
-
-					return (
-						<g key={`fret-${String(fretNum)}`}>
-							<line
-								x1={x}
-								y1={topPad - 8}
-								x2={x}
-								y2={topPad - 8 + 6 * rowH}
-								stroke="var(--tom-line-2)"
-								strokeWidth="1.2"
-							/>
-							<text
-								x={x - fretW / 2}
-								y="12"
-								textAnchor="middle"
-								fontSize="10.5"
-								fontFamily="var(--tom-font-mono)"
-								fill="var(--tom-ink-3)"
-							>
-								{fretNum}
-							</text>
-							{inlayFrets.includes(fretNum) ? (
-								<circle
-									cx={x - fretW / 2}
-									cy={topPad - 8 + 3 * rowH}
-									r="4"
-									fill="var(--tom-line-2)"
-									opacity="0.55"
-								/>
-							) : null}
-						</g>
-					);
-				})}
-
-				{/* Nut or Capo bar */}
-				<line
-					x1={leftPad}
-					y1={topPad - 8}
-					x2={leftPad}
-					y2={topPad - 8 + 6 * rowH}
-					stroke="var(--tom-ink)"
-					strokeWidth="3"
-				/>
-				{capo > 0 ? (
-					<g data-tom-capo-bar="true">
-						<rect
-							x={leftPad + (capo - 0.65) * fretW}
-							y={topPad - 11}
-							width="10"
-							height={6 * rowH + 6}
-							rx="4"
-							fill="var(--tom-main)"
-						/>
-						<text
-							x={leftPad + (capo - 0.65) * fretW + 5}
-							y={height - 2}
-							textAnchor="middle"
-							fontSize="9.5"
-							fontWeight="700"
-							fontFamily="var(--tom-font-mono)"
-							fill="var(--tom-main-strong)"
-						>
-							CAPO {capo}
-						</text>
-					</g>
-				) : null}
-
-				{/* Strings & active voicing dots */}
-				{visualStrings.map((stringIndex, visualRow) => {
-					const y = topPad + visualRow * rowH + 3;
-					const stringLabel = tuning.stringLabels[stringIndex] ?? "E";
-					const activeFret = voicing.frets[stringIndex] ?? null;
-					const intervalLabel = voicing.intervals[stringIndex] ?? null;
-					const isRoot = intervalLabel === "R";
-
-					return (
-						<g key={`str-row-${String(stringIndex)}`}>
-							<text
-								x="18"
-								y={y + 4}
-								textAnchor="middle"
-								fontSize="11"
-								fontWeight="600"
-								fontFamily="var(--tom-font-mono)"
-								fill="var(--tom-ink-2)"
-							>
-								{stringLabel}
-							</text>
-							<line
-								x1={leftPad}
-								y1={y}
-								x2={leftPad + FRET_COUNT * fretW}
-								y2={y}
-								stroke="var(--tom-line-3)"
-								strokeWidth={stringIndex < 2 ? "1.8" : "1.1"}
-							/>
-
-							{activeFret !== null && activeFret <= FRET_COUNT
-								? (() => {
-										const cx = activeFret === 0 ? leftPad - 10 : leftPad + (activeFret - 0.5) * fretW;
-
-										const info = computeFretboardNote(
-											stringIndex,
-											Math.max(0, activeFret - capo),
-											tuning,
-											capo,
-											{
-												rootPitchClass: voicing.rootPitchClass,
-												...(i18n !== undefined ? { i18n } : {}),
-											},
-										);
-
-										const badge = intervalLabel ?? info.noteLabel;
-										const summary = `String ${String(6 - stringIndex)} · Fret ${String(activeFret)} · ${info.noteLabel}${intervalLabel !== null ? ` (${intervalLabel})` : ""}`;
-
-										return (
-											<g data-tom-fret-dot={`${String(6 - stringIndex)}-${String(activeFret)}`}>
-												<title>{summary}</title>
-												<rect
-													x={cx - 14}
-													y={y - 9}
-													width="28"
-													height="18"
-													rx="9"
-													fill={isRoot ? "var(--tom-main)" : "var(--tom-ink)"}
-												/>
-												<text
-													x={cx}
-													y={y + 3.5}
-													textAnchor="middle"
-													fontSize="10"
-													fontWeight="700"
-													fill="var(--tom-on-main)"
-													fontFamily="var(--tom-font-mono)"
-												>
-													{badge}
-												</text>
-											</g>
-										);
-									})()
-								: null}
-						</g>
-					);
-				})}
-			</svg>
-		</div>
-	);
+		return [
+			{
+				string: 6 - stringIndex,
+				fret,
+				label: interval ?? info.noteLabel,
+				tone: interval === "R" ? "root" : "tone",
+				title: `String ${String(6 - stringIndex)} · Fret ${String(fret)} · ${info.noteLabel}${interval !== null ? ` (${interval})` : ""}`,
+			} satisfies FretDot,
+		];
+	});
 }
 
 export function GuitarStage({ source, translator, i18n, theme = "light" }: GuitarStageProps): JSX.Element {
@@ -415,6 +251,21 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 	const mixerDurationSec = source.durationSec ?? mixer.getSnapshot().durationSec;
 
 	const tuning = GUITAR_TUNINGS[tuningId];
+	const fingeringTuning = useMemo(() => tuning.midiNotes.map((midi) => midi + capo), [tuning, capo]);
+
+	const scoreEvents = useMemo(() => {
+		if (source.scoreSource === undefined || source.format === undefined) {
+			return NO_EVENTS;
+		}
+
+		try {
+			return scoreNoteEvents(source.scoreSource, source.format, fingeringTuning);
+		} catch {
+			return NO_EVENTS;
+		}
+	}, [source.scoreSource, source.format, fingeringTuning]);
+
+	const liveFretboard = scoreEvents.events.some((event) => event.notes.some((note) => note.fret !== undefined));
 
 	const activeCallout = useMemo(
 		() => getActiveVideoCallout(source.callouts ?? [], activeBar, currentTimeSec),
@@ -629,6 +480,8 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 					source={source.scoreSource}
 					format={source.format}
 					mode="classical-guitar"
+					tuning={fingeringTuning}
+					translator={translator}
 					i18n={i18n}
 					analysis={source.analysis}
 					syncPoints={source.syncPoints}
@@ -636,7 +489,6 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 					loopRange={loopRange}
 					focusClip={activeClip}
 					theme={theme}
-					heading="Shared Sheet Music + Tab Engine · Classical p-i-m-a"
 					onBarJump={handleBarJump}
 					onLoopSelect={handleLoopSelect}
 				/>
@@ -648,11 +500,21 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 				<section className="tom-stage-card" data-name="Interactive guitar fretboard">
 					<div className="tom-stage-card-head">
 						<div>
-							<strong>
-								{activeVoicing === null
-									? translator.t("stageTargetsUnavailable")
-									: `Live Voicing: ${activeVoicing.formattedChord} (${activeVoicing.voicingCode})`}
-							</strong>
+							{liveFretboard ? (
+								<strong>{translator.t("fretboardTitle")}</strong>
+							) : (
+								<strong>
+									{activeVoicing === null
+										? translator.t("stageTargetsUnavailable")
+										: `Live Voicing: ${activeVoicing.formattedChord} (${activeVoicing.voicingCode})`}
+								</strong>
+							)}
+							{liveFretboard ? (
+								<span className="tom-fretboard-legend">
+									<span data-tone="now">{translator.t("fretboardNow")}</span>
+									<span data-tone="next">{translator.t("fretboardNext")}</span>
+								</span>
+							) : null}
 						</div>
 
 						<div className="tom-fretboard-controls">
@@ -721,8 +583,25 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 						</div>
 					</div>
 
-					{activeVoicing !== null ? (
-						<InteractiveFretboardSvg tuning={tuning} capo={capo} voicing={activeVoicing} i18n={i18n} />
+					{liveFretboard ? (
+						<LiveFretboard
+							events={scoreEvents}
+							timeSec={currentTimeSec}
+							syncPoints={source.syncPoints}
+							tuning={tuning}
+							capo={capo}
+							fretCount={fretCountFor(scoreEvents, capo)}
+							translator={translator}
+						/>
+					) : null}
+					{!liveFretboard && activeVoicing !== null ? (
+						<FretboardNeck
+							tuning={tuning}
+							capo={capo}
+							fretCount={FRET_COUNT}
+							dots={voicingDots(activeVoicing, tuning, capo, i18n)}
+							label={`Interactive guitar fretboard (${tuning.label}, Capo ${String(capo)})`}
+						/>
 					) : null}
 				</section>
 

@@ -5,6 +5,7 @@ export {
 	renderScoreSvg,
 	scoreNoteEvents,
 } from "./engine.ts";
+export { type SoundingNotes, soundingAt } from "./playback.ts";
 export {
 	barBeatToTimeSec,
 	barRangeToTimeRange,

@@ -423,6 +423,7 @@ const ALPHATEX = ${JSON.stringify(CLASSICAL_GUITAR_ALPHATEX)};
 const MUSICXML = ${JSON.stringify(PIANO_GRAND_STAFF_MUSICXML)};
 const ANALYSIS = ${JSON.stringify(SAMPLE_ANALYSIS)};
 const I18N = ${JSON.stringify(BRAZILIAN_I18N)};
+const TRANSLATOR = { t: (key: string) => key };
 
 function StageHarness(): JSX.Element {
 	const [format, setFormat] = useState<"alphatex" | "musicxml">("alphatex");
@@ -447,6 +448,7 @@ function StageHarness(): JSX.Element {
 			<ScoreCanvas
 				source={format === "alphatex" ? ALPHATEX : MUSICXML}
 				format={format}
+				translator={TRANSLATOR}
 				mode={format === "alphatex" ? "classical-guitar" : "grand-staff"}
 				i18n={I18N}
 				analysis={format === "alphatex" ? ANALYSIS : undefined}
@@ -539,12 +541,8 @@ export default defineFacet((_host, self) => {
 
 		assert.equal(romanCountAfterOff, 0);
 
-		// Toggle Tab layer OFF
-		await page.browser.click('[data-tom-layer-toggle="tab"]');
-
-		await page.browser.wait(
-			`document.querySelector('[data-tom-layer-toggle="tab"]')?.getAttribute("aria-pressed") === "false"`,
-		);
+		await page.browser.click('[data-tom-score-view="staff"]');
+		await page.browser.wait(`document.querySelector('[data-tom-score-shows="staff"]') !== null`);
 
 		// Click bar 2 -> fires onBarJump
 		await page.browser.evaluate(`(() => {

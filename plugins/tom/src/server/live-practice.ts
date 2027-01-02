@@ -47,6 +47,13 @@ async function readSource(
 			throw new StudyStateError(`song "${input.songId}" is not in the library`);
 		}
 
+		const guitars = (await library.listInstruments()).filter(
+			(inst) => STAGE_FAMILIES.guitar.includes(inst.family) && inst.tuning !== undefined,
+		);
+
+		const tuning =
+			song.tuning ?? (guitars.find((inst) => song.instrumentIds.includes(inst.id)) ?? guitars[0])?.tuning;
+
 		const format = song.score?.format;
 		const scoreSource = format === undefined ? undefined : await library.readSongScore(song.id, format);
 		const bpm = song.bpmCurrent ?? song.bpmTarget;
@@ -66,7 +73,7 @@ async function readSource(
 						...(song.media === undefined ? {} : { scoreDraft: true }),
 					}
 				: {}),
-			...(song.tuning !== undefined ? { tuning: song.tuning } : {}),
+			...(tuning !== undefined ? { tuning } : {}),
 			...(song.capo !== undefined ? { capo: song.capo } : {}),
 			focusClips: song.focusClips,
 			sections: song.sections,
