@@ -45,10 +45,15 @@ function buildStemSeparatorCommand(
 	audioPath: string,
 	stemsDir: string,
 	useUvx: boolean,
+	platformInfo: PlatformInfo,
 ): CommandSpec {
+	// demucs picks MPS on Apple Silicon, where htdemucs_6s fails ("Output channels > 65536 not supported at the MPS
+	// device"); its CPU path separates a minute of audio in about half a minute.
+	const device = platformInfo.platform === "darwin" ? ["-d", "cpu"] : [];
+
 	const args =
 		selection.backend === "demucs"
-			? ["-n", selection.model, "-o", stemsDir, audioPath]
+			? [...device, "-n", selection.model, "-o", stemsDir, audioPath]
 			: ["-m", selection.model, "--output_dir", stemsDir, "--output_format", "WAV", audioPath];
 
 	if (useUvx) {
@@ -173,7 +178,9 @@ export async function separateStems(options: SeparateStemsOptions): Promise<Sepa
 
 	await ensureMediaCacheDirs(layout);
 
-	const runResult = await runner(buildStemSeparatorCommand(selection, audioPath, layout.stemsDir, useUvx));
+	const runResult = await runner(
+		buildStemSeparatorCommand(selection, audioPath, layout.stemsDir, useUvx, platformInfo),
+	);
 
 	if (runResult.exitCode !== 0) {
 		throw new Error(

@@ -374,10 +374,40 @@ describe("tom-audio local cacheDir media pipeline", () => {
 			assert.ok(firstCall !== undefined);
 			assert.equal(firstCall.command, "uvx");
 			assert.equal(firstCall.args[0], "demucs");
+			assert.ok(!firstCall.args.includes("-d"));
 
 			for (const stem of CANONICAL_STEMS) {
 				assert.ok(result.stems[stem].endsWith(path.join("stems", `${stem}.wav`)));
 			}
+		});
+	});
+
+	it("runs demucs on the CPU on macOS, where htdemucs_6s fails on MPS", async () => {
+		await withTempCacheDir(async (cacheDir) => {
+			const calls: CommandSpec[] = [];
+
+			const runner: CommandRunner = async (spec) => {
+				calls.push(spec);
+				const outDir = spec.args[spec.args.indexOf("-o") + 1] ?? "";
+
+				for (const stem of CANONICAL_STEMS) {
+					await writeFile(path.join(outDir, `${stem}.wav`), `stem-${stem}`);
+				}
+
+				return { exitCode: 0, stdout: "", stderr: "" };
+			};
+
+			await separateStems({
+				cacheDir,
+				sourceKey: "yt-demucsCpu01",
+				backend: "demucs",
+				platformInfo: APPLE_SILICON,
+				useUvx: false,
+				runner,
+			});
+
+			assert.equal(calls[0]?.command, "demucs");
+			assert.deepEqual(calls[0].args.slice(0, 2), ["-d", "cpu"]);
 		});
 	});
 
