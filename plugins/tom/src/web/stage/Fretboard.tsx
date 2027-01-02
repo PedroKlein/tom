@@ -157,7 +157,7 @@ export function FretboardNeck({
 					return (
 						<g key={`string-${String(string)}`}>
 							<text
-								x="18"
+								x="10"
 								y={y + 4}
 								textAnchor="middle"
 								fontSize="11"
@@ -183,8 +183,9 @@ export function FretboardNeck({
 					.filter((dot) => dot.fret <= fretCount)
 					.map((dot) => {
 						const y = yOf(dot.string);
-						const cx = dot.fret <= capo ? wireX(capo) - 10 : fretMidX(dot.fret);
-						const w = Math.min(28, Math.max(20, wireX(dot.fret) - wireX(dot.fret - 1) - 2));
+						const open = dot.fret <= capo;
+						const cx = open ? wireX(capo) - 12 : fretMidX(dot.fret);
+						const w = open ? 20 : Math.min(28, Math.max(20, wireX(dot.fret) - wireX(dot.fret - 1) - 2));
 						const next = dot.tone === "next";
 
 						return (
