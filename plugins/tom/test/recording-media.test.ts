@@ -5,6 +5,9 @@ import { createRecordingMedia, type MediaElementLike } from "../src/stages/index
 
 function element(duration = 60): MediaElementLike & { playing: boolean } {
 	return {
+		get paused() {
+			return !this.playing;
+		},
 		currentTime: 0,
 		duration,
 		playbackRate: 1,
@@ -74,6 +77,23 @@ describe("A learned recording plays through the Stage's transport", () => {
 
 		mixer.pause();
 		assert.equal(guitar.playing, false);
+	});
+
+	it("follows the first stem, not the video, and starts the video again when the browser paused it", () => {
+		const video = element();
+		const guitar = element();
+		const media = createRecordingMedia({ stems: new Map([["guitar", guitar]]), video });
+
+		media.play();
+		guitar.currentTime = 14;
+		video.currentTime = 9;
+		video.pause();
+		media.tick();
+		assert.deepEqual([media.getCurrentTime(), video.currentTime, video.playing], [14, 14, true]);
+
+		media.pause();
+		media.tick();
+		assert.equal(video.playing, false);
 	});
 
 	it("keeps the stems on the clock and loops a section", () => {

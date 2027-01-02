@@ -7,6 +7,7 @@ export interface MediaElementLike {
 	preservesPitch?: boolean;
 	volume: number;
 	muted: boolean;
+	readonly paused: boolean;
 	play(): Promise<void> | void;
 	pause(): void;
 }
@@ -22,9 +23,10 @@ export interface RecordingMedia extends ExternalMediaHandler {
 const DRIFT_SEC = 0.12;
 
 /**
- * Plays a learned recording through media elements: the stems (or the whole mix when there are none) as the sound,
- * and the video, muted, as the picture and the clock the tracks follow. The browser's own time stretch keeps the
- * pitch while slowing down (`preservesPitch`), so Tom's transpose has no effect on a recording.
+ * Plays a learned recording through media elements: the stems (or the whole mix when there are none) as the sound, the
+ * first of them the clock the others and the muted video follow. The video is never the clock: Chrome pauses a muted
+ * video scrolled out of view. The browser's own time stretch keeps the pitch while slowing down (`preservesPitch`), so
+ * Tom's transpose has no effect on a recording.
  */
 export function createRecordingMedia(options: {
 	readonly stems: ReadonlyMap<StemId, MediaElementLike>;
@@ -34,12 +36,13 @@ export function createRecordingMedia(options: {
 	const mix = options.mix === undefined ? [] : [options.mix];
 	const sound = options.stems.size > 0 ? [...options.stems.values()] : mix;
 
-	const clock = options.video ?? sound[0];
-	const all = options.video === undefined ? sound : [options.video, ...sound];
+	const all = options.video === undefined ? sound : [...sound, options.video];
+	const clock = all[0];
 	let master = 1;
 	let gains: Readonly<Partial<Record<StemId, number>>> = {};
 	let loop: AudioLoopBounds | null = null;
 	let rate = 1;
+	let playing = false;
 
 	if (options.video !== undefined) {
 		options.video.muted = true;
@@ -62,6 +65,10 @@ export function createRecordingMedia(options: {
 	};
 
 	const now = (): number => clock?.currentTime ?? 0;
+
+	const start = (element: MediaElementLike): void => {
+		void Promise.resolve(element.play()).catch(() => undefined);
+	};
 
 	return {
 		get backingTrackDuration(): number {
@@ -89,11 +96,15 @@ export function createRecordingMedia(options: {
 			applyVolumes();
 		},
 		play: () => {
+			playing = true;
+
 			for (const element of all) {
-				void element.play();
+				start(element);
 			}
 		},
 		pause: () => {
+			playing = false;
+
 			for (const element of all) {
 				element.pause();
 			}
@@ -116,13 +127,23 @@ export function createRecordingMedia(options: {
 				return;
 			}
 
-			for (const element of sound) {
-				if (element !== clock && Math.abs(element.currentTime - at) > DRIFT_SEC) {
+			for (const element of all) {
+				if (element === clock) {
+					continue;
+				}
+
+				if (Math.abs(element.currentTime - at) > DRIFT_SEC) {
 					element.currentTime = at;
+				}
+
+				if (playing && element.paused) {
+					start(element);
 				}
 			}
 		},
 		dispose: () => {
+			playing = false;
+
 			for (const element of all) {
 				element.pause();
 			}
