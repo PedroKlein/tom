@@ -1,10 +1,12 @@
+import { ConfirmPopover } from "@earendil-works/pi-roam/v1/web";
 import type { SessionComposerHandle } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type JSX, useCallback, useMemo, useRef } from "react";
 import type { StudioSnapshot } from "../../../contract.ts";
 import type { RhythmPattern } from "../../domain/index.ts";
 import type { PracticeSource, StageKind } from "../../stages/index.ts";
+import type { StageLive } from "../../stages/stage-control.ts";
 import { TomConversation } from "../chat/TomConversation.tsx";
-import { useTomSession } from "../chat/useTomSession.ts";
+import { type TomChatTarget, useTomSession } from "../chat/useTomSession.ts";
 import type { TomTranslator } from "../i18n.ts";
 import { TranscribeSong } from "../learn/TranscribeSong.tsx";
 import { StageView } from "../stage/index.ts";
@@ -12,6 +14,8 @@ import { useLoaded } from "../study/useLoaded.ts";
 import type { StudioActions } from "../types.ts";
 import { RhythmLabView } from "../views/RhythmLabView.tsx";
 import "../views/ask-tom.css";
+import "./practice.css";
+import { createStageControl, type PageStageControl, useCoachLink } from "./useCoachLink.ts";
 
 export type PracticeTarget =
 	| { readonly kind: "song"; readonly id: string }
@@ -38,15 +42,66 @@ export function parseStageRoute(inner: readonly string[]): {
 	return { stage };
 }
 
-function StageChat({
+function scoreView(state: StageLive, { t }: TomTranslator): string {
+	if (state.layers === undefined) {
+		return t("coachNoScore");
+	}
+
+	if (state.layers.tab !== true) {
+		return t("scoreViewStaff");
+	}
+
+	return state.layers.standardStaff === true ? t("scoreViewBoth") : t("scoreViewTab");
+}
+
+function seesLine(state: StageLive, source: PracticeSource, translator: TomTranslator): string {
+	const { t } = translator;
+	const stageNames = { guitar: t("stageGuitar"), piano: t("stagePiano"), vocal: t("stageVocal") } as const;
+	const minutes = Math.floor(state.timeSec / 60);
+	const clock = `${String(minutes)}:${String(Math.floor(state.timeSec - minutes * 60)).padStart(2, "0")}`;
+	const section = source.sections?.find((entry) => entry.id === state.sectionId);
+	const muted = state.stems.filter((stem) => stem.muted).map((stem) => stem.id);
+	const soloed = state.stems.filter((stem) => stem.solo).map((stem) => stem.id);
+	const view = scoreView(state, translator);
+
+	return [
+		stageNames[state.stage],
+		`${clock} ${state.playing ? t("coachPlaying") : t("coachPaused")}`,
+		...(section === undefined ? [] : [section.label]),
+		...(state.bar === undefined ? [] : [t("coachBar", state.bar)]),
+		...(state.loop === null ? [] : [t("coachLoop", state.loop.label)]),
+		`${String(state.speedPercent)}%`,
+		...(muted.length === 0 ? [] : [t("coachMuted", muted.join(", "))]),
+		...(soloed.length === 0 ? [] : [t("coachSolo", soloed.join(", "))]),
+		view,
+	].join(" · ");
+}
+
+function chatTarget(song: string | undefined, topic: string | undefined): TomChatTarget {
+	if (song !== undefined) {
+		return { song };
+	}
+
+	return topic === undefined ? {} : { topic };
+}
+
+function StageCoach({
 	snapshot,
-	topicId,
+	source,
+	control,
+	translator,
 }: {
 	readonly snapshot: StudioSnapshot;
-	readonly topicId: string | undefined;
+	readonly source: PracticeSource;
+	readonly control: PageStageControl;
+	readonly translator: TomTranslator;
 }): JSX.Element | null {
-	const topic = snapshot.topics.find((entry) => entry.id === topicId);
-	const session = useTomSession(topic, true).state;
+	const { t } = translator;
+	const topic = snapshot.topics.find((entry) => entry.id === source.topicId);
+	const song = source.songId;
+	const chat = useTomSession(chatTarget(song, topic?.id), true);
+	const session = chat.state;
+	const live = useCoachLink(song !== undefined && session.kind === "ready" ? session.workspace : undefined, control);
 	const composer = useRef<SessionComposerHandle>(null);
 	const noop = useCallback(() => undefined, []);
 
@@ -55,7 +110,34 @@ function StageChat({
 	}
 
 	return (
-		<div className="tom-stage-chat-embed" data-tom-stage-session={session.workspace}>
+		<div className="tom-stage-chat-embed" data-tom-stage-session={session.workspace} data-tom-stage-coach={song}>
+			{song === undefined ? null : (
+				<div className="tom-stage-coach-head" data-name="Coach session">
+					<div>
+						<strong>{t("coachTitle", source.title)}</strong>
+						<span className="tom-muted">{t("coachSongChat")}</span>
+					</div>
+					{chat.reset === undefined ? null : (
+						<ConfirmPopover
+							trigger={
+								<button type="button" className="tom-btn small quiet" data-tom-chat-reset="true">
+									{t("chatReset")}
+								</button>
+							}
+							title={t("chatResetTitle")}
+							text={t("coachResetSong", source.title)}
+							act={t("chatResetAct")}
+							data={{ "data-tom-chat-reset-confirm": "true" }}
+							onConfirm={chat.reset}
+						/>
+					)}
+				</div>
+			)}
+			{live === undefined ? null : (
+				<p className="tom-stage-coach-sees" data-tom-coach-sees="true">
+					<strong>{t("coachSees")}</strong> {seesLine(live, source, translator)}
+				</p>
+			)}
 			<TomConversation
 				key={session.workspace}
 				workspace={session.workspace}
@@ -175,6 +257,7 @@ export function StagePage({
 	);
 
 	const [source] = useLoaded(load, snapshot);
+	const control = useMemo(() => createStageControl(), []);
 
 	if (target === undefined) {
 		return (
@@ -211,7 +294,8 @@ export function StagePage({
 			translator={translator}
 			initialStage={stage}
 			source={practice}
-			chatSlot={<StageChat snapshot={snapshot} topicId={practice.topicId} />}
+			control={control}
+			chatSlot={<StageCoach snapshot={snapshot} source={practice} control={control} translator={translator} />}
 			scoreSlot={
 				practice.songId !== undefined &&
 				practice.scoreSource === undefined &&

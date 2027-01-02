@@ -16,6 +16,7 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { MusicSessionKind, TomApp, TomChat, TomPlace, TopicIdSchema } from "../../contract.ts";
 import { tomPlugin } from "../../plugin.ts";
 import { StudyConflictError, TopicStore } from "../library/index.ts";
+import { TomLibraryStore } from "../store/index.ts";
 import { serveTomChatStore, TomChatStore } from "./store.ts";
 
 const PLACE_SLOT = "place";
@@ -24,6 +25,12 @@ const HOME_NAME = "Tom";
 
 function topicSlot(topic: string): string {
 	return `topic:${topic}`;
+}
+
+export const SONG_SLOT_PREFIX = "song:";
+
+function songSlot(song: string): string {
+	return `${SONG_SLOT_PREFIX}${song}`;
 }
 
 async function isLive(workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
@@ -57,8 +64,8 @@ export const TomChatOpener = tomPlugin.local("chat-opener", {
 	version: 1,
 	params: { person: PersonId },
 	members: {
-		open: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId),
-		reset: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId),
+		open: method(obj({ topic: opt(TopicIdSchema), song: opt(TopicIdSchema) }), WorkspaceId),
+		reset: method(obj({ topic: opt(TopicIdSchema), song: opt(TopicIdSchema) }), WorkspaceId),
 	},
 });
 
@@ -158,8 +165,34 @@ export function serveTomChat(
 			}
 		};
 
-		const openChat = async (topic: string | undefined, fresh: boolean, ctx: Ctx<PiRoamPrincipal>) =>
+		const openSong = async (id: string, fresh: boolean, ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId> => {
+			const song = await new TomLibraryStore(await libraryDir(ctx)).getSong(id);
+
+			if (song === undefined) {
+				throw invalid("args", `Tom has no song "${id}".`);
+			}
+
+			if (fresh) {
+				await archive(songSlot(song.id), ctx);
+			}
+
+			return open(songSlot(song.id), song.title, ctx);
+		};
+
+		const openChat = async (
+			{ topic, song }: { readonly topic?: string; readonly song?: string },
+			fresh: boolean,
+			ctx: Ctx<PiRoamPrincipal>,
+		) =>
 			oneAtATime(async () => {
+				if (topic !== undefined && song !== undefined) {
+					throw invalid("args", "Tom opens a topic's chat or a song's, not both.");
+				}
+
+				if (song !== undefined) {
+					return openSong(song, fresh, ctx);
+				}
+
 				if (topic === undefined) {
 					if (fresh) {
 						await archive(HOME_SLOT, ctx);
@@ -187,8 +220,8 @@ export function serveTomChat(
 			});
 
 		return {
-			open: async ({ topic }, ctx) => openChat(topic, false, ctx),
-			reset: async ({ topic }, ctx) => openChat(topic, true, ctx),
+			open: async (input, ctx) => openChat(input, false, ctx),
+			reset: async (input, ctx) => openChat(input, true, ctx),
 		};
 	});
 

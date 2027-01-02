@@ -59,7 +59,7 @@ export function TomShell({
 	const collabCount = snapshot.collabThreads.reduce((sum, thread) => sum + thread.comments.length, 0);
 	const studyView = activeView === "topic" && topic !== undefined && topicMode === "study";
 	const chatView = activeView === "home" || (activeView === "topic" && !studyView);
-	const chat = useTomSession(topic, chatView);
+	const chat = useTomSession(topic === undefined ? {} : { topic: topic.id }, chatView);
 
 	const music = useMemo(
 		() => ({

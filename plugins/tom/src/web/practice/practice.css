@@ -91,3 +91,37 @@
 .tom-practice-toggle input {
 	accent-color: var(--tom-main);
 }
+
+.tom-stage-coach-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--tom-line);
+}
+
+.tom-stage-coach-head > div {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	font-size: 13px;
+}
+
+.tom-stage-coach-head .tom-muted {
+	font-size: 12px;
+}
+
+.tom-stage-coach-sees {
+	margin: 0;
+	padding: 6px 12px;
+	background: var(--tom-sunken);
+	border-bottom: 1px solid var(--tom-line);
+	color: var(--tom-ink-2);
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.tom-stage-coach-sees strong {
+	color: var(--tom-ink);
+}

@@ -2,7 +2,14 @@ import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 import { SpeedRampController, StemMixer, type StemMixerSnapshot, type VocalPreset } from "../../audio/index.ts";
 import type { PitchRange, SongFocusClip } from "../../domain/index.ts";
 import type { MusicI18nPreferences } from "../../i18n/index.ts";
-import type { BarBeatTarget, BarLoopSelection, FocusBarRange, ScoreTheme } from "../../notation/index.ts";
+import {
+	type BarBeatTarget,
+	type BarLoopSelection,
+	type FocusBarRange,
+	mergeNotationLayers,
+	type NotationLayers,
+	type ScoreTheme,
+} from "../../notation/index.ts";
 import {
 	detectPitchYin,
 	evaluateComfortRange,
@@ -17,10 +24,12 @@ import {
 import type { TomTranslator } from "../i18n.ts";
 import { ScoreCanvas } from "./ScoreCanvas.tsx";
 import { StemMixerBar } from "./StemMixerBar.tsx";
+import { type StageControl, useStageControl } from "./useStageControl.ts";
 import { useStageMedia } from "./useStageMedia.ts";
 
 export interface VocalKaraokeStageProps {
 	readonly source: PracticeSource;
+	readonly control?: StageControl;
 	readonly translator: TomTranslator;
 	readonly comfortRange?: PitchRange;
 	readonly i18n?: MusicI18nPreferences;
@@ -91,6 +100,7 @@ function formatCents(cents: number): string {
 
 export function VocalKaraokeStage({
 	source,
+	control,
 	translator,
 	comfortRange,
 	i18n,
@@ -128,6 +138,7 @@ export function VocalKaraokeStage({
 	const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
 	const { kind: media, stems, loaded } = useStageMedia(mixer, source, null, setCurrentTimeSec);
 	const [loopRange, setLoopRange] = useState<FocusBarRange | null>(null);
+	const [layers, setLayers] = useState<NotationLayers>(() => mergeNotationLayers("melody"));
 	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(source.focusClips?.[0] ?? null);
 
 	const [micActive, setMicActive] = useState<boolean>(false);
@@ -243,6 +254,40 @@ export function VocalKaraokeStage({
 		mixer.setLoopBounds({ startSec: selection.startSec, endSec: selection.endSec });
 	};
 
+	useStageControl(control, {
+		stage: "vocal",
+		mixer,
+		source,
+		media,
+		loaded,
+		loop:
+			loopRange === null
+				? null
+				: { label: `${String(loopRange.startBar)}–${String(loopRange.endBar)}`, ...loopRange },
+		layers,
+		setLayers,
+		seek: (timeSec) => {
+			setCurrentTimeSec(timeSec);
+			mixer.seek(timeSec);
+		},
+		setLoop: (loop) => {
+			setActiveClip(null);
+
+			setLoopRange(
+				loop?.startBar !== undefined && loop.endBar !== undefined
+					? { startBar: loop.startBar, endBar: loop.endBar }
+					: null,
+			);
+
+			if (loop !== null) {
+				setCurrentTimeSec(loop.startSec);
+				mixer.seek(loop.startSec);
+			}
+
+			mixer.setLoopBounds(loop === null ? null : { startSec: loop.startSec, endSec: loop.endSec });
+		},
+	});
+
 	const activeLine = (source.lyricLines ?? []).find(
 		(line) => currentTimeSec >= line.startSec && currentTimeSec < line.endSec,
 	);
@@ -356,6 +401,8 @@ export function VocalKaraokeStage({
 					format={source.format}
 					translator={translator}
 					mode="melody"
+					layers={layers}
+					onLayersChange={setLayers}
 					i18n={i18n}
 					syncPoints={source.syncPoints}
 					currentTimeSec={currentTimeSec}

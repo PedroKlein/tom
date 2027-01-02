@@ -2,8 +2,15 @@ import { type JSX, useMemo, useRef, useState } from "react";
 import { SpeedRampController, StemMixer } from "../../audio/index.ts";
 import type { SongFocusClip, SongSection } from "../../domain/index.ts";
 import type { MusicI18nPreferences } from "../../i18n/index.ts";
-import type { BarBeatTarget, BarLoopSelection, FocusBarRange, ScoreTheme } from "../../notation/index.ts";
-import { scoreNoteEvents } from "../../notation/index.ts";
+import {
+	type BarBeatTarget,
+	type BarLoopSelection,
+	type FocusBarRange,
+	mergeNotationLayers,
+	type NotationLayers,
+	type ScoreTheme,
+	scoreNoteEvents,
+} from "../../notation/index.ts";
 import {
 	clampCapo,
 	computeFretboardNote,
@@ -16,14 +23,17 @@ import {
 	parseGuitarTuning,
 	resolveGuitarVoicing,
 } from "../../stages/index.ts";
+import { barAt, type StageLoop } from "../../stages/stage-control.ts";
 import type { TomTranslator } from "../i18n.ts";
 import { FretboardNeck, type FretDot, fretCountFor, LiveFretboard } from "./Fretboard.tsx";
 import { ScoreCanvas } from "./ScoreCanvas.tsx";
 import { StemMixerBar } from "./StemMixerBar.tsx";
+import { type StageControl, useStageControl } from "./useStageControl.ts";
 import { useStageMedia } from "./useStageMedia.ts";
 
 export interface GuitarStageProps {
 	readonly source: PracticeSource;
+	readonly control?: StageControl;
 	readonly translator: TomTranslator;
 	readonly i18n?: MusicI18nPreferences;
 	readonly theme?: ScoreTheme;
@@ -210,7 +220,7 @@ function voicingDots(
 	});
 }
 
-export function GuitarStage({ source, translator, i18n, theme = "light" }: GuitarStageProps): JSX.Element {
+export function GuitarStage({ source, control, translator, i18n, theme = "light" }: GuitarStageProps): JSX.Element {
 	const initialTuning = parseGuitarTuning(source.tuning ?? "standard");
 
 	const [tuningId, setTuningId] = useState<GuitarTuningId>(
@@ -223,6 +233,7 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 	const [loopRange, setLoopRange] = useState<FocusBarRange | null>(null);
 	const [loopSection, setLoopSection] = useState<string | null>(null);
 	const [activeClip, setActiveClip] = useState<SongFocusClip | null>(source.focusClips?.[0] ?? null);
+	const [layers, setLayers] = useState<NotationLayers>(() => mergeNotationLayers("classical-guitar"));
 
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -350,6 +361,51 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 	} else if (loopRange !== null) {
 		loopLabel = `${String(loopRange.startBar)}–${String(loopRange.endBar)}`;
 	}
+
+	useStageControl(control, {
+		stage: "guitar",
+		mixer,
+		source,
+		media,
+		loaded,
+		loop:
+			loopRange === null && loopedSection === undefined
+				? null
+				: { label: loopLabel, ...(loopRange ?? {}), ...(loopSection === null ? {} : { sectionId: loopSection }) },
+		layers,
+		setLayers,
+		seek: (timeSec) => {
+			const bar = barAt(source, timeSec);
+
+			if (bar !== undefined) {
+				setActiveBar(bar);
+			}
+
+			setCurrentTimeSec(timeSec);
+			mixer.seek(timeSec);
+		},
+		setLoop: (loop: StageLoop | null) => {
+			setActiveClip(null);
+			setLoopSection(loop?.sectionId ?? null);
+
+			setLoopRange(
+				loop?.startBar !== undefined && loop.endBar !== undefined
+					? { startBar: loop.startBar, endBar: loop.endBar }
+					: null,
+			);
+
+			if (loop !== null) {
+				if (loop.startBar !== undefined) {
+					setActiveBar(loop.startBar);
+				}
+
+				setCurrentTimeSec(loop.startSec);
+				mixer.seek(loop.startSec);
+			}
+
+			mixer.setLoopBounds(loop === null ? null : { startSec: loop.startSec, endSec: loop.endSec });
+		},
+	});
 
 	return (
 		<div style={{ display: "flex", flexDirection: "column", gap: "12px" }} data-tom-guitar-stage="true">
@@ -482,6 +538,8 @@ export function GuitarStage({ source, translator, i18n, theme = "light" }: Guita
 					mode="classical-guitar"
 					tuning={fingeringTuning}
 					translator={translator}
+					layers={layers}
+					onLayersChange={setLayers}
 					i18n={i18n}
 					analysis={source.analysis}
 					syncPoints={source.syncPoints}

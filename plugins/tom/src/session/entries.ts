@@ -27,6 +27,28 @@ export const STUDY_TOOL_NAMES = {
 	transcribeRecording: "tom_transcribe_recording",
 } as const;
 
+export const COACH_TOOL_NAMES = {
+	stageState: "tom_stage_state",
+	seek: "tom_stage_seek",
+	play: "tom_stage_play",
+	pause: "tom_stage_pause",
+	loop: "tom_stage_loop",
+	clearLoop: "tom_stage_clear_loop",
+	speed: "tom_stage_speed",
+	stem: "tom_stage_stem",
+	scoreView: "tom_stage_score_view",
+	readScore: "tom_read_score",
+	proposeScoreFix: "tom_propose_score_fix",
+} as const;
+
+export interface ScoreFixEntryData extends Record<string, JsonValue> {
+	readonly songId: string;
+	readonly fix: string;
+	readonly title: string;
+}
+
+export const ScoreFixEntry = tomPlugin.entry<ScoreFixEntryData>("score-fix");
+
 export interface StudyProposalEntryData extends Record<string, JsonValue> {
 	readonly studyId: string;
 	readonly revision: string;

@@ -76,9 +76,105 @@ export const TomChat = tomPlugin.remote("chat", {
 	admission: obj({}),
 	state: {},
 	methods: {
-		open: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId),
-		reset: method(obj({ topic: opt(TopicIdSchema) }), WorkspaceId),
+		open: method(obj({ topic: opt(TopicIdSchema), song: opt(TopicIdSchema) }), WorkspaceId),
+		reset: method(obj({ topic: opt(TopicIdSchema), song: opt(TopicIdSchema) }), WorkspaceId),
 	},
+});
+
+const StageStemIdSchema = oneOf("vocals", "drums", "bass", "guitar", "piano", "other");
+
+export const StageLayersSchema = obj({
+	standardStaff: opt(bool()),
+	tab: opt(bool()),
+	chordSymbols: opt(bool()),
+	romanNumerals: opt(bool()),
+	fingerings: opt(bool()),
+	lyrics: opt(bool()),
+});
+
+export const StageLiveSchema = obj({
+	stage: oneOf("guitar", "piano", "vocal"),
+	media: oneOf("video", "audio", "synth", "none"),
+	loaded: bool(),
+	playing: bool(),
+	timeSec: num({ min: 0 }),
+	durationSec: num({ min: 0 }),
+	bar: opt(int({ min: 1 })),
+	sectionId: opt(str({ max: 120 })),
+	loop: nullable(
+		obj({
+			label: str({ max: 120 }),
+			startSec: num({ min: 0 }),
+			endSec: num({ min: 0 }),
+			startBar: opt(int({ min: 1 })),
+			endBar: opt(int({ min: 1 })),
+			sectionId: opt(str({ max: 120 })),
+		}),
+	),
+	speedPercent: int({ min: 1, max: 400 }),
+	transpose: int({ min: -48, max: 48 }),
+	stems: arr(obj({ id: StageStemIdSchema, gain: num({ min: 0, max: 100 }), muted: bool(), solo: bool() }), {
+		max: 6,
+	}),
+	layers: opt(StageLayersSchema),
+});
+
+export const StageCommandSchema = obj({
+	op: oneOf("read", "seek", "play", "pause", "loop", "clear-loop", "speed", "stem", "layers"),
+	timeSec: opt(num({ min: 0, max: 86_400 })),
+	bar: opt(int({ min: 1, max: 10_000 })),
+	section: opt(str({ min: 1, max: 120 })),
+	startBar: opt(int({ min: 1, max: 10_000 })),
+	endBar: opt(int({ min: 1, max: 10_000 })),
+	percent: opt(int({ min: 50, max: 150 })),
+	stem: opt(StageStemIdSchema),
+	gain: opt(int({ min: 0, max: 100 })),
+	muted: opt(bool()),
+	solo: opt(bool()),
+	layers: opt(StageLayersSchema),
+});
+
+const StagePageIdSchema = str({ min: 1, max: 80 });
+
+export const TomStage = tomPlugin.remote("stage", {
+	version: 1,
+	params: { session: WorkspaceId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {
+		commands: whileFollowed(arr(obj({ id: str(), page: str(), command: StageCommandSchema }), { max: 50 })),
+	},
+	methods: {
+		report: method(obj({ page: StagePageIdSchema, state: StageLiveSchema }), nul()),
+		ack: method(
+			obj({
+				page: StagePageIdSchema,
+				command: str({ min: 1, max: 80 }),
+				error: opt(str({ max: 500 })),
+				state: opt(StageLiveSchema),
+			}),
+			nul(),
+		),
+		leave: method(obj({ page: StagePageIdSchema }), nul()),
+	},
+});
+
+export const StageAgentResultSchema = obj({ done: bool(), message: str({ max: 4000 }) });
+
+export const ScoreFixEditsSchema = arr(obj({ old: str({ min: 1, max: 4000 }), new: str({ max: 4000 }) }), {
+	min: 1,
+	max: 40,
+});
+
+export const ScoreFixSchema = obj({
+	id: str({ max: 80 }),
+	songId: TopicIdSchema,
+	title: str({ max: 200 }),
+	note: str({ max: 1000 }),
+	status: oneOf("pending", "accepted", "dropped", "stale"),
+	proposedAt: str({ max: 64 }),
+	decidedAt: opt(str({ max: 64 })),
+	lines: arr(obj({ op: oneOf("add", "remove"), text: str({ max: 4000 }) }), { max: 400 }),
 });
 
 export const TAKE_AUDIO_MAX_CHARS = 12_000_000;
@@ -1253,5 +1349,18 @@ export const TomStudio = tomPlugin.remote("studio", {
 		readLibraryIndex: method(obj({}), LibraryIndexSchema),
 		answerStudyCheck: method(AnswerStudyCheckInputSchema, AnswerStudyCheckResultSchema),
 		transcribeRecording: method(TranscribeRecordingInputSchema, TranscribeRecordingResultSchema),
+		agentCoachContext: method(obj({}), obj({ song: nullable(str()), stage: nullable(str()) })),
+		agentStageState: method(obj({}), StageAgentResultSchema),
+		agentStageCommand: method(StageCommandSchema, StageAgentResultSchema),
+		agentReadScore: method(obj({}), StageAgentResultSchema),
+		agentProposeScoreFix: method(
+			obj({ note: str({ min: 1, max: 1000 }), edits: ScoreFixEditsSchema }),
+			obj({ fix: str(), cardPlaced: bool(), changedLines: int({ min: 0 }) }),
+		),
+		readScoreFix: method(obj({ songId: TopicIdSchema, fix: str({ min: 1, max: 80 }) }), nullable(ScoreFixSchema)),
+		decideScoreFix: method(
+			obj({ songId: TopicIdSchema, fix: str({ min: 1, max: 80 }), accept: bool() }),
+			ScoreFixSchema,
+		),
 	},
 });
